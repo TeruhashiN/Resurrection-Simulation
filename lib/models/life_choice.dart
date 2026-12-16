@@ -1,0 +1,450 @@
+import 'dart:math';
+import 'package:material_ui/material_ui.dart';
+import '../theme/app_theme.dart';
+
+enum ChoiceRarity { common, rare, epic, mythic }
+
+extension ChoiceRarityMeta on ChoiceRarity {
+  String get label => switch (this) {
+        ChoiceRarity.common => 'COMMON',
+        ChoiceRarity.rare => 'RARE',
+        ChoiceRarity.epic => 'EPIC',
+        ChoiceRarity.mythic => 'MYTHIC',
+      };
+
+  Color get color => switch (this) {
+        ChoiceRarity.common => AppTheme.mutedText,
+        ChoiceRarity.rare => AppTheme.accentCyan,
+        ChoiceRarity.epic => AppTheme.accentLavender,
+        ChoiceRarity.mythic => const Color(0xFFFF6EC7),
+      };
+}
+
+class LifeStats {
+  const LifeStats({
+    required this.health,
+    required this.intelligence,
+    required this.wealth,
+    required this.skills,
+    required this.powers,
+  });
+
+  final int health;
+  final int intelligence;
+  final int wealth;
+  final int skills;
+  final int powers;
+
+  LifeStats applyBonus(LifeStats bonus) {
+    return LifeStats(
+      health: (health + bonus.health).clamp(0, 100),
+      intelligence: (intelligence + bonus.intelligence).clamp(0, 100),
+      wealth: (wealth + bonus.wealth).clamp(0, 100),
+      skills: (skills + bonus.skills).clamp(0, 100),
+      powers: (powers + bonus.powers).clamp(0, 100),
+    );
+  }
+}
+
+class SignaturePower {
+  const SignaturePower({
+    required this.name,
+    required this.description,
+    required this.icon,
+  });
+
+  final String name;
+  final String description;
+  final IconData icon;
+}
+
+class UniqueTrait {
+  const UniqueTrait({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.bonusSummary,
+    required this.statBonus,
+    required this.icon,
+    required this.rarity,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final String bonusSummary;
+  final LifeStats statBonus;
+  final IconData icon;
+  final ChoiceRarity rarity;
+}
+
+class LifeOrigin {
+  const LifeOrigin({
+    required this.id,
+    required this.name,
+    required this.subtitle,
+    required this.description,
+    required this.perks,
+    required this.icon,
+    required this.accentColor,
+    required this.rarity,
+    required this.dropChancePercent,
+    required this.signaturePower,
+    required this.baseStats,
+    required this.connectedTraits,
+  });
+
+  final String id;
+  final String name;
+  final String subtitle;
+  final String description;
+  final List<String> perks;
+  final IconData icon;
+  final Color accentColor;
+  final ChoiceRarity rarity;
+  final int dropChancePercent;
+  final SignaturePower signaturePower;
+  final LifeStats baseStats;
+  final List<UniqueTrait> connectedTraits;
+}
+
+class RolledDestiny {
+  const RolledDestiny({
+    required this.origin,
+    required this.trait,
+    required this.finalStats,
+  });
+
+  final LifeOrigin origin;
+  final UniqueTrait trait;
+  final LifeStats finalStats;
+}
+
+const List<LifeOrigin> kLifeOrigins = [
+  LifeOrigin(
+    id: 'alien',
+    name: 'Alien',
+    subtitle: 'Starborn Visitor',
+    description:
+        'Awaken on Earth in a cosmic vessel disguised as human, carrying forbidden starborn instincts and unmatched intellect.',
+    perks: ['Cosmic Mind', 'Hidden Form', 'Otherworldly'],
+    icon: Icons.rocket_launch_rounded,
+    accentColor: Color(0xFFFF6EC7),
+    rarity: ChoiceRarity.mythic,
+    dropChancePercent: 5,
+    signaturePower: SignaturePower(
+      name: 'Mind Control',
+      description:
+          'Bend human thoughts, erase memories, or command targets without raising suspicion.',
+      icon: Icons.psychology_alt_rounded,
+    ),
+    baseStats: LifeStats(
+      health: 85,
+      intelligence: 90,
+      wealth: 45,
+      skills: 75,
+      powers: 90,
+    ),
+    connectedTraits: [
+      UniqueTrait(
+        id: 'reality_glitch',
+        name: 'Glitch in Reality',
+        description:
+            'Once per lifetime, bend cosmic laws to rewrite a fatal outcome into a miracle.',
+        bonusSummary: '+10 Powers • +15 Health',
+        statBonus: LifeStats(
+          health: 15,
+          intelligence: 0,
+          wealth: 0,
+          skills: 0,
+          powers: 10,
+        ),
+        icon: Icons.bolt_rounded,
+        rarity: ChoiceRarity.mythic,
+      ),
+      UniqueTrait(
+        id: 'cosmic_telepathy',
+        name: 'Cosmic Telepathy',
+        description:
+            'Sense unspoken intentions and effortlessly blend into human society while uncovering secrets.',
+        bonusSummary: '+10 Intelligence • +10 Powers',
+        statBonus: LifeStats(
+          health: 0,
+          intelligence: 10,
+          wealth: 0,
+          skills: 0,
+          powers: 10,
+        ),
+        icon: Icons.wifi_tethering_rounded,
+        rarity: ChoiceRarity.epic,
+      ),
+    ],
+  ),
+  LifeOrigin(
+    id: 'hacker',
+    name: 'Hacker',
+    subtitle: 'Ghost in the Grid',
+    description:
+        'Reborn in the neon underbelly with a razor-sharp mind wired to breach networks, secrets, and digital empires.',
+    perks: ['Cyber Mastery', 'Stealth', 'Darknet Access'],
+    icon: Icons.terminal_rounded,
+    accentColor: AppTheme.accentLavender,
+    rarity: ChoiceRarity.epic,
+    dropChancePercent: 12,
+    signaturePower: SignaturePower(
+      name: 'Hacking',
+      description:
+          'Breach secure networks, rewrite digital identities, drain vaults, and control connected systems.',
+      icon: Icons.code_rounded,
+    ),
+    baseStats: LifeStats(
+      health: 65,
+      intelligence: 85,
+      wealth: 55,
+      skills: 80,
+      powers: 75,
+    ),
+    connectedTraits: [
+      UniqueTrait(
+        id: 'zero_day_prodigy',
+        name: 'Zero-Day Prodigy',
+        description:
+            'Crack high-security vaults and corporate firewalls before anyone realizes you were there.',
+        bonusSummary: '+15 Powers • +20 Wealth',
+        statBonus: LifeStats(
+          health: 0,
+          intelligence: 0,
+          wealth: 20,
+          skills: 0,
+          powers: 15,
+        ),
+        icon: Icons.memory_rounded,
+        rarity: ChoiceRarity.epic,
+      ),
+      UniqueTrait(
+        id: 'time_echo',
+        name: 'Time Echo',
+        description:
+            'Glimpse ten seconds ahead to dodge digital traps, ambushes, and bad deals.',
+        bonusSummary: '+10 Intelligence • +15 Skills',
+        statBonus: LifeStats(
+          health: 0,
+          intelligence: 10,
+          wealth: 0,
+          skills: 15,
+          powers: 0,
+        ),
+        icon: Icons.hourglass_top_rounded,
+        rarity: ChoiceRarity.rare,
+      ),
+    ],
+  ),
+  LifeOrigin(
+    id: 'priest',
+    name: 'Priest',
+    subtitle: 'Keeper of Faith',
+    description:
+        'Guided by quiet devotion and spiritual wisdom, able to mend broken hearts, earn deep trust, and sense unseen forces.',
+    perks: ['Sanctuary', 'Inner Peace', 'Devotion'],
+    icon: Icons.auto_awesome_rounded,
+    accentColor: AppTheme.accentCyan,
+    rarity: ChoiceRarity.rare,
+    dropChancePercent: 23,
+    signaturePower: SignaturePower(
+      name: 'Divine Blessing',
+      description:
+          'Heal wounds, banish dark forces, and inspire unwavering loyalty through sacred power.',
+      icon: Icons.wb_sunny_rounded,
+    ),
+    baseStats: LifeStats(
+      health: 75,
+      intelligence: 70,
+      wealth: 35,
+      skills: 70,
+      powers: 65,
+    ),
+    connectedTraits: [
+      UniqueTrait(
+        id: 'soul_sight',
+        name: 'Soul Sight',
+        description:
+            'Perceive hidden intentions, unspoken lies, and the faint aura of other resurrected souls.',
+        bonusSummary: '+15 Powers • +10 Intelligence',
+        statBonus: LifeStats(
+          health: 0,
+          intelligence: 10,
+          wealth: 0,
+          skills: 0,
+          powers: 15,
+        ),
+        icon: Icons.visibility_rounded,
+        rarity: ChoiceRarity.epic,
+      ),
+      UniqueTrait(
+        id: 'sacred_aura',
+        name: 'Sacred Aura',
+        description:
+            'Radiate calm grace that disarms hostility and earns instant trust from strangers.',
+        bonusSummary: '+15 Skills • +15 Health',
+        statBonus: LifeStats(
+          health: 15,
+          intelligence: 0,
+          wealth: 0,
+          skills: 15,
+          powers: 0,
+        ),
+        icon: Icons.favorite_rounded,
+        rarity: ChoiceRarity.rare,
+      ),
+    ],
+  ),
+  LifeOrigin(
+    id: 'royalty',
+    name: 'Royalty',
+    subtitle: 'Heir to the Crown',
+    description:
+        'Born into gilded halls of wealth, power, and court intrigue — where every ally shines bright and may hide a blade.',
+    perks: ['Vast Wealth', 'Influence', 'Noble Blood'],
+    icon: Icons.workspace_premium_rounded,
+    accentColor: Color(0xFFFFD166),
+    rarity: ChoiceRarity.common,
+    dropChancePercent: 30,
+    signaturePower: SignaturePower(
+      name: 'Royal Command',
+      description:
+          'Issue decrees that sway nobles, guards, and institutions through undeniable authority.',
+      icon: Icons.gavel_rounded,
+    ),
+    baseStats: LifeStats(
+      health: 75,
+      intelligence: 65,
+      wealth: 90,
+      skills: 65,
+      powers: 45,
+    ),
+    connectedTraits: [
+      UniqueTrait(
+        id: 'silver_tongue',
+        name: 'Silver Tongue',
+        description:
+            'Your words carry royal weight that sways nobles, rivals, and crowds effortlessly.',
+        bonusSummary: '+15 Skills • +15 Powers',
+        statBonus: LifeStats(
+          health: 0,
+          intelligence: 0,
+          wealth: 0,
+          skills: 15,
+          powers: 15,
+        ),
+        icon: Icons.record_voice_over_rounded,
+        rarity: ChoiceRarity.rare,
+      ),
+      UniqueTrait(
+        id: 'phantom_luck',
+        name: 'Phantom Luck',
+        description:
+            'Uncanny fortune helps you slip past palace scandals, plots, and risky gambles.',
+        bonusSummary: '+10 Wealth • +15 Powers',
+        statBonus: LifeStats(
+          health: 0,
+          intelligence: 0,
+          wealth: 10,
+          skills: 0,
+          powers: 15,
+        ),
+        icon: Icons.casino_rounded,
+        rarity: ChoiceRarity.epic,
+      ),
+    ],
+  ),
+  LifeOrigin(
+    id: 'poor',
+    name: 'Poor',
+    subtitle: 'Forged in Struggle',
+    description:
+        'Begin with nothing to your name, yet carry unbreakable grit, sharp street instincts, and everything left to conquer.',
+    perks: ['Iron Grit', 'Street Smarts', 'Underdog Rise'],
+    icon: Icons.hiking_rounded,
+    accentColor: AppTheme.exitCoral,
+    rarity: ChoiceRarity.common,
+    dropChancePercent: 30,
+    signaturePower: SignaturePower(
+      name: 'Survival Instinct',
+      description:
+          'Sense hidden danger early, spot rare street opportunities, and turn desperate odds into comebacks.',
+      icon: Icons.local_fire_department_rounded,
+    ),
+    baseStats: LifeStats(
+      health: 70,
+      intelligence: 60,
+      wealth: 10,
+      skills: 70,
+      powers: 40,
+    ),
+    connectedTraits: [
+      UniqueTrait(
+        id: 'past_life_memory',
+        name: 'Memory of Past Life',
+        description:
+            'Retain vivid knowledge and instincts from your previous human life to rise from nothing.',
+        bonusSummary: '+20 Intelligence • +15 Wealth',
+        statBonus: LifeStats(
+          health: 0,
+          intelligence: 20,
+          wealth: 15,
+          skills: 0,
+          powers: 0,
+        ),
+        icon: Icons.psychology_rounded,
+        rarity: ChoiceRarity.rare,
+      ),
+      UniqueTrait(
+        id: 'iron_will',
+        name: 'Iron Will',
+        description:
+            'Thrive under hardship and bounce back stronger from setbacks that would break others.',
+        bonusSummary: '+20 Health • +15 Skills',
+        statBonus: LifeStats(
+          health: 20,
+          intelligence: 0,
+          wealth: 0,
+          skills: 15,
+          powers: 0,
+        ),
+        icon: Icons.shield_rounded,
+        rarity: ChoiceRarity.rare,
+      ),
+    ],
+  ),
+];
+
+/// Weighted random fate roller that picks a LifeOrigin by rarity odds
+/// and automatically pairs it with one of its connected unique traits.
+RolledDestiny rollRandomDestiny(Random random) {
+  final int totalWeight = kLifeOrigins.fold<int>(
+    0,
+    (sum, origin) => sum + origin.dropChancePercent,
+  );
+  int roll = random.nextInt(totalWeight);
+
+  LifeOrigin chosenOrigin = kLifeOrigins.last;
+  for (final origin in kLifeOrigins) {
+    roll -= origin.dropChancePercent;
+    if (roll < 0) {
+      chosenOrigin = origin;
+      break;
+    }
+  }
+
+  final UniqueTrait chosenTrait = chosenOrigin.connectedTraits[
+      random.nextInt(chosenOrigin.connectedTraits.length)];
+
+  final LifeStats finalStats =
+      chosenOrigin.baseStats.applyBonus(chosenTrait.statBonus);
+
+  return RolledDestiny(
+    origin: chosenOrigin,
+    trait: chosenTrait,
+    finalStats: finalStats,
+  );
+}

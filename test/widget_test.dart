@@ -43,7 +43,31 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.text('Choose Your Next Life'), findsOneWidget);
+    // Fate roll screen shows rarity pool and Roll Fate button
+    expect(find.text('Roll Your Fate'), findsOneWidget);
+    expect(find.textContaining('Alien • MYTHIC'), findsOneWidget);
+    expect(find.textContaining('Hacker • EPIC'), findsOneWidget);
+    expect(find.textContaining('Priest • RARE'), findsOneWidget);
+    expect(find.textContaining('Royalty • COMMON'), findsOneWidget);
+    expect(find.textContaining('Poor • COMMON'), findsOneWidget);
+
+    // Tap Roll Fate and let the roll animation finish
+    await tester.tap(find.byKey(const Key('roll_fate_button')));
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(find.text('SIGNATURE POWER'), findsOneWidget);
+    expect(find.text('CONNECTED UNIQUE TRAIT'), findsOneWidget);
+    expect(find.text('STARTING LIFE STATS'), findsOneWidget);
+    expect(find.text('Intelligence'), findsOneWidget);
+    expect(find.text('Skills'), findsOneWidget);
+    expect(find.text('Powers'), findsOneWidget);
+
+    // Begin Another Life
+    await tester.tap(find.byKey(const Key('begin_life_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('YEAR 0 • NEW LIFE BEGINS'), findsOneWidget);
     expect(find.text('Return to Menu'), findsOneWidget);
   });
 
