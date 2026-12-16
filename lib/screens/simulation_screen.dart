@@ -6,8 +6,10 @@ import '../models/app_settings.dart';
 import '../models/life_choice.dart';
 import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/character_avatar.dart';
 import '../widgets/dream_background.dart';
 import '../widgets/menu_button.dart';
+import 'life_gameplay_screen.dart';
 
 /// BitLife-style Fate Roll screen where the player rolls their random next life
 /// origin (weighted by rarity) along with a connected unique trait & stats.
@@ -25,6 +27,8 @@ class SimulationScreen extends StatefulWidget {
 
 class _SimulationScreenState extends State<SimulationScreen> {
   final Random _random = Random();
+  final TextEditingController _firstNameController = TextEditingController();
+  final TextEditingController _surnameController = TextEditingController();
 
   Timer? _rollTimer;
   bool _isRolling = false;
@@ -35,6 +39,8 @@ class _SimulationScreenState extends State<SimulationScreen> {
   @override
   void dispose() {
     _rollTimer?.cancel();
+    _firstNameController.dispose();
+    _surnameController.dispose();
     super.dispose();
   }
 
@@ -82,6 +88,8 @@ class _SimulationScreenState extends State<SimulationScreen> {
         setState(() {
           _isRolling = false;
           _rolledDestiny = result;
+          _firstNameController.text = result.firstName;
+          _surnameController.text = result.surname;
         });
       }
     });
@@ -89,7 +97,24 @@ class _SimulationScreenState extends State<SimulationScreen> {
 
   void _confirmRebirth() {
     if (_rolledDestiny == null || _isRolling) return;
-    setState(() => _confirmed = true);
+    final String firstName = _firstNameController.text.trim().isEmpty
+        ? _rolledDestiny!.firstName
+        : _firstNameController.text.trim();
+    final String surname = _surnameController.text.trim().isEmpty
+        ? _rolledDestiny!.surname
+        : _surnameController.text.trim();
+
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => LifeGameplayScreen(
+          settings: widget.settings,
+          destiny: _rolledDestiny!.copyWithName(
+            firstName: firstName,
+            surname: surname,
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -395,6 +420,141 @@ class _SimulationScreenState extends State<SimulationScreen> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 14),
+          // Rolled Gender + Editable First Name & Surname
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              color: AppTheme.deepNight.withValues(alpha: 0.65),
+              border: Border.all(
+                color: destiny.gender.color.withValues(alpha: 0.45),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    CharacterAvatar(
+                      gender: destiny.gender,
+                      age: 18,
+                      size: 38,
+                      seed: destiny.fullName.hashCode,
+                    ),
+                    const SizedBox(width: 10),
+                    const Text(
+                      'NEW IDENTITY',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.mutedText,
+                        letterSpacing: 1.3,
+                      ),
+                    ),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        color: destiny.gender.color.withValues(alpha: 0.16),
+                        border: Border.all(
+                          color: destiny.gender.color.withValues(alpha: 0.55),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            destiny.gender.icon,
+                            size: 14,
+                            color: destiny.gender.color,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            destiny.gender.label,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: destiny.gender.color,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('first_name_field'),
+                        controller: _firstNameController,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: AppTheme.softWhite,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'First Name',
+                          labelStyle: const TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.mutedText,
+                          ),
+                          isDense: true,
+                          filled: true,
+                          fillColor:
+                              AppTheme.midnightIndigo.withValues(alpha: 0.7),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(
+                              color: AppTheme.accentLavender
+                                  .withValues(alpha: 0.35),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        key: const Key('surname_field'),
+                        controller: _surnameController,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: AppTheme.softWhite,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Surname',
+                          labelStyle: const TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.mutedText,
+                          ),
+                          isDense: true,
+                          filled: true,
+                          fillColor:
+                              AppTheme.midnightIndigo.withValues(alpha: 0.7),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(
+                              color: AppTheme.accentLavender
+                                  .withValues(alpha: 0.35),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 14),
           Text(

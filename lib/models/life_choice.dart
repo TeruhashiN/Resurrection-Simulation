@@ -4,6 +4,58 @@ import '../theme/app_theme.dart';
 
 enum ChoiceRarity { common, rare, epic, mythic }
 
+enum CharacterGender { boy, girl }
+
+extension CharacterGenderMeta on CharacterGender {
+  String get label => switch (this) {
+        CharacterGender.boy => 'Boy',
+        CharacterGender.girl => 'Girl',
+      };
+
+  IconData get icon => switch (this) {
+        CharacterGender.boy => Icons.male_rounded,
+        CharacterGender.girl => Icons.female_rounded,
+      };
+
+  Color get color => switch (this) {
+        CharacterGender.boy => AppTheme.accentCyan,
+        CharacterGender.girl => const Color(0xFFFF85C0),
+      };
+}
+
+const List<String> kBoyFirstNames = [
+  'Liam',
+  'Kai',
+  'Ethan',
+  'Leo',
+  'Ren',
+  'Aiden',
+  'Julian',
+  'Caleb',
+];
+
+const List<String> kGirlFirstNames = [
+  'Aria',
+  'Luna',
+  'Maya',
+  'Hana',
+  'Chloe',
+  'Nova',
+  'Iris',
+  'Sofia',
+];
+
+const List<String> kFamilySurnames = [
+  'Vance',
+  'Kurosawa',
+  'Mercer',
+  'Solis',
+  'Reyes',
+  'Valen',
+  'Cross',
+  'Moreau',
+];
+
 extension ChoiceRarityMeta on ChoiceRarity {
   String get label => switch (this) {
         ChoiceRarity.common => 'COMMON',
@@ -110,14 +162,36 @@ class LifeOrigin {
 
 class RolledDestiny {
   const RolledDestiny({
+    required this.firstName,
+    required this.surname,
+    required this.gender,
     required this.origin,
     required this.trait,
     required this.finalStats,
   });
 
+  final String firstName;
+  final String surname;
+  final CharacterGender gender;
   final LifeOrigin origin;
   final UniqueTrait trait;
   final LifeStats finalStats;
+
+  String get fullName => '$firstName $surname';
+
+  RolledDestiny copyWithName({
+    required String firstName,
+    required String surname,
+  }) {
+    return RolledDestiny(
+      firstName: firstName,
+      surname: surname,
+      gender: gender,
+      origin: origin,
+      trait: trait,
+      finalStats: finalStats,
+    );
+  }
 }
 
 const List<LifeOrigin> kLifeOrigins = [
@@ -442,7 +516,17 @@ RolledDestiny rollRandomDestiny(Random random) {
   final LifeStats finalStats =
       chosenOrigin.baseStats.applyBonus(chosenTrait.statBonus);
 
+  final CharacterGender gender =
+      random.nextBool() ? CharacterGender.boy : CharacterGender.girl;
+  final List<String> namePool =
+      gender == CharacterGender.boy ? kBoyFirstNames : kGirlFirstNames;
+  final String firstName = namePool[random.nextInt(namePool.length)];
+  final String surname = kFamilySurnames[random.nextInt(kFamilySurnames.length)];
+
   return RolledDestiny(
+    firstName: firstName,
+    surname: surname,
+    gender: gender,
     origin: chosenOrigin,
     trait: chosenTrait,
     finalStats: finalStats,

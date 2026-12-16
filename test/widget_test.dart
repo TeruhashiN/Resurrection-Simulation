@@ -55,6 +55,9 @@ void main() {
     await tester.tap(find.byKey(const Key('roll_fate_button')));
     await tester.pump(const Duration(seconds: 2));
 
+    expect(find.text('NEW IDENTITY'), findsOneWidget);
+    expect(find.byKey(const Key('first_name_field')), findsOneWidget);
+    expect(find.byKey(const Key('surname_field')), findsOneWidget);
     expect(find.text('SIGNATURE POWER'), findsOneWidget);
     expect(find.text('CONNECTED UNIQUE TRAIT'), findsOneWidget);
     expect(find.text('STARTING LIFE STATS'), findsOneWidget);
@@ -62,13 +65,59 @@ void main() {
     expect(find.text('Skills'), findsOneWidget);
     expect(find.text('Powers'), findsOneWidget);
 
-    // Begin Another Life
+    // Begin Another Life enters the playable life simulator with bottom dock
     await tester.tap(find.byKey(const Key('begin_life_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byKey(const Key('dock_school_button')), findsOneWidget);
+    expect(find.byKey(const Key('dock_bond_button')), findsOneWidget);
+    expect(find.byKey(const Key('dock_age_button')), findsOneWidget);
+    expect(find.byKey(const Key('dock_powers_button')), findsOneWidget);
+    expect(find.byKey(const Key('dock_activities_button')), findsOneWidget);
+
+    // Tap + Age to advance to Age 1
+    await tester.tap(find.byKey(const Key('dock_age_button')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('YEAR 0 • NEW LIFE BEGINS'), findsOneWidget);
-    expect(find.text('Return to Menu'), findsOneWidget);
+    expect(find.text('Turned Age 1'), findsOneWidget);
+
+    // At Age 1, School items should show Age 5+ lock badge
+    await tester.tap(find.byKey(const Key('dock_school_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Age 5+'), findsOneWidget);
+
+    // Dismiss School sheet and open Activities to verify Dungeon (Age 10+)
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const Key('dock_activities_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Black Market & Store'), findsOneWidget);
+    expect(find.textContaining('Enter Dungeon'), findsOneWidget);
+    expect(find.text('Age 10+'), findsOneWidget);
+    expect(find.text('Careers & Jobs'), findsOneWidget);
+
+    // Dismiss Activities and open Bond to verify random family members
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const Key('dock_bond_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('Bonds • Family'), findsOneWidget);
+
+    // Dismiss Bond and open Powers to verify Age 8+ awakening lock
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const Key('dock_powers_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Age 8+'), findsOneWidget);
   });
 
   testWidgets('Tapping Settings navigates to the settings screen',
