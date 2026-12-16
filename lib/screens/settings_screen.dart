@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../models/app_settings.dart';
+import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dream_background.dart';
 
@@ -41,7 +42,15 @@ class SettingsScreen extends StatelessWidget {
                             subtitle: const Text('Enable ambient and UI audio'),
                             value: settings.soundEnabled,
                             activeColor: AppTheme.accentCyan,
-                            onChanged: settings.setSoundEnabled,
+                            onChanged: (value) {
+                              settings.setSoundEnabled(value);
+                              if (value) {
+                                SoundService.instance.playButton(
+                                  ButtonSoundType.click,
+                                  enabled: true,
+                                );
+                              }
+                            },
                           ),
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
@@ -88,7 +97,13 @@ class SettingsScreen extends StatelessWidget {
                             ),
                             value: settings.hapticsEnabled,
                             activeColor: AppTheme.accentCyan,
-                            onChanged: settings.setHapticsEnabled,
+                            onChanged: (value) {
+                              SoundService.instance.playButton(
+                                ButtonSoundType.click,
+                                enabled: settings.soundEnabled,
+                              );
+                              settings.setHapticsEnabled(value);
+                            },
                           ),
                           const Divider(height: 1, color: Colors.white12),
                           SwitchListTile.adaptive(
@@ -98,7 +113,13 @@ class SettingsScreen extends StatelessWidget {
                             ),
                             value: settings.ambientParticlesEnabled,
                             activeColor: AppTheme.accentCyan,
-                            onChanged: settings.setAmbientParticlesEnabled,
+                            onChanged: (value) {
+                              SoundService.instance.playButton(
+                                ButtonSoundType.click,
+                                enabled: settings.soundEnabled,
+                              );
+                              settings.setAmbientParticlesEnabled(value);
+                            },
                           ),
                         ],
                       ),

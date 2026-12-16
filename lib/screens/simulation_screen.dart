@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../models/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dream_background.dart';
@@ -41,7 +41,7 @@ class SimulationScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 20),
                     const Text(
-                      'Entering Another Life...',
+                      'Choose Your Next Life',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 24,
@@ -50,7 +50,7 @@ class SimulationScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     const Text(
-                      'Your Resurrection Simulation : Another Life session is ready to be expanded with scenes, choices, and new beginnings.',
+                      'Your second chance begins here. Ready to shape the world, gifts, and destiny of your next life.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 15,
@@ -64,6 +64,7 @@ class SimulationScreen extends StatelessWidget {
                       icon: Icons.arrow_back_rounded,
                       variant: MenuButtonVariant.secondary,
                       hapticsEnabled: settings.hapticsEnabled,
+                      soundEnabled: settings.soundEnabled,
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                   ],

@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
 
 enum MenuButtonVariant { primary, secondary, danger }
@@ -12,6 +13,7 @@ class MenuButton extends StatefulWidget {
     required this.onPressed,
     this.variant = MenuButtonVariant.secondary,
     this.hapticsEnabled = true,
+    this.soundEnabled = true,
   });
 
   final String label;
@@ -19,6 +21,7 @@ class MenuButton extends StatefulWidget {
   final VoidCallback onPressed;
   final MenuButtonVariant variant;
   final bool hapticsEnabled;
+  final bool soundEnabled;
 
   @override
   State<MenuButton> createState() => _MenuButtonState();
@@ -31,6 +34,15 @@ class _MenuButtonState extends State<MenuButton> {
     if (widget.hapticsEnabled) {
       HapticFeedback.lightImpact();
     }
+    final ButtonSoundType soundType = switch (widget.variant) {
+      MenuButtonVariant.primary => ButtonSoundType.primary,
+      MenuButtonVariant.secondary => ButtonSoundType.click,
+      MenuButtonVariant.danger => ButtonSoundType.danger,
+    };
+    SoundService.instance.playButton(
+      soundType,
+      enabled: widget.soundEnabled,
+    );
     widget.onPressed();
   }
 

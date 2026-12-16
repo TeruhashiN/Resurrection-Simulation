@@ -1,12 +1,12 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../models/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dream_background.dart';
 import '../widgets/menu_button.dart';
+import 'intro_story_screen.dart';
 import 'settings_screen.dart';
-import 'simulation_screen.dart';
 
 class StartMenuScreen extends StatelessWidget {
   const StartMenuScreen({
@@ -55,7 +55,7 @@ class StartMenuScreen extends StatelessWidget {
   void _openSimulation(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => SimulationScreen(settings: settings),
+        builder: (_) => IntroStoryScreen(settings: settings),
       ),
     );
   }
@@ -153,6 +153,7 @@ class StartMenuScreen extends StatelessWidget {
                           icon: Icons.play_arrow_rounded,
                           variant: MenuButtonVariant.primary,
                           hapticsEnabled: settings.hapticsEnabled,
+                          soundEnabled: settings.soundEnabled,
                           onPressed: () => _openSimulation(context),
                         ),
                         const SizedBox(height: 16),
@@ -162,6 +163,7 @@ class StartMenuScreen extends StatelessWidget {
                           icon: Icons.tune_rounded,
                           variant: MenuButtonVariant.secondary,
                           hapticsEnabled: settings.hapticsEnabled,
+                          soundEnabled: settings.soundEnabled,
                           onPressed: () => _openSettings(context),
                         ),
                         const SizedBox(height: 16),
@@ -171,6 +173,7 @@ class StartMenuScreen extends StatelessWidget {
                           icon: Icons.power_settings_new_rounded,
                           variant: MenuButtonVariant.danger,
                           hapticsEnabled: settings.hapticsEnabled,
+                          soundEnabled: settings.soundEnabled,
                           onPressed: () => _handleExit(context),
                         ),
                         const Spacer(),

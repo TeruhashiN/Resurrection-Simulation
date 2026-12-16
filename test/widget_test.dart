@@ -1,5 +1,5 @@
 import 'package:resurrection_simulation/main.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -17,7 +17,7 @@ void main() {
     expect(find.text('Exit'), findsOneWidget);
   });
 
-  testWidgets('Tapping Start navigates to the simulation screen',
+  testWidgets('Tapping Start plays the intro story before entering Another Life',
       (WidgetTester tester) async {
     await tester.pumpWidget(const ResurrectionSimulationApp());
 
@@ -25,7 +25,25 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.text('Entering Another Life...'), findsOneWidget);
+    // Page 1: accident
+    expect(find.text('The Final Crossing'), findsOneWidget);
+
+    // Advance through all 4 story pages
+    for (int i = 0; i < 3; i++) {
+      await tester.tap(find.byKey(const Key('story_continue_button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    // Final page offers to choose next life
+    expect(find.text('Your Choice Awaits'), findsOneWidget);
+    expect(find.text('Choose Next Life'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('story_continue_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('Choose Your Next Life'), findsOneWidget);
     expect(find.text('Return to Menu'), findsOneWidget);
   });
 
