@@ -217,7 +217,7 @@ const List<LifeOrigin> kLifeOrigins = [
       intelligence: 90,
       wealth: 45,
       skills: 75,
-      powers: 90,
+      powers: 18,
     ),
     connectedTraits: [
       UniqueTrait(
@@ -225,13 +225,13 @@ const List<LifeOrigin> kLifeOrigins = [
         name: 'Glitch in Reality',
         description:
             'Once per lifetime, bend cosmic laws to rewrite a fatal outcome into a miracle.',
-        bonusSummary: '+10 Powers • +15 Health',
+        bonusSummary: '+6 Mana • +15 Health',
         statBonus: LifeStats(
           health: 15,
           intelligence: 0,
           wealth: 0,
           skills: 0,
-          powers: 10,
+          powers: 6,
         ),
         icon: Icons.bolt_rounded,
         rarity: ChoiceRarity.mythic,
@@ -241,13 +241,13 @@ const List<LifeOrigin> kLifeOrigins = [
         name: 'Cosmic Telepathy',
         description:
             'Sense unspoken intentions and effortlessly blend into human society while uncovering secrets.',
-        bonusSummary: '+10 Intelligence • +10 Powers',
+        bonusSummary: '+10 Intelligence • +6 Mana',
         statBonus: LifeStats(
           health: 0,
           intelligence: 10,
           wealth: 0,
           skills: 0,
-          powers: 10,
+          powers: 6,
         ),
         icon: Icons.wifi_tethering_rounded,
         rarity: ChoiceRarity.epic,
@@ -276,7 +276,7 @@ const List<LifeOrigin> kLifeOrigins = [
       intelligence: 85,
       wealth: 55,
       skills: 80,
-      powers: 75,
+      powers: 14,
     ),
     connectedTraits: [
       UniqueTrait(
@@ -284,13 +284,13 @@ const List<LifeOrigin> kLifeOrigins = [
         name: 'Zero-Day Prodigy',
         description:
             'Crack high-security vaults and corporate firewalls before anyone realizes you were there.',
-        bonusSummary: '+15 Powers • +20 Wealth',
+        bonusSummary: '+6 Mana • +20 Wealth',
         statBonus: LifeStats(
           health: 0,
           intelligence: 0,
           wealth: 20,
           skills: 0,
-          powers: 15,
+          powers: 6,
         ),
         icon: Icons.memory_rounded,
         rarity: ChoiceRarity.epic,
@@ -335,7 +335,7 @@ const List<LifeOrigin> kLifeOrigins = [
       intelligence: 70,
       wealth: 35,
       skills: 70,
-      powers: 65,
+      powers: 12,
     ),
     connectedTraits: [
       UniqueTrait(
@@ -343,13 +343,13 @@ const List<LifeOrigin> kLifeOrigins = [
         name: 'Soul Sight',
         description:
             'Perceive hidden intentions, unspoken lies, and the faint aura of other resurrected souls.',
-        bonusSummary: '+15 Powers • +10 Intelligence',
+        bonusSummary: '+6 Mana • +10 Intelligence',
         statBonus: LifeStats(
           health: 0,
           intelligence: 10,
           wealth: 0,
           skills: 0,
-          powers: 15,
+          powers: 6,
         ),
         icon: Icons.visibility_rounded,
         rarity: ChoiceRarity.epic,
@@ -394,7 +394,7 @@ const List<LifeOrigin> kLifeOrigins = [
       intelligence: 65,
       wealth: 90,
       skills: 65,
-      powers: 45,
+      powers: 8,
     ),
     connectedTraits: [
       UniqueTrait(
@@ -402,13 +402,13 @@ const List<LifeOrigin> kLifeOrigins = [
         name: 'Silver Tongue',
         description:
             'Your words carry royal weight that sways nobles, rivals, and crowds effortlessly.',
-        bonusSummary: '+15 Skills • +15 Powers',
+        bonusSummary: '+15 Skills • +5 Mana',
         statBonus: LifeStats(
           health: 0,
           intelligence: 0,
           wealth: 0,
           skills: 15,
-          powers: 15,
+          powers: 5,
         ),
         icon: Icons.record_voice_over_rounded,
         rarity: ChoiceRarity.rare,
@@ -418,13 +418,13 @@ const List<LifeOrigin> kLifeOrigins = [
         name: 'Phantom Luck',
         description:
             'Uncanny fortune helps you slip past palace scandals, plots, and risky gambles.',
-        bonusSummary: '+10 Wealth • +15 Powers',
+        bonusSummary: '+10 Wealth • +5 Mana',
         statBonus: LifeStats(
           health: 0,
           intelligence: 0,
           wealth: 10,
           skills: 0,
-          powers: 15,
+          powers: 5,
         ),
         icon: Icons.casino_rounded,
         rarity: ChoiceRarity.epic,
@@ -453,7 +453,7 @@ const List<LifeOrigin> kLifeOrigins = [
       intelligence: 60,
       wealth: 10,
       skills: 70,
-      powers: 40,
+      powers: 6,
     ),
     connectedTraits: [
       UniqueTrait(
@@ -491,6 +491,20 @@ const List<LifeOrigin> kLifeOrigins = [
     ],
   ),
 ];
+
+LifeOrigin findOriginById(String id) {
+  return kLifeOrigins.firstWhere(
+    (origin) => origin.id == id,
+    orElse: () => kLifeOrigins.last,
+  );
+}
+
+UniqueTrait findTraitById(LifeOrigin origin, String traitId) {
+  return origin.connectedTraits.firstWhere(
+    (trait) => trait.id == traitId,
+    orElse: () => origin.connectedTraits.first,
+  );
+}
 
 /// Weighted random fate roller that picks a LifeOrigin by rarity odds
 /// and automatically pairs it with one of its connected unique traits.

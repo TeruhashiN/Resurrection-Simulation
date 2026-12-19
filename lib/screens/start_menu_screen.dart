@@ -2,19 +2,41 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../models/app_settings.dart';
+import '../models/life_choice.dart';
+import '../services/save_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dream_background.dart';
 import '../widgets/menu_button.dart';
 import 'intro_story_screen.dart';
+import 'life_gameplay_screen.dart';
 import 'settings_screen.dart';
 
-class StartMenuScreen extends StatelessWidget {
+class StartMenuScreen extends StatefulWidget {
   const StartMenuScreen({
     super.key,
     required this.settings,
   });
 
   final AppSettings settings;
+
+  @override
+  State<StartMenuScreen> createState() => _StartMenuScreenState();
+}
+
+class _StartMenuScreenState extends State<StartMenuScreen> {
+  GameSaveData? _savedGame;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedGame();
+  }
+
+  Future<void> _loadSavedGame() async {
+    final GameSaveData? loaded = await SaveService.instance.loadGame();
+    if (!mounted) return;
+    setState(() => _savedGame = loaded);
+  }
 
   Future<void> _handleExit(BuildContext context) async {
     final bool isIOS = defaultTargetPlatform == TargetPlatform.iOS;
@@ -52,30 +74,50 @@ class StartMenuScreen extends StatelessWidget {
     }
   }
 
-  void _openSimulation(BuildContext context) {
-    Navigator.of(context).push(
+  Future<void> _continueSavedGame(BuildContext context) async {
+    final GameSaveData? save = _savedGame;
+    if (save == null) return;
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => IntroStoryScreen(settings: settings),
+        builder: (_) => LifeGameplayScreen(
+          settings: widget.settings,
+          destiny: save.toRolledDestiny(),
+          savedGame: save,
+        ),
       ),
     );
+    await _loadSavedGame();
+  }
+
+  Future<void> _startNewGame(BuildContext context) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => IntroStoryScreen(settings: widget.settings),
+      ),
+    );
+    await _loadSavedGame();
   }
 
   void _openSettings(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => SettingsScreen(settings: settings),
+        builder: (_) => SettingsScreen(settings: widget.settings),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final GameSaveData? save = _savedGame;
+    final LifeOrigin? savedOrigin =
+        save != null ? findOriginById(save.originId) : null;
+
     return ListenableBuilder(
-      listenable: settings,
+      listenable: widget.settings,
       builder: (context, _) {
         return Scaffold(
           body: DreamBackground(
-            animateParticles: settings.ambientParticlesEnabled,
+            animateParticles: widget.settings.ambientParticlesEnabled,
             child: SafeArea(
               child: Center(
                 child: ConstrainedBox(
@@ -146,39 +188,85 @@ class StartMenuScreen extends StatelessWidget {
                           ),
                         ),
                         const Spacer(flex: 2),
-                        // Menu actions
-                        MenuButton(
-                          key: const Key('menu_start_button'),
-                          label: 'Start',
-                          icon: Icons.play_arrow_rounded,
-                          variant: MenuButtonVariant.primary,
-                          hapticsEnabled: settings.hapticsEnabled,
-                          soundEnabled: settings.soundEnabled,
-                          onPressed: () => _openSimulation(context),
-                        ),
-                        const SizedBox(height: 16),
+                        if (save != null && savedOrigin != null) ...[
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            margin: const EdgeInsets.only(bottom: 12),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(14),
+                              color:
+                                  AppTheme.midnightIndigo.withValues(alpha: 0.7),
+                              border: Border.all(
+                                color: savedOrigin.accentColor
+                                    .withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: Text(
+                              'Saved: ${save.fullName} • ${savedOrigin.name} (Age ${save.age})',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: savedOrigin.accentColor,
+                              ),
+                            ),
+                          ),
+                          MenuButton(
+                            key: const Key('menu_continue_button'),
+                            label: 'Continue',
+                            icon: Icons.play_arrow_rounded,
+                            variant: MenuButtonVariant.primary,
+                            hapticsEnabled: widget.settings.hapticsEnabled,
+                            soundEnabled: widget.settings.soundEnabled,
+                            onPressed: () => _continueSavedGame(context),
+                          ),
+                          const SizedBox(height: 14),
+                          MenuButton(
+                            key: const Key('menu_start_button'),
+                            label: 'New Game',
+                            icon: Icons.refresh_rounded,
+                            variant: MenuButtonVariant.secondary,
+                            hapticsEnabled: widget.settings.hapticsEnabled,
+                            soundEnabled: widget.settings.soundEnabled,
+                            onPressed: () => _startNewGame(context),
+                          ),
+                        ] else
+                          MenuButton(
+                            key: const Key('menu_start_button'),
+                            label: 'Start',
+                            icon: Icons.play_arrow_rounded,
+                            variant: MenuButtonVariant.primary,
+                            hapticsEnabled: widget.settings.hapticsEnabled,
+                            soundEnabled: widget.settings.soundEnabled,
+                            onPressed: () => _startNewGame(context),
+                          ),
+                        const SizedBox(height: 14),
                         MenuButton(
                           key: const Key('menu_settings_button'),
                           label: 'Settings',
                           icon: Icons.tune_rounded,
                           variant: MenuButtonVariant.secondary,
-                          hapticsEnabled: settings.hapticsEnabled,
-                          soundEnabled: settings.soundEnabled,
+                          hapticsEnabled: widget.settings.hapticsEnabled,
+                          soundEnabled: widget.settings.soundEnabled,
                           onPressed: () => _openSettings(context),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
                         MenuButton(
                           key: const Key('menu_exit_button'),
                           label: 'Exit',
                           icon: Icons.power_settings_new_rounded,
                           variant: MenuButtonVariant.danger,
-                          hapticsEnabled: settings.hapticsEnabled,
-                          soundEnabled: settings.soundEnabled,
+                          hapticsEnabled: widget.settings.hapticsEnabled,
+                          soundEnabled: widget.settings.soundEnabled,
                           onPressed: () => _handleExit(context),
                         ),
                         const Spacer(),
                         const Text(
-                          'v1.0.0 • iOS & Android',
+                          'v1.0.0 • Auto-Save Enabled',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppTheme.mutedText,

@@ -726,7 +726,7 @@ class _SimulationScreenState extends State<SimulationScreen> {
             color: AppTheme.accentLavender,
           ),
           _StatBar(
-            label: 'Powers',
+            label: 'Powers (Mana)',
             value: destiny.finalStats.powers,
             color: const Color(0xFFFF6EC7),
           ),

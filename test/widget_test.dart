@@ -63,7 +63,7 @@ void main() {
     expect(find.text('STARTING LIFE STATS'), findsOneWidget);
     expect(find.text('Intelligence'), findsOneWidget);
     expect(find.text('Skills'), findsOneWidget);
-    expect(find.text('Powers'), findsOneWidget);
+    expect(find.text('Powers (Mana)'), findsOneWidget);
 
     // Begin Another Life enters the playable life simulator with bottom dock
     await tester.tap(find.byKey(const Key('begin_life_button')));

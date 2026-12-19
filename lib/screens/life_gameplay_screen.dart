@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/app_settings.dart';
 import '../models/life_choice.dart';
+import '../services/save_service.dart';
 import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/character_avatar.dart';
@@ -46,12 +48,12 @@ class _PowerAction {
     required this.title,
     required this.subtitle,
     required this.minAge,
+    required this.manaCost,
     required this.icon,
     required this.healthDelta,
     required this.intelligenceDelta,
     required this.wealthDelta,
     required this.skillsDelta,
-    required this.powersDelta,
     required this.cashDelta,
     required this.logMessage,
   });
@@ -59,12 +61,12 @@ class _PowerAction {
   final String title;
   final String subtitle;
   final int minAge;
+  final int manaCost;
   final IconData icon;
   final int healthDelta;
   final int intelligenceDelta;
   final int wealthDelta;
   final int skillsDelta;
-  final int powersDelta;
   final int cashDelta;
   final String logMessage;
 }
@@ -130,10 +132,12 @@ class LifeGameplayScreen extends StatefulWidget {
     super.key,
     required this.settings,
     required this.destiny,
+    this.savedGame,
   });
 
   final AppSettings settings;
   final RolledDestiny destiny;
+  final GameSaveData? savedGame;
 
   @override
   State<LifeGameplayScreen> createState() => _LifeGameplayScreenState();
@@ -162,22 +166,134 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   @override
   void initState() {
     super.initState();
-    _age = 0;
-    _stats = widget.destiny.finalStats;
-    _cash = _startingCashForOrigin(_origin.id);
-    _family = _generateRandomFamily();
-    final String familySummary = _family
-        .map((m) => '${m.relation} (${m.name})')
-        .join(', ');
-    _logs = [
-      _LifeLogEntry(
-        age: 0,
-        title: 'Born as ${widget.destiny.fullName} (${widget.destiny.gender.label})',
-        detail:
-            'You opened your eyes as a ${_origin.name} (${_origin.subtitle}). Blessed with ${_trait.name} and awakened with ${_origin.signaturePower.name}.\nFamily: $familySummary.',
-        accentColor: _origin.accentColor,
+    final GameSaveData? save = widget.savedGame;
+    if (save != null) {
+      _age = save.age;
+      _cash = save.cash;
+      _stats = LifeStats(
+        health: save.health,
+        intelligence: save.intelligence,
+        wealth: save.wealth,
+        skills: save.skills,
+        powers: save.powers,
+      );
+      _powerUsedThisYear = save.powerUsedThisYear;
+      _restedThisYear = save.restedThisYear;
+      _parentsDivorced = save.parentsDivorced;
+      _actionsLeftThisYear = save.actionsLeftThisYear;
+      _currentJob = save.currentJobId == null
+          ? null
+          : _availableJobs
+              .where((j) => j.id == save.currentJobId)
+              .cast<_JobRole?>()
+              .firstOrNull;
+      _family = save.family.isNotEmpty
+          ? save.family.map((m) {
+              final member = _FamilyMember(
+                name: m.name,
+                relation: m.relation,
+                gender: m.genderName == 'girl'
+                    ? CharacterGender.girl
+                    : CharacterGender.boy,
+                age: m.age,
+                bond: m.bond,
+              );
+              member.isAlive = m.isAlive;
+              member.talkedThisYear = m.talkedThisYear;
+              return member;
+            }).toList()
+          : _generateRandomFamily();
+      _logs = save.logs.isNotEmpty
+          ? save.logs
+              .map(
+                (l) => _LifeLogEntry(
+                  age: l.age,
+                  title: l.title,
+                  detail: l.detail,
+                  accentColor: Color(l.accentColorValue),
+                ),
+              )
+              .toList()
+          : [
+              _LifeLogEntry(
+                age: _age,
+                title: 'Resumed Life',
+                detail:
+                    'Welcome back, ${widget.destiny.fullName} (${_origin.name}).',
+                accentColor: _origin.accentColor,
+              ),
+            ];
+    } else {
+      _age = 0;
+      _stats = widget.destiny.finalStats;
+      _cash = _startingCashForOrigin(_origin.id);
+      _family = _generateRandomFamily();
+      final String familySummary =
+          _family.map((m) => '${m.relation} (${m.name})').join(', ');
+      _logs = [
+        _LifeLogEntry(
+          age: 0,
+          title:
+              'Born as ${widget.destiny.fullName} (${widget.destiny.gender.label})',
+          detail:
+              'You opened your eyes as a ${_origin.name} (${_origin.subtitle}). Blessed with ${_trait.name} and a spark of ${_origin.signaturePower.name} (${_stats.powers} Mana).\nFamily: $familySummary.',
+          accentColor: _origin.accentColor,
+        ),
+      ];
+      _persistSave();
+    }
+  }
+
+  void _persistSave() {
+    if (_stats.health <= 0) return;
+    final List<_LifeLogEntry> recentLogs =
+        _logs.length > 60 ? _logs.sublist(_logs.length - 60) : _logs;
+    unawaited(
+      SaveService.instance.saveGame(
+        GameSaveData(
+          firstName: widget.destiny.firstName,
+          surname: widget.destiny.surname,
+          genderName: widget.destiny.gender.name,
+          originId: _origin.id,
+          traitId: _trait.id,
+          age: _age,
+          cash: _cash,
+          health: _stats.health,
+          intelligence: _stats.intelligence,
+          wealth: _stats.wealth,
+          skills: _stats.skills,
+          powers: _stats.powers,
+          powerUsedThisYear: _powerUsedThisYear,
+          restedThisYear: _restedThisYear,
+          parentsDivorced: _parentsDivorced,
+          actionsLeftThisYear: _actionsLeftThisYear,
+          currentJobId: _currentJob?.id,
+          family: _family
+              .map(
+                (m) => SavedFamilyMember(
+                  name: m.name,
+                  relation: m.relation,
+                  genderName: m.gender.name,
+                  age: m.age,
+                  bond: m.bond,
+                  isAlive: m.isAlive,
+                  talkedThisYear: m.talkedThisYear,
+                ),
+              )
+              .toList(),
+          logs: recentLogs
+              .map(
+                (l) => SavedLogEntry(
+                  age: l.age,
+                  title: l.title,
+                  detail: l.detail,
+                  accentColorValue: l.accentColor.toARGB32(),
+                ),
+              )
+              .toList(),
+        ),
       ),
-    ];
+    );
   }
 
   List<_FamilyMember> _generateRandomFamily() {
@@ -417,7 +533,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     });
 
     if (_stats.health <= 0) {
+      unawaited(SaveService.instance.clearSave());
       _showGameOverDialog();
+    } else {
+      _persistSave();
     }
   }
 
@@ -457,19 +576,20 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       final int jobSalary = _currentJob?.yearlySalary ?? 0;
       final int totalIncome = yearlyAllowance + jobSalary;
       _cash += totalIncome;
-      if (_age >= 45) {
-        _stats = LifeStats(
-          health: (_stats.health - 2).clamp(0, 100),
-          intelligence: _stats.intelligence,
-          wealth: _stats.wealth,
-          skills: _stats.skills,
-          powers: _stats.powers,
-        );
-      }
+      // Natural Mana growth & regeneration as you mature
+      final int manaRegen = _age < 8 ? 3 : (_age < 18 ? 5 : 7);
+      final int ageHealthDrain = _age >= 45 ? -2 : 0;
+      _stats = LifeStats(
+        health: (_stats.health + ageHealthDrain).clamp(0, 100),
+        intelligence: _stats.intelligence,
+        wealth: _stats.wealth,
+        skills: _stats.skills,
+        powers: (_stats.powers + manaRegen).clamp(0, 100),
+      );
       final String? milestone = _milestoneMessageForAge(_age);
       final String incomeNote = _currentJob != null
-          ? '+${_formatCash(totalIncome)} income (incl. ${_currentJob!.title} salary)'
-          : '+${_formatCash(totalIncome)} yearly income';
+          ? '+${_formatCash(totalIncome)} income (incl. ${_currentJob!.title} salary), +$manaRegen Mana'
+          : '+${_formatCash(totalIncome)} yearly income, +$manaRegen Mana';
       _logs.add(
         _LifeLogEntry(
           age: _age,
@@ -484,9 +604,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     });
 
     if (_stats.health <= 0) {
+      unawaited(SaveService.instance.clearSave());
       _showGameOverDialog();
       return;
     }
+    _persistSave();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_logScrollController.hasClients) {
@@ -1171,221 +1293,221 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       'alien' => const [
           _PowerAction(
             title: 'Read Minds',
-            subtitle: '-5 Health • +4 Intelligence • +3 Powers',
+            subtitle: '12 Mana • -3 Health • +4 Intelligence',
             minAge: 8,
+            manaCost: 12,
             icon: Icons.psychology_alt_rounded,
-            healthDelta: -5,
+            healthDelta: -3,
             intelligenceDelta: 4,
             wealthDelta: 0,
-            skillsDelta: 0,
-            powersDelta: 3,
+            skillsDelta: 2,
             cashDelta: 0,
             logMessage:
-                'You tapped into Mind Control to scan nearby thoughts, draining your focus. (-5 Health, +4 Intelligence, +3 Powers)',
+                'You spent 12 Mana on Mind Control to scan nearby thoughts and absorb hidden knowledge. (+4 Intelligence, +2 Skills)',
           ),
           _PowerAction(
             title: 'Erase Suspicion',
-            subtitle: '-4 Health • +4 Skills • +2 Powers',
+            subtitle: '20 Mana • -3 Health • +5 Skills',
             minAge: 14,
+            manaCost: 20,
             icon: Icons.visibility_off_rounded,
-            healthDelta: -4,
-            intelligenceDelta: 0,
+            healthDelta: -3,
+            intelligenceDelta: 2,
             wealthDelta: 0,
-            skillsDelta: 4,
-            powersDelta: 2,
+            skillsDelta: 5,
             cashDelta: 0,
             logMessage:
-                'You wiped a witness\'s memory cleanly, keeping your starborn identity safe. (-4 Health, +4 Skills)',
+                'You spent 20 Mana to wipe a witness\'s memory cleanly, keeping your starborn identity safe. (+5 Skills, +2 Intelligence)',
           ),
           _PowerAction(
             title: 'Influence a Tycoon',
-            subtitle: '-6 Health • +3 Wealth • +\$650',
+            subtitle: '30 Mana • -4 Health • +\$750 • +3 Wealth',
             minAge: 18,
+            manaCost: 30,
             icon: Icons.attach_money_rounded,
-            healthDelta: -6,
+            healthDelta: -4,
             intelligenceDelta: 0,
             wealthDelta: 3,
             skillsDelta: 0,
-            powersDelta: 2,
-            cashDelta: 650,
+            cashDelta: 750,
             logMessage:
-                'With a straining push of Mind Control, an executive wired you funds. (-6 Health, +\$650)',
+                'Spending 30 Mana on Mind Control, you nudged a wealthy executive to wire you funds. (+\$750, +3 Wealth)',
           ),
         ],
       'hacker' => const [
           _PowerAction(
             title: 'Write Zero-Day Exploit',
-            subtitle: '-6 Health • +4 Powers • +3 Skills',
+            subtitle: '12 Mana • -4 Health • +4 Skills • +2 Intelligence',
             minAge: 8,
+            manaCost: 12,
             icon: Icons.code_rounded,
-            healthDelta: -6,
-            intelligenceDelta: 1,
+            healthDelta: -4,
+            intelligenceDelta: 2,
             wealthDelta: 0,
-            skillsDelta: 3,
-            powersDelta: 4,
+            skillsDelta: 4,
             cashDelta: 0,
             logMessage:
-                'You forged a custom exploit, sharpening your Hacking mastery. (-6 Health, +4 Powers, +3 Skills)',
+                'You channeled 12 Mana into forging a custom zero-day exploit. (+4 Skills, +2 Intelligence)',
           ),
           _PowerAction(
             title: 'Infiltrate Research Lab',
-            subtitle: '-5 Health • +4 Intelligence • +3 Skills',
+            subtitle: '20 Mana • -4 Health • +5 Intelligence • +3 Skills',
             minAge: 14,
+            manaCost: 20,
             icon: Icons.science_rounded,
-            healthDelta: -5,
-            intelligenceDelta: 4,
+            healthDelta: -4,
+            intelligenceDelta: 5,
             wealthDelta: 0,
             skillsDelta: 3,
-            powersDelta: 2,
             cashDelta: 0,
             logMessage:
-                'You downloaded classified blueprints from a corporate server. (-5 Health, +4 Intelligence, +3 Skills)',
+                'You spent 20 Mana breaching a corporate lab server and downloaded classified research. (+5 Intelligence, +3 Skills)',
           ),
           _PowerAction(
             title: 'Siphon Crypto Vault',
-            subtitle: '-6 Health • +3 Wealth • +\$600',
+            subtitle: '30 Mana • -5 Health • +\$700 • +3 Wealth',
             minAge: 18,
+            manaCost: 30,
             icon: Icons.currency_bitcoin_rounded,
-            healthDelta: -6,
+            healthDelta: -5,
             intelligenceDelta: 0,
             wealthDelta: 3,
             skillsDelta: 0,
-            powersDelta: 2,
-            cashDelta: 600,
+            cashDelta: 700,
             logMessage:
-                'You breached a shadowy wallet using Hacking after a sleepless night. (-6 Health, +\$600)',
+                'You burned 30 Mana cracking an offshore crypto vault overnight. (+\$700, +3 Wealth)',
           ),
         ],
       'priest' => const [
           _PowerAction(
             title: 'Sacred Healing',
-            subtitle: 'Costs \$120 offering • +5 Health • +2 Powers',
+            subtitle: '12 Mana • Costs \$100 • +6 Health',
             minAge: 8,
+            manaCost: 12,
             icon: Icons.favorite_rounded,
-            healthDelta: 5,
+            healthDelta: 6,
             intelligenceDelta: 0,
             wealthDelta: 0,
-            skillsDelta: 0,
-            powersDelta: 2,
-            cashDelta: -120,
+            skillsDelta: 1,
+            cashDelta: -100,
             logMessage:
-                'You made a sacred offering and invoked Divine Blessing to gently mend your wounds. (-\$120, +5 Health)',
+                'You spent 12 Mana and a \$100 offering to invoke Divine Blessing and mend your wounds. (+6 Health)',
           ),
           _PowerAction(
             title: 'Sermon of Wisdom',
-            subtitle: '-4 Health • +4 Intelligence • +\$200',
+            subtitle: '20 Mana • -3 Health • +4 Intelligence • +\$250',
             minAge: 14,
+            manaCost: 20,
             icon: Icons.menu_book_rounded,
-            healthDelta: -4,
+            healthDelta: -3,
             intelligenceDelta: 4,
             wealthDelta: 1,
-            skillsDelta: 2,
-            powersDelta: 2,
-            cashDelta: 200,
+            skillsDelta: 3,
+            cashDelta: 250,
             logMessage:
-                'Your sermon inspired the town and brought humble donations. (-4 Health, +4 Intelligence, +\$200)',
+                'Channeling 20 Mana, your sermon deeply moved the town and brought humble donations. (+4 Intelligence, +\$250)',
           ),
           _PowerAction(
             title: 'Perform Exorcism',
-            subtitle: '-7 Health • +4 Powers • +\$450',
+            subtitle: '30 Mana • -5 Health • +\$550 • +4 Skills',
             minAge: 18,
+            manaCost: 30,
             icon: Icons.wb_sunny_rounded,
-            healthDelta: -7,
+            healthDelta: -5,
             intelligenceDelta: 0,
             wealthDelta: 2,
-            skillsDelta: 3,
-            powersDelta: 4,
-            cashDelta: 450,
+            skillsDelta: 4,
+            cashDelta: 550,
             logMessage:
-                'You banished a dark presence with Divine Blessing, leaving you exhausted. (-7 Health, +\$450, +4 Powers)',
+                'You expended 30 Mana banishing a dark presence with Divine Blessing. (+\$550, +4 Skills)',
           ),
         ],
       'royalty' => const [
           _PowerAction(
             title: 'Summon Grand Tutors',
-            subtitle: 'Costs \$300 • +4 Intelligence • +3 Skills',
+            subtitle: '12 Mana • Costs \$250 • +5 Intelligence • +3 Skills',
             minAge: 8,
+            manaCost: 12,
             icon: Icons.school_rounded,
-            healthDelta: -3,
-            intelligenceDelta: 4,
+            healthDelta: -2,
+            intelligenceDelta: 5,
             wealthDelta: 0,
             skillsDelta: 3,
-            powersDelta: 2,
-            cashDelta: -300,
+            cashDelta: -250,
             logMessage:
-                'By Royal Command, elite scholars drilled you in statecraft. (-\$300, -3 Health, +4 Intelligence)',
+                'Using 12 Mana of Royal Command, elite scholars drilled you in statecraft. (-\$250, +5 Intelligence, +3 Skills)',
           ),
           _PowerAction(
             title: 'Decree of Authority',
-            subtitle: '-6 Health • +4 Powers • +2 Wealth',
+            subtitle: '20 Mana • -4 Health • +3 Wealth • +\$350',
             minAge: 14,
+            manaCost: 20,
             icon: Icons.gavel_rounded,
-            healthDelta: -6,
+            healthDelta: -4,
             intelligenceDelta: 0,
-            wealthDelta: 2,
-            skillsDelta: 2,
-            powersDelta: 4,
-            cashDelta: 250,
+            wealthDelta: 3,
+            skillsDelta: 3,
+            cashDelta: 350,
             logMessage:
-                'Your decree forced rival houses to comply, testing your resolve. (-6 Health, +4 Powers)',
+                'You spent 20 Mana issuing a commanding decree that forced rival houses to comply. (+3 Wealth, +\$350)',
           ),
           _PowerAction(
             title: 'Collect Royal Tribute',
-            subtitle: '-5 Health • +3 Wealth • +\$900',
+            subtitle: '30 Mana • -4 Health • +\$950 • +3 Wealth',
             minAge: 18,
+            manaCost: 30,
             icon: Icons.workspace_premium_rounded,
-            healthDelta: -5,
+            healthDelta: -4,
             intelligenceDelta: 0,
             wealthDelta: 3,
             skillsDelta: 0,
-            powersDelta: 2,
-            cashDelta: 900,
+            cashDelta: 950,
             logMessage:
-                'You exercised Royal Command through tense court negotiations to collect tribute. (-5 Health, +\$900)',
+                'You spent 30 Mana exercising Royal Command to collect tribute from noble estates. (+\$950, +3 Wealth)',
           ),
         ],
       _ => const [
           _PowerAction(
             title: 'Endure & Adapt',
-            subtitle: 'Costs \$60 • +4 Health • +3 Skills',
+            subtitle: '10 Mana • Costs \$50 • +5 Health • +3 Skills',
             minAge: 8,
+            manaCost: 10,
             icon: Icons.shield_rounded,
-            healthDelta: 4,
+            healthDelta: 5,
             intelligenceDelta: 0,
             wealthDelta: 0,
             skillsDelta: 3,
-            powersDelta: 2,
-            cashDelta: -60,
+            cashDelta: -50,
             logMessage:
-                'You patched yourself up and honed your street reflexes. (-\$60, +4 Health, +3 Skills)',
+                'You spent 10 Mana patching yourself up and sharpening your street reflexes. (-\$50, +5 Health, +3 Skills)',
           ),
           _PowerAction(
             title: 'Street Hustle',
-            subtitle: '-6 Health • +3 Skills • +\$350',
+            subtitle: '18 Mana • -5 Health • +\$420 • +3 Skills',
             minAge: 14,
+            manaCost: 18,
             icon: Icons.local_fire_department_rounded,
-            healthDelta: -6,
+            healthDelta: -5,
             intelligenceDelta: 0,
             wealthDelta: 2,
             skillsDelta: 3,
-            powersDelta: 2,
-            cashDelta: 350,
+            cashDelta: 420,
             logMessage:
-                'Your Survival Instinct spotted a risky street deal that paid off. (-6 Health, +\$350, +3 Skills)',
+                'Spending 18 Mana on Survival Instinct, you spotted a lucrative street deal. (+\$420, +3 Skills)',
           ),
           _PowerAction(
             title: 'Scavenge Hidden Cache',
-            subtitle: '-7 Health • +4 Powers • +\$450',
+            subtitle: '26 Mana • -5 Health • +\$600 • +3 Wealth',
             minAge: 18,
+            manaCost: 26,
             icon: Icons.explore_rounded,
-            healthDelta: -7,
+            healthDelta: -5,
             intelligenceDelta: 2,
-            wealthDelta: 2,
+            wealthDelta: 3,
             skillsDelta: 0,
-            powersDelta: 4,
-            cashDelta: 450,
+            cashDelta: 600,
             logMessage:
-                'Trusting your Survival Instinct, you braved rough alleys to uncover a stash. (-7 Health, +\$450)',
+                'Spending 26 Mana on Survival Instinct, you uncovered a forgotten stash of valuables. (+\$600, +3 Wealth)',
           ),
         ],
     };
@@ -1522,15 +1644,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     ),
     _StoreItem(
       name: 'Aether Power Core',
-      subtitle: '+5 Powers',
-      price: 1500,
-      minAge: 14,
+      subtitle: '+18 Mana (Powers)',
+      price: 1200,
+      minAge: 10,
       icon: Icons.bolt_rounded,
       healthDelta: 0,
       intelligenceDelta: 0,
       wealthDelta: 0,
       skillsDelta: 0,
-      powersDelta: 5,
+      powersDelta: 18,
     ),
     _StoreItem(
       name: 'Rare Investment Deed',
@@ -1618,12 +1740,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         _SheetActionTile(
           icon: Icons.bolt_rounded,
           color: _origin.accentColor,
-          title: 'Secret Power Training  •  \$250',
+          title: 'Secret Mana Training  •  \$250',
           subtitle: !hasActions
               ? 'No actions left this year — tap + Age'
               : _age >= 12 && _cash < 250
-                  ? 'Need \$250 for gear (-6 Health • +4 Powers • +2 Intelligence)'
-                  : '-6 Health • +4 Powers • +2 Intelligence',
+                  ? 'Need \$250 for gear (-5 Health • +12 Mana • +2 Intelligence)'
+                  : '-5 Health • +12 Mana • +2 Intelligence',
           enabled: canTrainPower,
           lockLabel: _age < 12 ? 'Age 12+' : null,
           onTap: () {
@@ -1632,12 +1754,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             setState(() => _actionsLeftThisYear--);
             _applyChanges(
               cash: -250,
-              health: -6,
-              powers: 4,
+              health: -5,
+              powers: 12,
               intelligence: 2,
-              title: 'Trained ${_origin.signaturePower.name}',
+              title: 'Trained ${_origin.signaturePower.name} Mana',
               detail:
-                  'Spent \$250 on training supplies and pushed ${_origin.signaturePower.name} to its limits. (-6 Health, +4 Powers, +2 Intelligence)',
+                  'Spent \$250 on training supplies and expanded your Mana pool. (-5 Health, +12 Mana, +2 Intelligence)',
               accentColor: _origin.accentColor,
             );
           },
@@ -1697,9 +1819,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     _playTap();
     final List<_PowerAction> actions = _powerActionsForOrigin();
     _showActionSheet(
-      title: _origin.signaturePower.name,
+      title: '${_origin.signaturePower.name} (${_stats.powers}/100 Mana)',
       subtitle: _age < 8
-          ? 'Your power awakens at Age 8 — tap + Age to grow up!'
+          ? 'Your power awakens at Age 8 — Mana grows as you age up!'
           : _powerUsedThisYear
               ? 'Power recharging — tap + Age to use again next year.'
               : _origin.signaturePower.description,
@@ -1707,17 +1829,21 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       accentColor: _origin.accentColor,
       children: actions.map((action) {
         final bool meetsAge = _age >= action.minAge;
+        final bool hasMana = _stats.powers >= action.manaCost;
         final bool canAfford = action.cashDelta >= 0 || _cash >= -action.cashDelta;
-        final bool enabled = meetsAge && !_powerUsedThisYear && canAfford;
+        final bool enabled =
+            meetsAge && hasMana && !_powerUsedThisYear && canAfford;
         return _SheetActionTile(
           icon: action.icon,
           color: enabled ? _origin.accentColor : AppTheme.mutedText,
           title: action.title,
           subtitle: !meetsAge
               ? '${action.subtitle} (Unlocks at Age ${action.minAge})'
-              : !canAfford
-                  ? '${action.subtitle} (Not enough cash)'
-                  : action.subtitle,
+              : !hasMana
+                  ? 'Need ${action.manaCost} Mana (You have ${_stats.powers})'
+                  : !canAfford
+                      ? '${action.subtitle} (Not enough cash)'
+                      : action.subtitle,
           enabled: enabled,
           lockLabel: meetsAge ? null : 'Age ${action.minAge}+',
           onTap: () {
@@ -1729,7 +1855,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               intelligence: action.intelligenceDelta,
               wealth: action.wealthDelta,
               skills: action.skillsDelta,
-              powers: action.powersDelta,
+              powers: -action.manaCost,
               cash: action.cashDelta,
               title: '${_origin.signaturePower.name}: ${action.title}',
               detail: action.logMessage,
@@ -1772,14 +1898,14 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         _SheetActionTile(
           icon: Icons.self_improvement_rounded,
           color: AppTheme.accentCyan,
-          title: 'Rest & Herbal Recovery  •  \$40',
+          title: 'Rest & Mana Recovery  •  \$40',
           subtitle: _restedThisYear
               ? 'Already rested this year — tap + Age'
               : !hasActions
                   ? 'No actions left this year — tap + Age'
                   : _cash < 40
-                      ? 'Need \$40 (+4 Health • +1 Power)'
-                      : 'Once/year • +4 Health • +1 Power',
+                      ? 'Need \$40 (+4 Health • +6 Mana)'
+                      : 'Once/year • +4 Health • +6 Mana',
           enabled: canRest,
           onTap: () {
             _playTap();
@@ -1791,10 +1917,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _applyChanges(
               cash: -40,
               health: 4,
-              powers: 1,
-              title: 'Rest & Recovery',
+              powers: 6,
+              title: 'Rest & Mana Recovery',
               detail:
-                  'Spent \$40 on herbal remedies and quiet rest to recover slightly. (+4 Health, +1 Power)',
+                  'Spent \$40 on herbal remedies and meditation to recover health and Mana. (+4 Health, +6 Mana)',
               accentColor: AppTheme.accentCyan,
             );
           },
@@ -2171,14 +2297,16 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           ),
           _SheetActionTile(
             icon: _origin.signaturePower.icon,
-            color: _origin.accentColor,
-            title: '${job.schemeTitle} ($successChance%)',
+            color: _stats.powers >= 18 ? _origin.accentColor : AppTheme.mutedText,
+            title: '${job.schemeTitle} ($successChance% • 18 Mana)',
             subtitle: !hasActions
                 ? 'No actions left this year — tap + Age'
-                : hasSynergy
-                    ? 'POWER SYNERGY! Reward: ${_formatCash(job.schemeReward)} • Risk: Fired & fined'
-                    : 'No origin synergy • Reward: ${_formatCash(job.schemeReward)} • High risk of getting caught!',
-            enabled: hasActions,
+                : _stats.powers < 18
+                    ? 'Need 18 Mana (You have ${_stats.powers})'
+                    : hasSynergy
+                        ? 'POWER SYNERGY! Reward: ${_formatCash(job.schemeReward)} • Risk: Fired & fined'
+                        : 'No origin synergy • Reward: ${_formatCash(job.schemeReward)} • High risk of getting caught!',
+            enabled: hasActions && _stats.powers >= 18,
             onTap: () {
               _playTap(ButtonSoundType.primary);
               Navigator.of(context).pop();
@@ -2187,12 +2315,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               if (success) {
                 _applyChanges(
                   cash: job.schemeReward,
-                  health: -6,
-                  powers: 3,
+                  health: -5,
+                  powers: -18,
                   wealth: 4,
                   title: '${job.schemeTitle} — Success!',
                   detail:
-                      '${job.schemeSuccessLog} (+${_formatCash(job.schemeReward)}, +4 Wealth, +3 Powers, -6 Health)',
+                      '${job.schemeSuccessLog} (+${_formatCash(job.schemeReward)}, -18 Mana, +4 Wealth, -5 Health)',
                   accentColor: _origin.accentColor,
                 );
               } else {
@@ -2200,9 +2328,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 _applyChanges(
                   cash: -450,
                   health: -12,
+                  powers: -18,
                   title: 'Caught at ${job.title}!',
                   detail:
-                      '${job.schemeFailLog} (Fired, -\$450 fine, -12 Health)',
+                      '${job.schemeFailLog} (Fired, -18 Mana, -\$450 fine, -12 Health)',
                   accentColor: AppTheme.exitCoral,
                 );
               }
@@ -2408,37 +2537,45 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 backgroundColor: _origin.accentColor,
                 foregroundColor: AppTheme.deepNight,
               ),
-              onPressed: () {
-                _playTap(ButtonSoundType.primary);
-                Navigator.of(dialogContext).pop();
-                final int score = _stats.powers + 10 + _random.nextInt(30);
-                if (score >= difficulty) {
-                  final int totalDamage = winDamage + 3;
-                  _applyChanges(
-                    cash: reward,
-                    health: -totalDamage,
-                    powers: 3,
-                    skills: 2,
-                    wealth: 2,
-                    title: 'Crushed $name with ${_origin.signaturePower.name}',
-                    detail:
-                        'You unleashed ${_origin.signaturePower.name} to slay the $name and looted ${_formatCash(reward)}! (-$totalDamage Health, +3 Powers)',
-                    accentColor: _origin.accentColor,
-                  );
-                } else {
-                  final int totalDamage = loseDamage + 4;
-                  _applyChanges(
-                    health: -totalDamage,
-                    powers: 1,
-                    title: 'Overpowered by $name ($rank)',
-                    detail:
-                        'Even ${_origin.signaturePower.name} wasn\'t enough against the $name. You crawled out battered. (-$totalDamage Health)',
-                    accentColor: AppTheme.exitCoral,
-                  );
-                }
-              },
+              onPressed: _stats.powers >= 15
+                  ? () {
+                      _playTap(ButtonSoundType.primary);
+                      Navigator.of(dialogContext).pop();
+                      final int score =
+                          _stats.powers + 18 + _random.nextInt(30);
+                      if (score >= difficulty) {
+                        final int totalDamage = winDamage + 2;
+                        _applyChanges(
+                          cash: reward,
+                          health: -totalDamage,
+                          powers: -15,
+                          skills: 2,
+                          wealth: 2,
+                          title:
+                              'Crushed $name with ${_origin.signaturePower.name}',
+                          detail:
+                              'You spent 15 Mana unleashing ${_origin.signaturePower.name} to slay the $name and looted ${_formatCash(reward)}! (-$totalDamage Health, -15 Mana)',
+                          accentColor: _origin.accentColor,
+                        );
+                      } else {
+                        final int totalDamage = loseDamage + 3;
+                        _applyChanges(
+                          health: -totalDamage,
+                          powers: -15,
+                          title: 'Overpowered by $name ($rank)',
+                          detail:
+                              'Even spending 15 Mana on ${_origin.signaturePower.name} wasn\'t enough against the $name. (-$totalDamage Health, -15 Mana)',
+                          accentColor: AppTheme.exitCoral,
+                        );
+                      }
+                    }
+                  : null,
               icon: Icon(_origin.signaturePower.icon, size: 17),
-              label: Text('Use ${_origin.signaturePower.name}'),
+              label: Text(
+                _stats.powers >= 15
+                    ? 'Use ${_origin.signaturePower.name} (15 Mana)'
+                    : 'Need 15 Mana',
+              ),
             ),
           ],
         );
@@ -2808,7 +2945,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: _CompactStat(
-                                label: 'Powers',
+                                label: 'Powers (Mana)',
                                 value: _stats.powers,
                                 color: const Color(0xFFFF6EC7),
                               ),
