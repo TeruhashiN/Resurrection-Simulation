@@ -99,7 +99,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Black Market & Store'), findsOneWidget);
     expect(find.textContaining('Enter Dungeon'), findsOneWidget);
-    expect(find.text('Age 10+'), findsOneWidget);
+    expect(find.text('Age 10+'), findsAtLeastNWidgets(2));
     expect(find.text('Careers & Jobs'), findsOneWidget);
 
     // Dismiss Activities and open Bond to verify random family members

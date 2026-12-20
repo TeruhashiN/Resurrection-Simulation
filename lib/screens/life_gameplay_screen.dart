@@ -9,6 +9,7 @@ import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/character_avatar.dart';
 import '../widgets/dream_background.dart';
+import '../widgets/dungeon_raid_dialog.dart';
 import '../widgets/prison_escape_game.dart';
 import '../widgets/royal_chess_game.dart';
 import 'simulation_screen.dart';
@@ -291,6 +292,26 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   bool _blockedFromHigherEd = false;
   bool _isDethroned = false;
   int _royalApproval = 75;
+  bool _isGuildMember = false;
+  String _guildRank = 'F-Rank';
+  List<String> _guildParty = [];
+
+  static const List<String> _hunterRanks = [
+    'F-Rank',
+    'E-Rank',
+    'D-Rank',
+    'C-Rank',
+    'B-Rank',
+    'A-Rank',
+    'S-Rank',
+    'SS-Rank',
+    'SSS-Rank',
+  ];
+
+  int get _hunterRankIndex {
+    final int idx = _hunterRanks.indexOf(_guildRank);
+    return idx < 0 ? 0 : idx;
+  }
   _JobRole? _currentJob;
   _AcademyOption? _currentAcademy;
 
@@ -340,6 +361,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       _blockedFromHigherEd = save.blockedFromHigherEd;
       _isDethroned = save.isDethroned;
       _royalApproval = save.royalApproval;
+      _isGuildMember = save.isGuildMember;
+      _guildRank = save.guildRank;
+      _guildParty = List<String>.of(save.guildParty);
       _currentJob = save.currentJobId == null
           ? null
           : _availableJobs
@@ -550,7 +574,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               .map(
                 (k) => SavedConqueredKingdom(
                   name: k.name,
-                  rulerTitle: k.rulerTitle,
+                  rulerTitle: k.isSelfRuled
+                      ? k.rulerTitle
+                      : k.rulerTitle,
                   isSelfRuled: k.isSelfRuled,
                   level: k.level,
                   stability: k.stability,
@@ -558,6 +584,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 ),
               )
               .toList(),
+          isGuildMember: _isGuildMember,
+          guildRank: _guildRank,
+          guildParty: _guildParty,
         ),
       ),
     );
@@ -893,9 +922,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       _restedThisYear = false;
       _actionsLeftThisYear = _maxActionsPerYear;
       for (final member in _family) {
+        member.talkedThisYear = false;
         if (!member.isAlive) continue;
         member.age++;
-        member.talkedThisYear = false;
         // Elderly family members have a small natural chance to pass away
         if (member.age >= 82 && _random.nextInt(100) < 12) {
           member.isAlive = false;
@@ -3345,7 +3374,6 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     final bool hasActions = _actionsLeftThisYear > 0;
     final bool canRest = !_restedThisYear && hasActions && _cash >= 40;
     final bool canTrain = _age >= 6 && hasActions && _cash >= 80;
-    final bool canDungeon = _age >= 10 && hasActions && _cash >= 100;
     final bool canContract = _age >= 18 && hasActions && _cash >= 200;
 
     _showActionSheet(
@@ -3454,20 +3482,43 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           },
         ),
         _SheetActionTile(
+          icon: Icons.shield_rounded,
+          color: const Color(0xFF5CF2C7),
+          title: _isActiveRoyal
+              ? 'Royal Vanguard Squad (Auto-Assigned)'
+              : _isGuildMember
+                  ? 'Adventurers Guild ($_guildRank • Party ${_guildParty.length}/2)'
+                  : 'Adventurers Guild (Apply & Join Party)',
+          subtitle: _age < 10
+              ? 'Unlocks at Age 10 — recruit dungeon party members!'
+              : _isActiveRoyal
+                  ? 'Royal Captain & Court Mage automatically fight beside you in Dungeons!'
+                  : _isGuildMember
+                      ? 'Recruit party members, take guild quests & rank up!'
+                      : 'Apply to the Guild (\$150) to recruit a party for multi-stage Dungeons',
+          enabled: _age >= 10,
+          lockLabel: _age < 10 ? 'Age 10+' : null,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openAdventurersGuildSheet();
+          },
+        ),
+        _SheetActionTile(
           icon: Icons.local_fire_department_rounded,
           color: AppTheme.exitCoral,
-          title: 'Enter Dungeon  •  \$100',
+          title: 'Enter Dungeon (Multi-Stage Raid)',
           subtitle: !hasActions
               ? 'No actions left this year — tap + Age'
-              : _age >= 10 && _cash < 100
-                  ? 'Need \$100 entry fee — fight monsters for cash!'
-                  : 'Fight monsters for cash & power (High Health risk!)',
-          enabled: canDungeon,
+              : _age < 10
+                  ? 'Unlocks at Age 10 — battle through 3 stages & Bosses!'
+                  : 'Fight monsters with Normal Attack, ${_origin.signaturePower.name} & your Team!',
+          enabled: _age >= 10 && hasActions,
           lockLabel: _age < 10 ? 'Age 10+' : null,
           onTap: () {
             _playTap(ButtonSoundType.primary);
             Navigator.of(context).pop();
-            _openDungeonDialog();
+            _openDungeonPickerSheet();
           },
         ),
         _SheetActionTile(
@@ -3485,6 +3536,18 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _playTap();
             Navigator.of(context).pop();
             _openJobsSheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.church_rounded,
+          color: AppTheme.mutedText,
+          title:
+              'Morgue & Memorial (${_family.where((m) => !m.isAlive).length + _schoolPeople.where((p) => !p.isAlive).length})',
+          subtitle: 'Visit departed family members & pay respects',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openMorgueSheet(fromBond: false);
           },
         ),
         _SheetActionTile(
@@ -3752,31 +3815,65 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
   _InventoryItem _dungeonLootForRank(String rank) {
     return switch (rank) {
-      'S-RANK' => _InventoryItem(
+      'SSS-Rank' => _InventoryItem(
+          id: 'loot_monarch_heart',
+          name: 'Monarch\'s Sovereign Core',
+          description: '+30 Mana • +12 Health • +8 Skills',
+          category: 'Dungeon',
+          iconKey: 'wand',
+          sellValue: 18000,
+          consumable: true,
+          healthDelta: 12,
+          skillsDelta: 8,
+          powersDelta: 30,
+        ),
+      'SS-Rank' => _InventoryItem(
+          id: 'loot_eclipse_fang',
+          name: 'Eclipse Leviathan Fang',
+          description: '+22 Mana • +8 Health',
+          category: 'Dungeon',
+          iconKey: 'loot',
+          sellValue: 8500,
+          consumable: true,
+          healthDelta: 8,
+          powersDelta: 22,
+        ),
+      'S-Rank' => _InventoryItem(
           id: 'loot_void_dragon_scale',
           name: 'Void Dragon Scale',
           description: '+15 Mana • +5 Health',
           category: 'Dungeon',
           iconKey: 'loot',
-          sellValue: 1400,
+          sellValue: 4200,
           consumable: true,
           healthDelta: 5,
           powersDelta: 15,
         ),
-      'C-RANK' => _InventoryItem(
+      'A-Rank' || 'B-Rank' => _InventoryItem(
+          id: 'loot_crimson_relic',
+          name: '$rank Bloodstone Relic',
+          description: '+10 Mana • +5 Skills',
+          category: 'Dungeon',
+          iconKey: 'loot',
+          sellValue: 1800,
+          consumable: true,
+          skillsDelta: 5,
+          powersDelta: 10,
+        ),
+      'C-Rank' || 'D-Rank' => _InventoryItem(
           id: 'loot_phantom_shard',
-          name: 'Phantom Blade Shard',
+          name: '$rank Phantom Shard',
           description: '+6 Mana • +3 Skills',
           category: 'Dungeon',
           iconKey: 'loot',
-          sellValue: 550,
+          sellValue: 650,
           consumable: true,
           skillsDelta: 3,
           powersDelta: 6,
         ),
       _ => _InventoryItem(
           id: 'loot_goblin_fang',
-          name: 'Goblin Fang Relic',
+          name: '$rank Monster Fang',
           description: '+3 Skills',
           category: 'Dungeon',
           iconKey: 'loot',
@@ -3787,120 +3884,151 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     };
   }
 
+  bool _isCrownedFamilyRelation(String relation) {
+    return relation == 'Father' ||
+        relation == 'Mother' ||
+        relation == 'Royal Wife' ||
+        relation == 'Royal Husband' ||
+        relation == 'Prince' ||
+        relation == 'Princess';
+  }
+
+  bool _isRomanticPartnerRelation(String relation) {
+    return relation == 'Royal Wife' ||
+        relation == 'Royal Husband' ||
+        relation == 'Concubine';
+  }
+
+  int _bondPriority(_FamilyMember m) {
+    if (!m.isAlive) return 99;
+    return switch (m.relation) {
+      'Royal Wife' || 'Royal Husband' => 0,
+      'Prince' || 'Princess' || 'Son' || 'Daughter' => 1,
+      'Concubine' => 2,
+      'Father' || 'Mother' => 3,
+      'Brother' || 'Sister' => 4,
+      _ => 5,
+    };
+  }
+
+  bool _isChildRelation(String relation) {
+    return relation == 'Prince' ||
+        relation == 'Princess' ||
+        relation == 'Son' ||
+        relation == 'Daughter';
+  }
+
   void _openBondSheet() {
     _playTap();
-    final int livingCount = _family.where((m) => m.isAlive).length;
+    final List<_FamilyMember> livingFamily =
+        _family.where((m) => m.isAlive).toList()
+          ..sort((a, b) => _bondPriority(a).compareTo(_bondPriority(b)));
+    final int livingSchoolCount = _schoolPeople.where((p) => p.isAlive).length;
+    final int deceasedCount = _family.where((m) => !m.isAlive).length +
+        _schoolPeople.where((p) => !p.isAlive).length;
+    final List<String> partyNames = _isActiveRoyal
+        ? const ['Royal Captain', 'Court Battle Mage']
+        : _guildParty;
+
     _showActionSheet(
-      title: 'Bonds • Family ($livingCount)',
-      subtitle: 'Tap anyone to talk, build your bond, or view your School Bonds.',
+      title: 'Bonds • Family (${livingFamily.length})',
+      subtitle: 'Connect with your Family, School, and Dungeon Party.',
       icon: Icons.favorite_rounded,
       accentColor: AppTheme.exitCoral,
       children: [
-        if (_schoolPeople.isNotEmpty)
-          _SheetActionTile(
-            icon: _currentAcademy?.icon ?? Icons.school_rounded,
-            color: _currentAcademy?.accentColor ?? AppTheme.accentCyan,
-            title:
-                '${_currentAcademy?.name ?? 'School'} Bonds (${_schoolPeople.length})',
-            subtitle:
-                'Principal, Teachers & Students from your current academy',
-            onTap: () {
-              _playTap();
-              Navigator.of(context).pop();
-              _openSchoolBondsSheet(fromSchool: false);
-            },
+        // SECTION 1: FAMILY
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text(
+            'FAMILY',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.exitCoral,
+              letterSpacing: 1.4,
+            ),
           ),
-        ..._family.map((member) {
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Material(
-            color: AppTheme.deepNight
-                .withValues(alpha: member.isAlive ? 0.68 : 0.3),
-            borderRadius: BorderRadius.circular(16),
-            child: InkWell(
+        ),
+        ...livingFamily.map((member) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Material(
+              color: AppTheme.deepNight.withValues(alpha: 0.68),
               borderRadius: BorderRadius.circular(16),
-              onTap: member.isAlive
-                  ? () {
-                      _playTap();
-                      Navigator.of(context).pop();
-                      _openFamilyMemberActions(member);
-                    }
-                  : null,
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: member.isAlive
-                        ? AppTheme.exitCoral.withValues(alpha: 0.35)
-                        : Colors.white12,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    CharacterAvatar(
-                      gender: member.gender,
-                      age: member.age,
-                      size: 46,
-                      isAlive: member.isAlive,
-                      hasCrown: _isActiveRoyal &&
-                          (member.relation == 'Father' ||
-                              member.relation == 'Mother'),
-                      seed: member.name.hashCode,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () {
+                  _playTap();
+                  Navigator.of(context).pop();
+                  _openFamilyMemberActions(member);
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: AppTheme.exitCoral.withValues(alpha: 0.35),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  member.name,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: member.isAlive
-                                        ? AppTheme.softWhite
-                                        : AppTheme.mutedText,
+                  ),
+                  child: Row(
+                    children: [
+                      CharacterAvatar(
+                        gender: member.gender,
+                        age: member.age,
+                        size: 46,
+                        isAlive: member.isAlive,
+                        hasCrown: _isActiveRoyal &&
+                            _isCrownedFamilyRelation(member.relation),
+                        seed: member.name.hashCode,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    member.name,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.softWhite,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(8),
-                                  color: AppTheme.accentLavender
-                                      .withValues(alpha: 0.16),
-                                ),
-                                child: Text(
-                                  member.relation.toUpperCase(),
-                                  style: const TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppTheme.accentLavender,
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(8),
+                                    color: AppTheme.accentLavender
+                                        .withValues(alpha: 0.16),
+                                  ),
+                                  child: Text(
+                                    member.relation.toUpperCase(),
+                                    style: const TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppTheme.accentLavender,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            member.isAlive
-                                ? 'Age ${member.age} • Bond ${member.bond}%'
-                                : 'Passed away at Age ${member.age}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.mutedText,
+                              ],
                             ),
-                          ),
-                          if (member.isAlive) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'Age ${member.age} • Bond ${member.bond}%',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.mutedText,
+                              ),
+                            ),
                             const SizedBox(height: 6),
                             ClipRRect(
                               borderRadius: BorderRadius.circular(4),
@@ -3914,21 +4042,450 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                               ),
                             ),
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-                    if (member.isAlive)
                       const Icon(
                         Icons.chevron_right_rounded,
                         color: AppTheme.exitCoral,
                       ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
+          );
+        }),
+
+        // SECTION 2: SCHOOL
+        const SizedBox(height: 8),
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text(
+            'SCHOOL',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.accentCyan,
+              letterSpacing: 1.4,
+            ),
           ),
-        );
-      }),
+        ),
+        if (_schoolPeople.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              color: AppTheme.deepNight.withValues(alpha: 0.5),
+              border: Border.all(color: Colors.white12),
+            ),
+            child: const Text(
+              'Not enrolled in school yet (starts at Age 5).',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
+            ),
+          )
+        else
+          _SheetActionTile(
+            icon: _currentAcademy?.icon ?? Icons.school_rounded,
+            color: _currentAcademy?.accentColor ?? AppTheme.accentCyan,
+            title:
+                '${_currentAcademy?.name ?? 'School'} ($livingSchoolCount people)',
+            subtitle:
+                'Principal, Teachers & Classmates — tap to view & interact',
+            onTap: () {
+              _playTap();
+              Navigator.of(context).pop();
+              _openSchoolBondsSheet(fromSchool: false);
+            },
+          ),
+
+        // SECTION 3: GUILD PARTY / ROYAL VANGUARD
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            _isActiveRoyal ? 'ROYAL VANGUARD PARTY' : 'GUILD PARTY',
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF5CF2C7),
+              letterSpacing: 1.4,
+            ),
+          ),
+        ),
+        if (partyNames.isEmpty)
+          _SheetActionTile(
+            icon: Icons.shield_rounded,
+            color: const Color(0xFF5CF2C7),
+            title: _age < 10
+                ? 'Guild Party (Unlocks at Age 10)'
+                : 'No Guild Party Yet — Visit Adventurers Guild',
+            subtitle: _age < 10
+                ? 'Apply to the Adventurers Guild at Age 10 to recruit party allies'
+                : 'Recruit up to 2 allies to fight beside you in Dungeons!',
+            enabled: _age >= 10,
+            lockLabel: _age < 10 ? 'Age 10+' : null,
+            onTap: () {
+              _playTap();
+              Navigator.of(context).pop();
+              _openAdventurersGuildSheet();
+            },
+          )
+        else
+          ...partyNames.map((allyName) {
+            final CharacterGender allyGender =
+                allyName.contains('Cleric') || allyName.contains('Mage')
+                    ? CharacterGender.girl
+                    : CharacterGender.boy;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Material(
+                color: AppTheme.deepNight.withValues(alpha: 0.65),
+                borderRadius: BorderRadius.circular(16),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () {
+                    _playTap();
+                    Navigator.of(context).pop();
+                    _applyChanges(
+                      skills: 1,
+                      title: 'Trained with $allyName',
+                      detail:
+                          'You sparred and coordinated Dungeon tactics with $allyName. (+1 Skills)',
+                      accentColor: const Color(0xFF5CF2C7),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: const Color(0xFF5CF2C7).withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        CharacterAvatar(
+                          gender: allyGender,
+                          age: 24,
+                          size: 44,
+                          seed: allyName.hashCode,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                allyName,
+                                style: const TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.softWhite,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                _isActiveRoyal
+                                    ? 'Royal Vanguard • Tap to spar (+1 Skills)'
+                                    : 'Guild Party ($_guildRank) • Tap to spar (+1 Skills)',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.mutedText,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.sports_martial_arts_rounded,
+                          color: Color(0xFF5CF2C7),
+                          size: 20,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
+
+        // SECTION 4: MORGUE & MEMORIAL
+        const SizedBox(height: 8),
+        _SheetActionTile(
+          icon: Icons.church_rounded,
+          color: AppTheme.mutedText,
+          title: 'Morgue & Memorial ($deceasedCount)',
+          subtitle: deceasedCount == 0
+              ? 'No deceased family or acquaintances yet'
+              : 'View departed family members & pay respects',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openMorgueSheet(fromBond: true);
+          },
+        ),
+      ],
+    );
+  }
+
+  void _openMorgueSheet({required bool fromBond}) {
+    final List<_FamilyMember> deadFamily =
+        _family.where((m) => !m.isAlive).toList();
+    final List<_FamilyMember> deadSchool =
+        _schoolPeople.where((p) => !p.isAlive).toList();
+    final int totalDead = deadFamily.length + deadSchool.length;
+
+    _showActionSheet(
+      title: 'Morgue & Memorial ($totalDead)',
+      subtitle: totalDead == 0
+          ? 'All your loved ones are still alive.'
+          : 'Tap a departed family member to pay respects or hold a memorial.',
+      icon: Icons.church_rounded,
+      accentColor: AppTheme.mutedText,
+      onBack: fromBond ? _openBondSheet : _openActivitiesSheet,
+      children: totalDead == 0
+          ? [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  color: AppTheme.deepNight.withValues(alpha: 0.55),
+                  border: Border.all(color: Colors.white12),
+                ),
+                child: const Text(
+                  'The Morgue is empty.\nWhen family members or acquaintances pass away, they will rest here.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: AppTheme.mutedText,
+                    height: 1.5,
+                  ),
+                ),
+              ),
+            ]
+          : [
+              if (deadFamily.isNotEmpty) ...[
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'DEPARTED FAMILY',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.exitCoral,
+                      letterSpacing: 1.4,
+                    ),
+                  ),
+                ),
+                ...deadFamily.map((member) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Material(
+                      color: AppTheme.deepNight.withValues(alpha: 0.52),
+                      borderRadius: BorderRadius.circular(16),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () {
+                          _playTap();
+                          Navigator.of(context).pop();
+                          _openMorguePersonActions(member, fromBond: fromBond);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Colors.white12),
+                          ),
+                          child: Row(
+                            children: [
+                              CharacterAvatar(
+                                gender: member.gender,
+                                age: member.age,
+                                size: 46,
+                                isAlive: false,
+                                hasCrown: _isActiveRoyal &&
+                                    _isCrownedFamilyRelation(member.relation),
+                                seed: member.name.hashCode,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${member.name} (${member.relation})',
+                                      style: const TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTheme.mutedText,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      'Passed away at Age ${member.age} • Final Bond ${member.bond}%',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: AppTheme.mutedText,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                color: AppTheme.mutedText,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ],
+              if (deadSchool.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'DEPARTED ACQUAINTANCES',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.mutedText,
+                      letterSpacing: 1.4,
+                    ),
+                  ),
+                ),
+                ...deadSchool.map((person) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppTheme.deepNight.withValues(alpha: 0.4),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Row(
+                        children: [
+                          CharacterAvatar(
+                            gender: person.gender,
+                            age: person.age,
+                            size: 42,
+                            isAlive: false,
+                            seed: person.name.hashCode,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${person.name} (${person.relation})',
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.mutedText,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Deceased at Age ${person.age}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.mutedText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ],
+    );
+  }
+
+  void _openMorguePersonActions(
+    _FamilyMember member, {
+    required bool fromBond,
+  }) {
+    final bool canInteract = !member.talkedThisYear;
+    _showActionSheet(
+      title: '${member.name} (${member.relation})',
+      subtitle: 'Rest in Peace • Passed away at Age ${member.age}',
+      icon: Icons.church_rounded,
+      leadingWidget: CharacterAvatar(
+        gender: member.gender,
+        age: member.age,
+        size: 38,
+        isAlive: false,
+        hasCrown: _isActiveRoyal && _isCrownedFamilyRelation(member.relation),
+        seed: member.name.hashCode,
+      ),
+      accentColor: AppTheme.mutedText,
+      onBack: () => _openMorgueSheet(fromBond: fromBond),
+      children: [
+        _SheetActionTile(
+          icon: Icons.local_florist_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Leave Flowers & Pay Respects  •  \$40',
+          subtitle: !canInteract
+              ? 'Already visited this year — tap + Age'
+              : _cash < 40
+                  ? 'Need \$40 (+3 Health • +4 Mana)'
+                  : '+3 Health • +4 Mana (Honors ${member.relation})',
+          enabled: canInteract && _cash >= 40,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            setState(() => member.talkedThisYear = true);
+            _applyChanges(
+              cash: -40,
+              health: 3,
+              powers: 4,
+              title: 'Visited ${member.relation}\'s Grave',
+              detail:
+                  'You left fresh flowers for ${member.name} and reflected quietly. (+3 Health, +4 Mana)',
+              accentColor: AppTheme.accentCyan,
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.auto_awesome_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Hold Memorial Service  •  \$250',
+          subtitle: !canInteract
+              ? 'Already visited this year — tap + Age'
+              : _cash < 250
+                  ? 'Need \$250 (+8 Mana${_isActiveRoyal ? ' • +4% Royal Approval' : ''})'
+                  : '+8 Mana${_isActiveRoyal ? ' • +4% Royal Approval' : ''}',
+          enabled: canInteract && _cash >= 250,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() => member.talkedThisYear = true);
+            _applyChanges(
+              cash: -250,
+              powers: 8,
+              title: 'Held Memorial for ${member.name}',
+              detail:
+                  'You hosted a solemn memorial honoring ${member.name} (${member.relation}). (+8 Mana${_isActiveRoyal ? ', +4% Royal Approval' : ''})',
+              accentColor: const Color(0xFFFFD166),
+            );
+            if (_isActiveRoyal) {
+              _adjustRoyalApproval(4, reason: 'honoring royal ancestors');
+            }
+          },
+        ),
       ],
     );
   }
@@ -3936,6 +4493,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   void _openFamilyMemberActions(_FamilyMember member) {
     final bool canAskMoney = _age >= 8 && !member.talkedThisYear;
     final bool canGift = _age >= 8 && _cash >= 80 && !member.talkedThisYear;
+    final bool isPartner = _isRomanticPartnerRelation(member.relation);
+    final bool canHaveBaby =
+        isPartner && _age >= 18 && !member.talkedThisYear && member.bond >= 55;
 
     _showActionSheet(
       title: '${member.name} (${member.relation})',
@@ -3947,13 +4507,75 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         age: member.age,
         size: 38,
         isAlive: member.isAlive,
-        hasCrown: _isActiveRoyal &&
-            (member.relation == 'Father' || member.relation == 'Mother'),
+        hasCrown: _isActiveRoyal && _isCrownedFamilyRelation(member.relation),
         seed: member.name.hashCode,
       ),
       accentColor: member.gender.color,
       onBack: _openBondSheet,
       children: [
+        if (isPartner)
+          _SheetActionTile(
+            icon: Icons.child_friendly_rounded,
+            color: const Color(0xFFFF85C0),
+            title: 'Try for a Baby',
+            subtitle: member.talkedThisYear
+                ? 'Already spent time together this year — tap + Age'
+                : _age < 18
+                    ? 'Unlocks at Age 18'
+                    : member.bond < 55
+                        ? 'Requires 55%+ Bond (Current: ${member.bond}%)'
+                        : 'Welcome a Royal Heir (${widget.destiny.surname} family line!)',
+            enabled: canHaveBaby,
+            lockLabel: _age < 18 ? 'Age 18+' : null,
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              setState(() => member.talkedThisYear = true);
+              if (_random.nextInt(100) < 75) {
+                final CharacterGender childGender = _random.nextBool()
+                    ? CharacterGender.boy
+                    : CharacterGender.girl;
+                final List<String> pool = childGender == CharacterGender.boy
+                    ? kBoyFirstNames
+                    : kGirlFirstNames;
+                final String firstName = pool[_random.nextInt(pool.length)];
+                final String childName = '$firstName ${widget.destiny.surname}';
+                final String childRelation = _isActiveRoyal
+                    ? (childGender == CharacterGender.boy
+                        ? 'Prince'
+                        : 'Princess')
+                    : (childGender == CharacterGender.boy ? 'Son' : 'Daughter');
+
+                setState(() {
+                  member.bond = (member.bond + 10).clamp(0, 100);
+                  _family.add(
+                    _FamilyMember(
+                      name: childName,
+                      relation: childRelation,
+                      gender: childGender,
+                      age: 0,
+                      bond: 90,
+                    ),
+                  );
+                });
+                _applyChanges(
+                  health: -2,
+                  title: 'A Royal Baby Was Born!',
+                  detail:
+                      'You and ${member.name} (${member.relation}) welcomed $childName ($childRelation • ${childGender.label}) into the ${widget.destiny.surname} dynasty! (+6% Royal Approval)',
+                  accentColor: const Color(0xFFFF85C0),
+                );
+                _adjustRoyalApproval(6, reason: 'birth of a royal heir');
+              } else {
+                _applyChanges(
+                  title: 'No Baby This Year',
+                  detail:
+                      'You and ${member.name} spent a romantic evening together, though no child was conceived this year.',
+                  accentColor: AppTheme.mutedText,
+                );
+              }
+            },
+          ),
         _SheetActionTile(
           icon: Icons.chat_bubble_outline_rounded,
           color: AppTheme.accentCyan,
@@ -4058,6 +4680,21 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       accentColor: const Color(0xFFFFD166),
       onBack: _openActivitiesSheet,
       children: [
+        _SheetActionTile(
+          icon: Icons.favorite_rounded,
+          color: const Color(0xFFFF85C0),
+          title: 'Royal Marriage & Concubines',
+          subtitle: _age < 18
+              ? 'Marry a Royal from another kingdom or take a Concubine at Age 18+'
+              : 'Marry royalty from another kingdom, take concubines & have royal heirs!',
+          enabled: _age >= 18,
+          lockLabel: _age < 18 ? 'Age 18+' : null,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openRoyalMarriageSheet();
+          },
+        ),
         if (_conqueredKingdoms.isNotEmpty)
           _SheetActionTile(
             icon: Icons.castle_rounded,
@@ -4407,6 +5044,169 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           },
           icon: const Icon(Icons.workspace_premium_rounded, size: 17),
           label: const Text('Govern Yourself'),
+        ),
+      ],
+    );
+  }
+
+  void _openRoyalMarriageSheet() {
+    final bool hasSpouse = _family.any(
+      (m) =>
+          m.isAlive &&
+          (m.relation == 'Royal Wife' || m.relation == 'Royal Husband'),
+    );
+    final int concubineCount =
+        _family.where((m) => m.isAlive && m.relation == 'Concubine').length;
+    final bool playerIsBoy = widget.destiny.gender == CharacterGender.boy;
+    final String spouseRelation = playerIsBoy ? 'Royal Wife' : 'Royal Husband';
+    final CharacterGender spouseGender =
+        playerIsBoy ? CharacterGender.girl : CharacterGender.boy;
+
+    const List<({String kingdom, String femaleName, String maleName})>
+        royalSuitors = [
+      (
+        kingdom: 'Iron Empire',
+        femaleName: 'Princess Isolde',
+        maleName: 'Prince Cassian',
+      ),
+      (
+        kingdom: 'Crimson Duchy',
+        femaleName: 'Duchess Evelina',
+        maleName: 'Duke Valerius',
+      ),
+      (
+        kingdom: 'Azure Dominion',
+        femaleName: 'Princess Aurelia',
+        maleName: 'Prince Lucian',
+      ),
+      (
+        kingdom: 'Obsidian Republic',
+        femaleName: 'Lady Selene',
+        maleName: 'Lord Alaric',
+      ),
+    ];
+
+    _showActionSheet(
+      title: 'Royal Marriage & Court',
+      subtitle:
+          'Balance: ${_formatCash(_cash)} • Concubines: $concubineCount/3 • Open Bond to try for a baby!',
+      icon: Icons.favorite_rounded,
+      accentColor: const Color(0xFFFF85C0),
+      onBack: _openRoyalGovernmentSheet,
+      children: [
+        if (!hasSpouse)
+          ...royalSuitors.map((suitor) {
+            final String name =
+                playerIsBoy ? suitor.femaleName : suitor.maleName;
+            final bool canAfford = _cash >= 2000;
+            return _SheetActionTile(
+              icon: Icons.workspace_premium_rounded,
+              color: const Color(0xFFFFD166),
+              title: 'Marry $name (${suitor.kingdom})  •  \$2,000',
+              subtitle: canAfford
+                  ? 'Royal alliance (+10% Approval) • Joins your Bond as $spouseRelation'
+                  : 'Need \$2,000 for Royal Wedding',
+              enabled: canAfford,
+              onTap: () {
+                _playTap(ButtonSoundType.primary);
+                Navigator.of(context).pop();
+                setState(() {
+                  _family.add(
+                    _FamilyMember(
+                      name: '$name of ${suitor.kingdom}',
+                      relation: spouseRelation,
+                      gender: spouseGender,
+                      age: (_age - 2 + _random.nextInt(5)).clamp(18, 55),
+                      bond: 75 + _random.nextInt(15),
+                    ),
+                  );
+                });
+                _applyChanges(
+                  cash: -2000,
+                  wealth: 4,
+                  title: 'Royal Wedding with $name!',
+                  detail:
+                      'You married $name of ${suitor.kingdom} in a grand ceremony! Open Bond to spend time and try for a royal heir. (+10% Approval)',
+                  accentColor: const Color(0xFFFFD166),
+                );
+                _adjustRoyalApproval(10, reason: 'grand royal marriage');
+              },
+            );
+          })
+        else
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              color: AppTheme.deepNight.withValues(alpha: 0.55),
+              border: Border.all(
+                color: const Color(0xFFFFD166).withValues(alpha: 0.4),
+              ),
+            ),
+            child: const Text(
+              'You are already married! Open Bond and tap your Royal Spouse to try for a baby.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
+            ),
+          ),
+        _SheetActionTile(
+          icon: Icons.auto_awesome_rounded,
+          color: const Color(0xFFFF85C0),
+          title: 'Take a Royal Concubine ($concubineCount/3)  •  \$1,000',
+          subtitle: concubineCount >= 3
+              ? 'Maximum 3 concubines in your Royal Court'
+              : _cash < 1000
+                  ? 'Need \$1,000 court stipend'
+                  : 'Joins Bond as Concubine (can have royal children; -10 Bond with Spouse if married)',
+          enabled: concubineCount < 3 && _cash >= 1000,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            const List<String> femaleConcubines = [
+              'Lady Mireille',
+              'Lady Mei',
+              'Lady Rosalia',
+              'Lady Camille',
+              'Lady Astrid',
+            ];
+            const List<String> maleConcubines = [
+              'Lord Dorian',
+              'Lord Renzo',
+              'Lord Sebastian',
+              'Lord Julian',
+              'Lord Adrian',
+            ];
+            final List<String> pool =
+                playerIsBoy ? femaleConcubines : maleConcubines;
+            final String name = pool[_random.nextInt(pool.length)];
+            setState(() {
+              for (final m in _family) {
+                if (m.isAlive &&
+                    (m.relation == 'Royal Wife' ||
+                        m.relation == 'Royal Husband')) {
+                  m.bond = (m.bond - 10).clamp(0, 100);
+                }
+              }
+              _family.add(
+                _FamilyMember(
+                  name: name,
+                  relation: 'Concubine',
+                  gender: spouseGender,
+                  age: (_age - 2 + _random.nextInt(5)).clamp(18, 45),
+                  bond: 70 + _random.nextInt(20),
+                ),
+              );
+            });
+            _applyChanges(
+              cash: -1000,
+              title: 'Welcomed Concubine $name',
+              detail:
+                  '$name joined your royal court as a Concubine! Open Bond to spend time or try for a baby.',
+              accentColor: const Color(0xFFFF85C0),
+            );
+          },
         ),
       ],
     );
@@ -4790,195 +5590,274 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     );
   }
 
-  void _openDungeonDialog() {
-    setState(() {
-      _cash = (_cash - 100).clamp(0, 999999999);
-      _actionsLeftThisYear--;
-    });
+  void _openAdventurersGuildSheet() {
+    if (_isActiveRoyal) {
+      _showActionSheet(
+        title: 'Royal Vanguard Squad',
+        subtitle:
+            'As active Royalty, your personal Royal Guard automatically accompanies you in every Dungeon stage!',
+        icon: Icons.workspace_premium_rounded,
+        accentColor: const Color(0xFFFFD166),
+        onBack: _openActivitiesSheet,
+        children: [
+          _SheetActionTile(
+            icon: Icons.shield_rounded,
+            color: const Color(0xFFFFD166),
+            title: 'Royal Captain & Court Battle Mage',
+            subtitle:
+                'Active in Dungeons: reduces enemy damage, heals +8 HP per stage & unlocks Team Strike!',
+            onTap: () {
+              _playTap();
+              Navigator.of(context).pop();
+              _openDungeonPickerSheet();
+            },
+          ),
+        ],
+      );
+      return;
+    }
 
-    final List<Map<String, Object>> monsters = [
-      {
-        'rank': 'E-RANK',
-        'name': 'Shadow Goblin',
-        'difficulty': 45,
-        'reward': 550,
-        'winDamage': 8,
-        'loseDamage': 20,
-      },
-      {
-        'rank': 'C-RANK',
-        'name': 'Phantom Knight',
-        'difficulty': 70,
-        'reward': 1250,
-        'winDamage': 14,
-        'loseDamage': 28,
-      },
-      {
-        'rank': 'S-RANK',
-        'name': 'Void Wyrm',
-        'difficulty': 92,
-        'reward': 2800,
-        'winDamage': 20,
-        'loseDamage': 38,
-      },
+    if (!_isGuildMember) {
+      final bool canAfford = _cash >= 150;
+      _showActionSheet(
+        title: 'Adventurers Guild Hall',
+        subtitle:
+            'Normal adventurers register here to join Dungeon parties and earn rank bonuses.',
+        icon: Icons.shield_rounded,
+        accentColor: const Color(0xFF5CF2C7),
+        onBack: _openActivitiesSheet,
+        children: [
+          _SheetActionTile(
+            icon: Icons.how_to_reg_rounded,
+            color: const Color(0xFF5CF2C7),
+            title: 'Apply to Adventurers Guild  •  \$150',
+            subtitle: canAfford
+                ? 'Start at F-Rank & recruit up to 2 party members (climb F → SSS!)'
+                : 'Need \$150 registration fee',
+            enabled: canAfford,
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              setState(() {
+                _isGuildMember = true;
+                _guildRank = 'F-Rank';
+              });
+              _applyChanges(
+                cash: -150,
+                skills: 2,
+                title: 'Joined the Adventurers Guild (F-Rank)!',
+                detail:
+                    'You registered as an F-Rank Adventurer! Clear F-Rank Dungeon to promote to E-Rank and climb all the way to SSS-Rank!',
+                accentColor: const Color(0xFF5CF2C7),
+              );
+            },
+          ),
+        ],
+      );
+      return;
+    }
+
+    const List<({String name, String role, int fee, int minRankIdx})> recruits = [
+      (name: 'Iron Vanguard', role: 'Tank & Shield', fee: 180, minRankIdx: 0),
+      (name: 'Arcane Cleric', role: 'Healer & Barrier', fee: 220, minRankIdx: 0),
+      (name: 'Shadow Rogue', role: 'High Burst DPS', fee: 350, minRankIdx: 2),
+      (name: 'Dragon Slayer', role: 'Elite B-Rank Fighter', fee: 750, minRankIdx: 4),
+      (name: 'S-Rank Archmage', role: 'Mythic Spellcaster', fee: 1800, minRankIdx: 6),
     ];
 
-    final Map<String, Object> monster =
-        monsters[_random.nextInt(monsters.length)];
-    final String rank = monster['rank']! as String;
-    final String name = monster['name']! as String;
-    final int difficulty = monster['difficulty']! as int;
-    final int reward = monster['reward']! as int;
-    final int winDamage = monster['winDamage']! as int;
-    final int loseDamage = monster['loseDamage']! as int;
+    _showActionSheet(
+      title: 'Adventurers Guild ($_guildRank)',
+      subtitle:
+          'Active Party (${_guildParty.length}/2): ${_guildParty.isEmpty ? 'Solo' : _guildParty.join(', ')}',
+      icon: Icons.shield_rounded,
+      accentColor: const Color(0xFF5CF2C7),
+      onBack: _openActivitiesSheet,
+      children: [
+        ...recruits.map((r) {
+          final bool inParty = _guildParty.contains(r.name);
+          final bool meetsRank = _hunterRankIndex >= r.minRankIdx;
+          final bool canJoin =
+              !inParty && meetsRank && _guildParty.length < 2 && _cash >= r.fee;
+          return _SheetActionTile(
+            icon: inParty ? Icons.check_circle_rounded : Icons.person_add_rounded,
+            color: inParty ? const Color(0xFF5CF2C7) : AppTheme.accentCyan,
+            title: inParty
+                ? '${r.name} (In Your Party)'
+                : 'Recruit ${r.name} (${r.role})  •  ${_formatCash(r.fee)}',
+            subtitle: inParty
+                ? 'Fights beside you in every Dungeon stage'
+                : !meetsRank
+                    ? 'Requires ${_hunterRanks[r.minRankIdx]} to recruit'
+                    : _guildParty.length >= 2
+                        ? 'Party full (2/2) — disband to swap'
+                        : _cash < r.fee
+                            ? 'Need ${_formatCash(r.fee)} contract fee'
+                            : 'Boosts Team Strike damage, reduces enemy hits & heals between stages!',
+            enabled: canJoin,
+            lockLabel: !meetsRank ? _hunterRanks[r.minRankIdx] : null,
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              setState(() => _guildParty.add(r.name));
+              _applyChanges(
+                cash: -r.fee,
+                title: '${r.name} Joined Your Party!',
+                detail:
+                    'Hired ${r.name} (${r.role}) for ${_formatCash(r.fee)}. They will fight beside you in multi-stage Dungeons!',
+                accentColor: const Color(0xFF5CF2C7),
+              );
+            },
+          );
+        }),
+        if (_guildParty.isNotEmpty)
+          _SheetActionTile(
+            icon: Icons.group_remove_rounded,
+            color: AppTheme.exitCoral,
+            title: 'Disband Party',
+            subtitle: 'Clear current party slots to recruit different allies',
+            onTap: () {
+              _playTap();
+              Navigator.of(context).pop();
+              setState(() => _guildParty.clear());
+              _applyChanges(
+                title: 'Disbanded Guild Party',
+                detail: 'You parted ways with your guild party members.',
+                accentColor: AppTheme.mutedText,
+              );
+            },
+          ),
+      ],
+    );
+  }
 
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: AppTheme.midnightIndigo,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
-            side: BorderSide(
-              color: AppTheme.exitCoral.withValues(alpha: 0.65),
-            ),
-          ),
-          title: Row(
-            children: [
-              const Icon(
-                Icons.local_fire_department_rounded,
-                color: AppTheme.exitCoral,
+  void _openDungeonPickerSheet() {
+    final String? teamName = _isActiveRoyal
+        ? 'Royal Vanguard'
+        : (_guildParty.isNotEmpty ? 'Guild Party' : null);
+    final List<String> teamMembers = _isActiveRoyal
+        ? const ['Royal Captain', 'Court Mage']
+        : List<String>.of(_guildParty);
+
+    _showActionSheet(
+      title: 'Dungeons (Your Rank: $_guildRank)',
+      subtitle: teamName != null
+          ? 'Team: $teamName • Clear your current rank to unlock the next (F → SSS)!'
+          : 'Solo Mode • Clear $_guildRank to rank up! (Join Guild for a party)',
+      icon: Icons.local_fire_department_rounded,
+      accentColor: AppTheme.exitCoral,
+      onBack: _openActivitiesSheet,
+      children: DungeonTier.values.map((tier) {
+        final bool meetsRank = tier.index <= _hunterRankIndex;
+        final bool canAfford = _cash >= tier.entryFee;
+        final bool enabled = meetsRank && canAfford;
+        return _SheetActionTile(
+          icon: Icons.local_fire_department_rounded,
+          color: tier.color,
+          title: '${tier.label}  •  Entry ${_formatCash(tier.entryFee)}',
+          subtitle: !meetsRank
+              ? 'Locked — Reach ${tier.rankCode} by clearing ${_hunterRanks[tier.index - 1]} first!'
+              : canAfford
+                  ? '3 Stages + Boss • Clear Bounty: ${_formatCash(tier.totalReward)} + Rare Loot!'
+                  : 'Need ${_formatCash(tier.entryFee)} entry fee',
+          enabled: enabled,
+          lockLabel: meetsRank ? null : tier.rankCode,
+          onTap: () async {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() {
+              _cash = (_cash - tier.entryFee).clamp(0, 999999999);
+              _actionsLeftThisYear--;
+            });
+            final DungeonRaidResult? result =
+                await showDialog<DungeonRaidResult>(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) => DungeonRaidDialog(
+                tier: tier,
+                powerName: _origin.signaturePower.name,
+                powerIcon: _origin.signaturePower.icon,
+                accentColor: _origin.accentColor,
+                playerHealth: _stats.health,
+                playerMana: _stats.powers,
+                playerSkills: _stats.skills,
+                playerIntelligence: _stats.intelligence,
+                academyCombatBonus:
+                    _currentAcademy?.id == 'knight_academy' ? 10 : 0,
+                teamName: teamName,
+                teamMembers: teamMembers,
+                onStatsChanged: (liveHp, liveMana) {
+                  if (!mounted) return;
+                  setState(() {
+                    _stats = LifeStats(
+                      health: liveHp.clamp(0, 100),
+                      intelligence: _stats.intelligence,
+                      wealth: _stats.wealth,
+                      skills: _stats.skills,
+                      powers: liveMana.clamp(0, 100),
+                    );
+                  });
+                },
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '$rank Dungeon: $name',
-                  style: const TextStyle(
-                    fontSize: 17.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.softWhite,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          content: Text(
-            'You paid \$100 to enter the rift and encountered a $name (Threat $difficulty).\n\n'
-            'Victory Bounty: ${_formatCash(reward)}\n'
-            'Choose how you fight — losing will cost heavy Health!',
-            style: const TextStyle(
-              fontSize: 14,
-              color: AppTheme.mutedText,
-              height: 1.5,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                _playTap();
-                Navigator.of(dialogContext).pop();
-                _applyChanges(
-                  title: 'Retreated from Dungeon',
-                  detail:
-                      'You slipped out of the $rank Dungeon before engaging the $name. (-\$100 entry fee)',
-                  accentColor: AppTheme.mutedText,
-                );
-              },
-              child: const Text(
-                'Retreat',
-                style: TextStyle(color: AppTheme.mutedText),
-              ),
-            ),
-            TextButton(
-              onPressed: () {
-                _playTap();
-                Navigator.of(dialogContext).pop();
-                final int academyCombatBonus =
-                    _currentAcademy?.id == 'knight_academy' ? 10 : 0;
-                final int score =
-                    ((_stats.skills + _stats.intelligence) ~/ 2) +
-                        academyCombatBonus +
-                        _random.nextInt(30);
-                if (score >= difficulty) {
-                  final _InventoryItem loot = _dungeonLootForRank(rank);
-                  setState(() => _addInventoryItem(loot));
-                  _applyChanges(
-                    cash: reward,
-                    health: -winDamage,
-                    skills: 3,
-                    wealth: 2,
-                    title: 'Slayed $name ($rank)',
-                    detail:
-                        'You defeated the $name, claimed ${_formatCash(reward)}, and looted ${loot.name} (Inventory)! (-$winDamage Health, +3 Skills)',
-                    accentColor: const Color(0xFF5CF2C7),
-                  );
-                } else {
-                  _applyChanges(
-                    health: -loseDamage,
-                    skills: 1,
-                    title: 'Defeated by $name ($rank)',
-                    detail:
-                        'The $name overwhelmed you! You barely escaped empty-handed. (-$loseDamage Health)',
-                    accentColor: AppTheme.exitCoral,
-                  );
+            );
+            if (!mounted || result == null) return;
+
+            // Sync exact final HP & Mana from the raid
+            setState(() {
+              _stats = LifeStats(
+                health: result.finalHealth.clamp(0, 100),
+                intelligence: _stats.intelligence,
+                wealth: _stats.wealth,
+                skills: _stats.skills,
+                powers: result.finalMana.clamp(0, 100),
+              );
+            });
+            final String hpSummary = result.healthDelta >= 0
+                ? '+${result.healthDelta} Health'
+                : '${result.healthDelta} Health';
+
+            if (result.cleared) {
+              final _InventoryItem loot = _dungeonLootForRank(tier.rankCode);
+              String? promotionMsg;
+              setState(() {
+                _addInventoryItem(loot);
+                if (tier.index == _hunterRankIndex &&
+                    _hunterRankIndex < _hunterRanks.length - 1) {
+                  _guildRank = _hunterRanks[_hunterRankIndex + 1];
+                  promotionMsg = ' PROMOTED TO $_guildRank!';
                 }
-              },
-              child: const Text(
-                'Fight (Skills)',
-                style: TextStyle(color: AppTheme.accentCyan),
-              ),
-            ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: _origin.accentColor,
-                foregroundColor: AppTheme.deepNight,
-              ),
-              onPressed: _stats.powers >= 15
-                  ? () {
-                      _playTap(ButtonSoundType.primary);
-                      Navigator.of(dialogContext).pop();
-                      final int score =
-                          _stats.powers + 18 + _random.nextInt(30);
-                      if (score >= difficulty) {
-                        final int totalDamage = winDamage + 2;
-                        final _InventoryItem loot = _dungeonLootForRank(rank);
-                        setState(() => _addInventoryItem(loot));
-                        _applyChanges(
-                          cash: reward,
-                          health: -totalDamage,
-                          powers: -15,
-                          skills: 2,
-                          wealth: 2,
-                          title:
-                              'Crushed $name with ${_origin.signaturePower.name}',
-                          detail:
-                              'You spent 15 Mana unleashing ${_origin.signaturePower.name} to slay the $name, claimed ${_formatCash(reward)}, and looted ${loot.name} (Inventory)! (-$totalDamage Health, -15 Mana)',
-                          accentColor: _origin.accentColor,
-                        );
-                      } else {
-                        final int totalDamage = loseDamage + 3;
-                        _applyChanges(
-                          health: -totalDamage,
-                          powers: -15,
-                          title: 'Overpowered by $name ($rank)',
-                          detail:
-                              'Even spending 15 Mana on ${_origin.signaturePower.name} wasn\'t enough against the $name. (-$totalDamage Health, -15 Mana)',
-                          accentColor: AppTheme.exitCoral,
-                        );
-                      }
-                    }
-                  : null,
-              icon: Icon(_origin.signaturePower.icon, size: 17),
-              label: Text(
-                _stats.powers >= 15
-                    ? 'Use ${_origin.signaturePower.name} (15 Mana)'
-                    : 'Need 15 Mana',
-              ),
-            ),
-          ],
+              });
+              _applyChanges(
+                cash: result.cashEarned,
+                skills: 4,
+                wealth: 2,
+                title: promotionMsg != null
+                    ? 'Cleared ${tier.rankCode} — Promoted to $_guildRank!'
+                    : 'Cleared ${tier.label}!',
+                detail:
+                    '${result.summaryLog}${promotionMsg ?? ''} Earned ${_formatCash(result.cashEarned)} + looted ${loot.name} (Inventory)! ($hpSummary, -${result.manaSpent} Mana)',
+                accentColor: const Color(0xFF5CF2C7),
+              );
+            } else if (result.retreated) {
+              _applyChanges(
+                cash: result.cashEarned,
+                skills: result.stagesCleared,
+                title: 'Retreated from ${tier.label}',
+                detail:
+                    '${result.summaryLog} Kept ${_formatCash(result.cashEarned)}. ($hpSummary, -${result.manaSpent} Mana)',
+                accentColor: AppTheme.mutedText,
+              );
+            } else {
+              _applyChanges(
+                skills: 1,
+                title: 'Defeated in ${tier.label}!',
+                detail:
+                    '${result.summaryLog} You fell in battle. ($hpSummary, -${result.manaSpent} Mana)',
+                accentColor: AppTheme.exitCoral,
+              );
+            }
+          },
         );
-      },
+      }).toList(),
     );
   }
 
@@ -5091,15 +5970,34 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   }
 
   void _showGameOverDialog() {
+    final List<_FamilyMember> livingChildren = _family
+        .where((m) => m.isAlive && _isChildRelation(m.relation))
+        .toList();
+
     showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
         return AlertDialog(
           backgroundColor: AppTheme.midnightIndigo,
-          title: const Text('End of This Life'),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(
+              color: AppTheme.accentCyan.withValues(alpha: 0.45),
+            ),
+          ),
+          title: const Text(
+            'End of This Life',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              color: AppTheme.softWhite,
+            ),
+          ),
           content: Text(
-            'Your life as ${_origin.name} ended at Age $_age with ${_formatCash(_cash)} and Powers at ${_stats.powers}.',
+            livingChildren.isNotEmpty
+                ? '${widget.destiny.fullName} (${_origin.name}) passed away at Age $_age with ${_formatCash(_cash)}.\n\nYou have ${livingChildren.length} living heir${livingChildren.length == 1 ? '' : 's'} — continue your dynasty as your child!'
+                : '${widget.destiny.fullName} (${_origin.name}) passed away at Age $_age with ${_formatCash(_cash)} and ${_stats.powers} Mana.',
+            style: const TextStyle(color: AppTheme.mutedText, height: 1.45),
           ),
           actions: [
             TextButton(
@@ -5109,7 +6007,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               },
               child: const Text('Main Menu'),
             ),
-            FilledButton(
+            TextButton(
               onPressed: () {
                 Navigator.of(dialogContext).pop();
                 Navigator.of(context).pushReplacement(
@@ -5118,11 +6016,191 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   ),
                 );
               },
-              child: const Text('Reincarnate Again'),
+              child: const Text('New Life'),
             ),
+            if (livingChildren.isNotEmpty)
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFFFD166),
+                  foregroundColor: AppTheme.deepNight,
+                ),
+                onPressed: () {
+                  Navigator.of(dialogContext).pop();
+                  if (livingChildren.length == 1) {
+                    _continueAsChild(livingChildren.first);
+                  } else {
+                    _showChooseHeirSheet(livingChildren);
+                  }
+                },
+                icon: const Icon(Icons.child_care_rounded, size: 18),
+                label: const Text('Continue as Child'),
+              ),
           ],
         );
       },
+    );
+  }
+
+  void _showChooseHeirSheet(List<_FamilyMember> children) {
+    _showActionSheet(
+      title: 'Choose Your Heir',
+      subtitle: 'Select which child will inherit your wealth, land & legacy.',
+      icon: Icons.workspace_premium_rounded,
+      accentColor: const Color(0xFFFFD166),
+      children: children.map((child) {
+        return _SheetActionTile(
+          icon: child.gender.icon,
+          color: const Color(0xFFFFD166),
+          title: '${child.name} (${child.relation} • Age ${child.age})',
+          subtitle:
+              'Inherits ${_formatCash((_cash * 0.85).round())}, Land & Treasures',
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            _continueAsChild(child);
+          },
+        );
+      }).toList(),
+    );
+  }
+
+  void _continueAsChild(_FamilyMember heir) {
+    final List<String> parts = heir.name.split(' ');
+    final String heirFirst = parts.isNotEmpty ? parts.first : heir.name;
+    final String heirSurname =
+        parts.length > 1 ? parts.sublist(1).join(' ') : widget.destiny.surname;
+    final int inheritedCash = (_cash * 0.85).round();
+
+    // Build heir's family: late parent goes into Morgue, plus surviving spouse & siblings
+    final List<SavedFamilyMember> heirFamily = [
+      SavedFamilyMember(
+        name: widget.destiny.fullName,
+        relation:
+            widget.destiny.gender == CharacterGender.boy ? 'Father' : 'Mother',
+        genderName: widget.destiny.gender.name,
+        age: _age,
+        bond: 95,
+        isAlive: false,
+        talkedThisYear: false,
+      ),
+    ];
+    for (final m in _family) {
+      if (!m.isAlive || m == heir) continue;
+      if (m.relation == 'Royal Wife' ||
+          m.relation == 'Royal Husband' ||
+          m.relation == 'Concubine') {
+        heirFamily.add(
+          SavedFamilyMember(
+            name: m.name,
+            relation: m.gender == CharacterGender.girl ? 'Mother' : 'Father',
+            genderName: m.gender.name,
+            age: m.age,
+            bond: 85,
+            isAlive: true,
+            talkedThisYear: false,
+          ),
+        );
+      } else if (_isChildRelation(m.relation)) {
+        heirFamily.add(
+          SavedFamilyMember(
+            name: m.name,
+            relation: m.gender == CharacterGender.boy ? 'Brother' : 'Sister',
+            genderName: m.gender.name,
+            age: m.age,
+            bond: 75,
+            isAlive: true,
+            talkedThisYear: false,
+          ),
+        );
+      }
+    }
+
+    final UniqueTrait heirTrait = _origin.connectedTraits[
+        _random.nextInt(_origin.connectedTraits.length)];
+    final int heirMana =
+        (_origin.baseStats.powers + (heir.age * 2)).clamp(10, 60);
+
+    final GameSaveData heirSave = GameSaveData(
+      firstName: heirFirst,
+      surname: heirSurname,
+      genderName: heir.gender.name,
+      originId: _origin.id,
+      traitId: heirTrait.id,
+      age: heir.age,
+      cash: inheritedCash,
+      health: 90,
+      intelligence: (_origin.baseStats.intelligence - 5).clamp(45, 95),
+      wealth: _stats.wealth,
+      skills: (_origin.baseStats.skills - 5).clamp(40, 95),
+      powers: heirMana,
+      powerUsedThisYear: false,
+      restedThisYear: false,
+      parentsDivorced: false,
+      actionsLeftThisYear: _maxActionsPerYear,
+      currentJobId: null,
+      family: heirFamily,
+      inventory: _inventory
+          .map(
+            (i) => SavedInventoryItem(
+              id: i.id,
+              name: i.name,
+              description: i.description,
+              category: i.category,
+              iconKey: i.iconKey,
+              quantity: i.quantity,
+              sellValue: i.sellValue,
+              consumable: i.consumable,
+              sellable: i.sellable,
+              healthDelta: i.healthDelta,
+              intelligenceDelta: i.intelligenceDelta,
+              wealthDelta: i.wealthDelta,
+              skillsDelta: i.skillsDelta,
+              powersDelta: i.powersDelta,
+            ),
+          )
+          .toList(),
+      isDethroned: _isDethroned,
+      royalApproval: _isActiveRoyal ? 75 : 50,
+      conqueredKingdoms: _conqueredKingdoms
+          .map(
+            (k) => SavedConqueredKingdom(
+              name: k.name,
+              rulerTitle: k.isSelfRuled
+                  ? '$heirFirst $heirSurname (Direct Rule)'
+                  : k.rulerTitle,
+              isSelfRuled: k.isSelfRuled,
+              level: k.level,
+              stability: k.stability,
+              baseTribute: k.baseTribute,
+            ),
+          )
+          .toList(),
+      elementaryYearsDone: heir.age >= 5
+          ? (heir.age - 5).clamp(0, _elementaryRequiredYears)
+          : 0,
+      highSchoolYearsDone: heir.age >= 12
+          ? (heir.age - 12).clamp(0, _highSchoolRequiredYears)
+          : 0,
+      logs: [
+        SavedLogEntry(
+          age: heir.age,
+          title: 'Succeeded ${widget.destiny.fullName}!',
+          detail:
+              'You took over the ${widget.destiny.surname} legacy at Age ${heir.age}, inheriting ${_formatCash(inheritedCash)}, all Land & Castles, Treasures, and conquered realms!',
+          accentColorValue: const Color(0xFFFFD166).toARGB32(),
+        ),
+      ],
+    );
+
+    unawaited(SaveService.instance.saveGame(heirSave));
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => LifeGameplayScreen(
+          settings: widget.settings,
+          destiny: heirSave.toRolledDestiny(),
+          savedGame: heirSave,
+        ),
+      ),
     );
   }
 

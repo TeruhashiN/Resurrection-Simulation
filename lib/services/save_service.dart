@@ -214,6 +214,9 @@ class GameSaveData {
     this.isDethroned = false,
     this.royalApproval = 75,
     this.conqueredKingdoms = const [],
+    this.isGuildMember = false,
+    this.guildRank = 'F-Rank',
+    this.guildParty = const [],
   });
 
   final String firstName;
@@ -246,6 +249,9 @@ class GameSaveData {
   final bool isDethroned;
   final int royalApproval;
   final List<SavedConqueredKingdom> conqueredKingdoms;
+  final bool isGuildMember;
+  final String guildRank;
+  final List<String> guildParty;
 
   String get fullName => '$firstName $surname';
 
@@ -302,6 +308,9 @@ class GameSaveData {
         'royalApproval': royalApproval,
         'conqueredKingdoms':
             conqueredKingdoms.map((k) => k.toJson()).toList(),
+        'isGuildMember': isGuildMember,
+        'guildRank': guildRank,
+        'guildParty': guildParty,
       };
 
   factory GameSaveData.fromJson(Map<String, dynamic> json) {
@@ -352,6 +361,11 @@ class GameSaveData {
               .whereType<Map<String, dynamic>>()
               .map(SavedConqueredKingdom.fromJson)
               .toList(),
+      isGuildMember: json['isGuildMember'] as bool? ?? false,
+      guildRank: json['guildRank'] as String? ?? 'F-Rank',
+      guildParty: (json['guildParty'] as List<dynamic>? ?? const [])
+          .whereType<String>()
+          .toList(),
     );
   }
 }
