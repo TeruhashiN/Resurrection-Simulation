@@ -442,6 +442,7 @@ class _SimulationScreenState extends State<SimulationScreen> {
                       gender: destiny.gender,
                       age: 18,
                       size: 38,
+                      hasCrown: destiny.origin.id == 'royalty',
                       seed: destiny.fullName.hashCode,
                     ),
                     const SizedBox(width: 10),

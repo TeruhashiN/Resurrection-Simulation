@@ -11,6 +11,7 @@ class CharacterAvatar extends StatelessWidget {
     required this.age,
     this.size = 46,
     this.isAlive = true,
+    this.hasCrown = false,
     this.seed = 0,
   });
 
@@ -18,6 +19,7 @@ class CharacterAvatar extends StatelessWidget {
   final int age;
   final double size;
   final bool isAlive;
+  final bool hasCrown;
   final int seed;
 
   @override
@@ -25,9 +27,11 @@ class CharacterAvatar extends StatelessWidget {
     final bool isMale = gender == CharacterGender.boy;
     final Color ringColor = !isAlive
         ? AppTheme.mutedText
-        : isMale
-            ? AppTheme.accentCyan
-            : const Color(0xFFFF85C0);
+        : hasCrown
+            ? const Color(0xFFFFD166)
+            : isMale
+                ? AppTheme.accentCyan
+                : const Color(0xFFFF85C0);
 
     return Container(
       width: size,
@@ -53,6 +57,7 @@ class CharacterAvatar extends StatelessWidget {
               isMale: isMale,
               age: age,
               accentColor: ringColor,
+              hasCrown: hasCrown,
               seed: seed,
             ),
           ),
@@ -67,12 +72,14 @@ class _AvatarPortraitPainter extends CustomPainter {
     required this.isMale,
     required this.age,
     required this.accentColor,
+    required this.hasCrown,
     required this.seed,
   });
 
   final bool isMale;
   final int age;
   final Color accentColor;
+  final bool hasCrown;
   final int seed;
 
   @override
@@ -318,6 +325,37 @@ class _AvatarPortraitPainter extends CustomPainter {
       false,
       smilePaint,
     );
+
+    // Golden Royal Crown on top of head for active Royalty & Royal Parents
+    if (hasCrown) {
+      final double crownBottom = headCenter.dy - headRadius * 0.78;
+      final double crownTop = crownBottom - headRadius * 0.65;
+      final double halfW = headRadius * 0.72;
+      final Path crownPath = Path()
+        ..moveTo(cx - halfW, crownBottom)
+        ..lineTo(cx - halfW * 1.08, crownTop + headRadius * 0.14)
+        ..lineTo(cx - halfW * 0.42, crownBottom - headRadius * 0.28)
+        ..lineTo(cx, crownTop)
+        ..lineTo(cx + halfW * 0.42, crownBottom - headRadius * 0.28)
+        ..lineTo(cx + halfW * 1.08, crownTop + headRadius * 0.14)
+        ..lineTo(cx + halfW, crownBottom)
+        ..close();
+
+      canvas.drawPath(crownPath, Paint()..color = const Color(0xFFFFD166));
+      canvas.drawPath(
+        crownPath,
+        Paint()
+          ..color = const Color(0xFFB7791F)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w * 0.024,
+      );
+      // Center jewel
+      canvas.drawCircle(
+        Offset(cx, crownBottom - headRadius * 0.16),
+        w * 0.032,
+        Paint()..color = AppTheme.exitCoral,
+      );
+    }
   }
 
   @override
@@ -325,6 +363,7 @@ class _AvatarPortraitPainter extends CustomPainter {
     return oldDelegate.isMale != isMale ||
         oldDelegate.age != age ||
         oldDelegate.accentColor != accentColor ||
+        oldDelegate.hasCrown != hasCrown ||
         oldDelegate.seed != seed;
   }
 }

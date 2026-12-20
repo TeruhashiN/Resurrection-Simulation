@@ -70,6 +70,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
+    expect(find.byKey(const Key('appbar_inventory_button')), findsOneWidget);
     expect(find.byKey(const Key('dock_school_button')), findsOneWidget);
     expect(find.byKey(const Key('dock_bond_button')), findsOneWidget);
     expect(find.byKey(const Key('dock_age_button')), findsOneWidget);

@@ -44,6 +44,114 @@ class SavedFamilyMember {
   }
 }
 
+class SavedInventoryItem {
+  const SavedInventoryItem({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.category,
+    required this.iconKey,
+    required this.quantity,
+    required this.sellValue,
+    required this.consumable,
+    this.sellable = true,
+    required this.healthDelta,
+    required this.intelligenceDelta,
+    required this.wealthDelta,
+    required this.skillsDelta,
+    required this.powersDelta,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final String category;
+  final String iconKey;
+  final int quantity;
+  final int sellValue;
+  final bool consumable;
+  final bool sellable;
+  final int healthDelta;
+  final int intelligenceDelta;
+  final int wealthDelta;
+  final int skillsDelta;
+  final int powersDelta;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'description': description,
+        'category': category,
+        'iconKey': iconKey,
+        'quantity': quantity,
+        'sellValue': sellValue,
+        'consumable': consumable,
+        'sellable': sellable,
+        'healthDelta': healthDelta,
+        'intelligenceDelta': intelligenceDelta,
+        'wealthDelta': wealthDelta,
+        'skillsDelta': skillsDelta,
+        'powersDelta': powersDelta,
+      };
+
+  factory SavedInventoryItem.fromJson(Map<String, dynamic> json) {
+    return SavedInventoryItem(
+      id: json['id'] as String? ?? 'item',
+      name: json['name'] as String? ?? 'Item',
+      description: json['description'] as String? ?? '',
+      category: json['category'] as String? ?? 'Store',
+      iconKey: json['iconKey'] as String? ?? 'bag',
+      quantity: json['quantity'] as int? ?? 1,
+      sellValue: json['sellValue'] as int? ?? 50,
+      consumable: json['consumable'] as bool? ?? true,
+      sellable: json['sellable'] as bool? ?? true,
+      healthDelta: json['healthDelta'] as int? ?? 0,
+      intelligenceDelta: json['intelligenceDelta'] as int? ?? 0,
+      wealthDelta: json['wealthDelta'] as int? ?? 0,
+      skillsDelta: json['skillsDelta'] as int? ?? 0,
+      powersDelta: json['powersDelta'] as int? ?? 0,
+    );
+  }
+}
+
+class SavedConqueredKingdom {
+  const SavedConqueredKingdom({
+    required this.name,
+    required this.rulerTitle,
+    required this.isSelfRuled,
+    required this.level,
+    required this.stability,
+    required this.baseTribute,
+  });
+
+  final String name;
+  final String rulerTitle;
+  final bool isSelfRuled;
+  final int level;
+  final int stability;
+  final int baseTribute;
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'rulerTitle': rulerTitle,
+        'isSelfRuled': isSelfRuled,
+        'level': level,
+        'stability': stability,
+        'baseTribute': baseTribute,
+      };
+
+  factory SavedConqueredKingdom.fromJson(Map<String, dynamic> json) {
+    return SavedConqueredKingdom(
+      name: json['name'] as String? ?? 'Conquered Realm',
+      rulerTitle: json['rulerTitle'] as String? ?? 'You (Supreme Ruler)',
+      isSelfRuled: json['isSelfRuled'] as bool? ?? true,
+      level: json['level'] as int? ?? 1,
+      stability: json['stability'] as int? ?? 70,
+      baseTribute: json['baseTribute'] as int? ?? 1200,
+    );
+  }
+}
+
 class SavedLogEntry {
   const SavedLogEntry({
     required this.age,
@@ -95,6 +203,17 @@ class GameSaveData {
     required this.currentJobId,
     required this.family,
     required this.logs,
+    this.inventory = const [],
+    this.enrolledAcademyId,
+    this.schoolPeople = const [],
+    this.jailYearsRemaining = 0,
+    this.jailCrime,
+    this.elementaryYearsDone = 0,
+    this.highSchoolYearsDone = 0,
+    this.blockedFromHigherEd = false,
+    this.isDethroned = false,
+    this.royalApproval = 75,
+    this.conqueredKingdoms = const [],
   });
 
   final String firstName;
@@ -116,6 +235,17 @@ class GameSaveData {
   final String? currentJobId;
   final List<SavedFamilyMember> family;
   final List<SavedLogEntry> logs;
+  final List<SavedInventoryItem> inventory;
+  final String? enrolledAcademyId;
+  final List<SavedFamilyMember> schoolPeople;
+  final int jailYearsRemaining;
+  final String? jailCrime;
+  final int elementaryYearsDone;
+  final int highSchoolYearsDone;
+  final bool blockedFromHigherEd;
+  final bool isDethroned;
+  final int royalApproval;
+  final List<SavedConqueredKingdom> conqueredKingdoms;
 
   String get fullName => '$firstName $surname';
 
@@ -160,6 +290,18 @@ class GameSaveData {
         'currentJobId': currentJobId,
         'family': family.map((f) => f.toJson()).toList(),
         'logs': logs.map((l) => l.toJson()).toList(),
+        'inventory': inventory.map((i) => i.toJson()).toList(),
+        'enrolledAcademyId': enrolledAcademyId,
+        'schoolPeople': schoolPeople.map((p) => p.toJson()).toList(),
+        'jailYearsRemaining': jailYearsRemaining,
+        'jailCrime': jailCrime,
+        'elementaryYearsDone': elementaryYearsDone,
+        'highSchoolYearsDone': highSchoolYearsDone,
+        'blockedFromHigherEd': blockedFromHigherEd,
+        'isDethroned': isDethroned,
+        'royalApproval': royalApproval,
+        'conqueredKingdoms':
+            conqueredKingdoms.map((k) => k.toJson()).toList(),
       };
 
   factory GameSaveData.fromJson(Map<String, dynamic> json) {
@@ -189,6 +331,27 @@ class GameSaveData {
           .whereType<Map<String, dynamic>>()
           .map(SavedLogEntry.fromJson)
           .toList(),
+      inventory: (json['inventory'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(SavedInventoryItem.fromJson)
+          .toList(),
+      enrolledAcademyId: json['enrolledAcademyId'] as String?,
+      schoolPeople: (json['schoolPeople'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(SavedFamilyMember.fromJson)
+          .toList(),
+      jailYearsRemaining: json['jailYearsRemaining'] as int? ?? 0,
+      jailCrime: json['jailCrime'] as String?,
+      elementaryYearsDone: json['elementaryYearsDone'] as int? ?? 0,
+      highSchoolYearsDone: json['highSchoolYearsDone'] as int? ?? 0,
+      blockedFromHigherEd: json['blockedFromHigherEd'] as bool? ?? false,
+      isDethroned: json['isDethroned'] as bool? ?? false,
+      royalApproval: json['royalApproval'] as int? ?? 75,
+      conqueredKingdoms:
+          (json['conqueredKingdoms'] as List<dynamic>? ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .map(SavedConqueredKingdom.fromJson)
+              .toList(),
     );
   }
 }

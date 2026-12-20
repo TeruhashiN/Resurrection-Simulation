@@ -9,7 +9,47 @@ import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/character_avatar.dart';
 import '../widgets/dream_background.dart';
+import '../widgets/prison_escape_game.dart';
+import '../widgets/royal_chess_game.dart';
 import 'simulation_screen.dart';
+
+class _AcademyOption {
+  const _AcademyOption({
+    required this.id,
+    required this.name,
+    required this.levelLabel,
+    required this.specialty,
+    required this.careerBonusSummary,
+    required this.boostedJobIds,
+    required this.minAge,
+    required this.tuition,
+    required this.principalTitle,
+    required this.teacherTitle,
+    required this.studentTitle,
+    required this.studyManaBonus,
+    required this.studyIntBonus,
+    required this.studySkillBonus,
+    required this.accentColor,
+    required this.icon,
+  });
+
+  final String id;
+  final String name;
+  final String levelLabel;
+  final String specialty;
+  final String careerBonusSummary;
+  final List<String> boostedJobIds;
+  final int minAge;
+  final int tuition;
+  final String principalTitle;
+  final String teacherTitle;
+  final String studentTitle;
+  final int studyManaBonus;
+  final int studyIntBonus;
+  final int studySkillBonus;
+  final Color accentColor;
+  final IconData icon;
+}
 
 class _FamilyMember {
   _FamilyMember({
@@ -85,6 +125,7 @@ class _JobRole {
     required this.schemeFailLog,
     required this.schemeReward,
     required this.icon,
+    this.requiresHigherEd = false,
   });
 
   final String id;
@@ -99,14 +140,96 @@ class _JobRole {
   final String schemeFailLog;
   final int schemeReward;
   final IconData icon;
+  final bool requiresHigherEd;
+}
+
+class _ConqueredKingdom {
+  _ConqueredKingdom({
+    required this.name,
+    required this.rulerTitle,
+    required this.isSelfRuled,
+    required this.baseTribute,
+    this.level = 1,
+    this.stability = 70,
+  });
+
+  final String name;
+  String rulerTitle;
+  bool isSelfRuled;
+  final int baseTribute;
+  int level;
+  int stability;
+  bool taxedThisYear = false;
+
+  int get yearlyTribute =>
+      (baseTribute * level * (isSelfRuled ? 1.2 : 0.9)).round();
+}
+
+class _InventoryItem {
+  _InventoryItem({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.category,
+    required this.iconKey,
+    required this.sellValue,
+    required this.consumable,
+    this.sellable = true,
+    this.quantity = 1,
+    this.healthDelta = 0,
+    this.intelligenceDelta = 0,
+    this.wealthDelta = 0,
+    this.skillsDelta = 0,
+    this.powersDelta = 0,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final String category;
+  final String iconKey;
+  final int sellValue;
+  final bool consumable;
+  final bool sellable;
+  int quantity;
+  final int healthDelta;
+  final int intelligenceDelta;
+  final int wealthDelta;
+  final int skillsDelta;
+  final int powersDelta;
+
+  IconData get icon => switch (iconKey) {
+        'healing' => Icons.healing_rounded,
+        'book' => Icons.auto_stories_rounded,
+        'bolt' => Icons.bolt_rounded,
+        'diamond' => Icons.diamond_rounded,
+        'watch' => Icons.watch_rounded,
+        'loot' => Icons.local_fire_department_rounded,
+        'castle' => Icons.castle_rounded,
+        'house' => Icons.home_rounded,
+        'wand' => Icons.auto_fix_high_rounded,
+        'crown' => Icons.workspace_premium_rounded,
+        'blade' => Icons.shield_rounded,
+        _ => Icons.inventory_2_rounded,
+      };
+
+  Color get categoryColor => switch (category) {
+        'Land' => const Color(0xFF5CF2C7),
+        'Treasure' => const Color(0xFFFFD166),
+        'Stolen' => AppTheme.exitCoral,
+        'Dungeon' => AppTheme.accentLavender,
+        _ => const Color(0xFFFFD166),
+      };
 }
 
 class _StoreItem {
   const _StoreItem({
+    required this.id,
     required this.name,
     required this.subtitle,
     required this.price,
     required this.minAge,
+    required this.iconKey,
     required this.icon,
     required this.healthDelta,
     required this.intelligenceDelta,
@@ -115,10 +238,12 @@ class _StoreItem {
     required this.powersDelta,
   });
 
+  final String id;
   final String name;
   final String subtitle;
   final int price;
   final int minAge;
+  final String iconKey;
   final IconData icon;
   final int healthDelta;
   final int intelligenceDelta;
@@ -152,13 +277,40 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   late LifeStats _stats;
   late List<_LifeLogEntry> _logs;
   late List<_FamilyMember> _family;
+  late List<_FamilyMember> _schoolPeople;
+  late List<_InventoryItem> _inventory;
+  late List<_ConqueredKingdom> _conqueredKingdoms;
   bool _powerUsedThisYear = false;
   bool _restedThisYear = false;
   bool _parentsDivorced = false;
   int _actionsLeftThisYear = 2;
+  int _jailYearsRemaining = 0;
+  String? _jailCrime;
+  int _elementaryYearsDone = 0;
+  int _highSchoolYearsDone = 0;
+  bool _blockedFromHigherEd = false;
+  bool _isDethroned = false;
+  int _royalApproval = 75;
   _JobRole? _currentJob;
+  _AcademyOption? _currentAcademy;
 
   static const int _maxActionsPerYear = 2;
+  static const int _elementaryRequiredYears = 7;
+  static const int _highSchoolRequiredYears = 6;
+
+  bool get _isActiveRoyal => _origin.id == 'royalty' && !_isDethroned;
+
+  bool get _hasGraduatedHighSchool =>
+      _elementaryYearsDone >= _elementaryRequiredYears &&
+      _highSchoolYearsDone >= _highSchoolRequiredYears;
+
+  bool get _isInJail => _jailYearsRemaining > 0;
+  String get _jailFacilityName {
+    if (_jailCrime != null && _jailCrime!.startsWith('War Prisoner')) {
+      return 'Foreign Labor Prison';
+    }
+    return _age < 18 ? 'Juvenile Detention' : 'State Prison';
+  }
 
   LifeOrigin get _origin => widget.destiny.origin;
   UniqueTrait get _trait => widget.destiny.trait;
@@ -181,12 +333,39 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       _restedThisYear = save.restedThisYear;
       _parentsDivorced = save.parentsDivorced;
       _actionsLeftThisYear = save.actionsLeftThisYear;
+      _jailYearsRemaining = save.jailYearsRemaining;
+      _jailCrime = save.jailCrime;
+      _elementaryYearsDone = save.elementaryYearsDone;
+      _highSchoolYearsDone = save.highSchoolYearsDone;
+      _blockedFromHigherEd = save.blockedFromHigherEd;
+      _isDethroned = save.isDethroned;
+      _royalApproval = save.royalApproval;
       _currentJob = save.currentJobId == null
           ? null
           : _availableJobs
               .where((j) => j.id == save.currentJobId)
               .cast<_JobRole?>()
               .firstOrNull;
+      _currentAcademy = save.enrolledAcademyId == null
+          ? null
+          : _availableAcademies
+              .where((a) => a.id == save.enrolledAcademyId)
+              .cast<_AcademyOption?>()
+              .firstOrNull;
+      _schoolPeople = save.schoolPeople.map((m) {
+        final member = _FamilyMember(
+          name: m.name,
+          relation: m.relation,
+          gender: m.genderName == 'girl'
+              ? CharacterGender.girl
+              : CharacterGender.boy,
+          age: m.age,
+          bond: m.bond,
+        );
+        member.isAlive = m.isAlive;
+        member.talkedThisYear = m.talkedThisYear;
+        return member;
+      }).toList();
       _family = save.family.isNotEmpty
           ? save.family.map((m) {
               final member = _FamilyMember(
@@ -203,6 +382,38 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               return member;
             }).toList()
           : _generateRandomFamily();
+      _inventory = save.inventory
+          .map(
+            (i) => _InventoryItem(
+              id: i.id,
+              name: i.name,
+              description: i.description,
+              category: i.category,
+              iconKey: i.iconKey,
+              quantity: i.quantity,
+              sellValue: i.sellValue,
+              consumable: i.consumable,
+              sellable: i.sellable,
+              healthDelta: i.healthDelta,
+              intelligenceDelta: i.intelligenceDelta,
+              wealthDelta: i.wealthDelta,
+              skillsDelta: i.skillsDelta,
+              powersDelta: i.powersDelta,
+            ),
+          )
+          .toList();
+      _conqueredKingdoms = save.conqueredKingdoms
+          .map(
+            (k) => _ConqueredKingdom(
+              name: k.name,
+              rulerTitle: k.rulerTitle,
+              isSelfRuled: k.isSelfRuled,
+              baseTribute: k.baseTribute,
+              level: k.level,
+              stability: k.stability,
+            ),
+          )
+          .toList();
       _logs = save.logs.isNotEmpty
           ? save.logs
               .map(
@@ -228,6 +439,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       _stats = widget.destiny.finalStats;
       _cash = _startingCashForOrigin(_origin.id);
       _family = _generateRandomFamily();
+      _schoolPeople = [];
+      _inventory = [_startingLandForOrigin(_origin.id)];
+      _conqueredKingdoms = [];
       final String familySummary =
           _family.map((m) => '${m.relation} (${m.name})').join(', ');
       _logs = [
@@ -288,6 +502,59 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   title: l.title,
                   detail: l.detail,
                   accentColorValue: l.accentColor.toARGB32(),
+                ),
+              )
+              .toList(),
+          inventory: _inventory
+              .map(
+                (i) => SavedInventoryItem(
+                  id: i.id,
+                  name: i.name,
+                  description: i.description,
+                  category: i.category,
+                  iconKey: i.iconKey,
+                  quantity: i.quantity,
+                  sellValue: i.sellValue,
+                  consumable: i.consumable,
+                  sellable: i.sellable,
+                  healthDelta: i.healthDelta,
+                  intelligenceDelta: i.intelligenceDelta,
+                  wealthDelta: i.wealthDelta,
+                  skillsDelta: i.skillsDelta,
+                  powersDelta: i.powersDelta,
+                ),
+              )
+              .toList(),
+          enrolledAcademyId: _currentAcademy?.id,
+          schoolPeople: _schoolPeople
+              .map(
+                (m) => SavedFamilyMember(
+                  name: m.name,
+                  relation: m.relation,
+                  genderName: m.gender.name,
+                  age: m.age,
+                  bond: m.bond,
+                  isAlive: m.isAlive,
+                  talkedThisYear: m.talkedThisYear,
+                ),
+              )
+              .toList(),
+          jailYearsRemaining: _jailYearsRemaining,
+          jailCrime: _jailCrime,
+          elementaryYearsDone: _elementaryYearsDone,
+          highSchoolYearsDone: _highSchoolYearsDone,
+          blockedFromHigherEd: _blockedFromHigherEd,
+          isDethroned: _isDethroned,
+          royalApproval: _royalApproval,
+          conqueredKingdoms: _conqueredKingdoms
+              .map(
+                (k) => SavedConqueredKingdom(
+                  name: k.name,
+                  rulerTitle: k.rulerTitle,
+                  isSelfRuled: k.isSelfRuled,
+                  level: k.level,
+                  stability: k.stability,
+                  baseTribute: k.baseTribute,
                 ),
               )
               .toList(),
@@ -492,6 +759,26 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     );
   }
 
+  int get _totalInventoryCount =>
+      _inventory.fold<int>(0, (sum, item) => sum + item.quantity);
+
+  void _addInventoryItem(_InventoryItem newItem) {
+    final int existingIdx = _inventory.indexWhere((i) => i.id == newItem.id);
+    if (existingIdx >= 0) {
+      _inventory[existingIdx].quantity += newItem.quantity;
+    } else {
+      _inventory.add(newItem);
+    }
+  }
+
+  void _removeOneInventoryItem(_InventoryItem item) {
+    if (item.quantity > 1) {
+      item.quantity--;
+    } else {
+      _inventory.remove(item);
+    }
+  }
+
   void _applyChanges({
     int health = 0,
     int intelligence = 0,
@@ -540,8 +827,66 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     }
   }
 
+  void _adjustRoyalApproval(int delta, {required String reason}) {
+    if (!_isActiveRoyal) return;
+    setState(() {
+      _royalApproval = (_royalApproval + delta).clamp(0, 100);
+    });
+    if (_royalApproval <= 15) {
+      setState(() {
+        _isDethroned = true;
+      });
+      _applyChanges(
+        health: -10,
+        wealth: -25,
+        title: 'DETHRONED BY REBELLION!',
+        detail:
+            'After $reason, noble rivals and furious citizens stormed the palace and stripped your family of the crown! You lost Royal Immunity and Government access.',
+        accentColor: AppTheme.exitCoral,
+      );
+    }
+  }
+
+  void _sentenceToJail({
+    required String crime,
+    required int juvenileYears,
+    required int adultYears,
+    required String extraDetail,
+  }) {
+    // Active Royalty cannot be arrested — instead, crimes tank Approval and risk Dethronement!
+    if (_isActiveRoyal) {
+      final int approvalPenalty = crime == 'Murder' ? -35 : -20;
+      _applyChanges(
+        title: 'Royal Immunity Shielded You ($crime)',
+        detail:
+            'As Royalty, police cannot arrest you for $crime! However, word spread across the kingdom. ($approvalPenalty% Royal Approval)',
+        accentColor: const Color(0xFFFFD166),
+      );
+      _adjustRoyalApproval(approvalPenalty, reason: 'your $crime scandal');
+      return;
+    }
+
+    final int sentence = _age < 18 ? juvenileYears : adultYears;
+    final String facility = _age < 18 ? 'Juvenile Detention' : 'State Prison';
+    setState(() {
+      _jailYearsRemaining += sentence;
+      _jailCrime = crime;
+      _currentJob = null;
+    });
+    _applyChanges(
+      health: -5,
+      title: 'Sentenced to $facility ($sentence yr${sentence == 1 ? '' : 's'})',
+      detail:
+          'Convicted of $crime! Sent to $facility for $sentence year${sentence == 1 ? '' : 's'}. $extraDetail',
+      accentColor: AppTheme.exitCoral,
+    );
+  }
+
   Future<void> _ageUp() async {
     _playTap(ButtonSoundType.primary);
+    bool justReleased = false;
+    bool transferredToAdultPrison = false;
+
     setState(() {
       _age++;
       _powerUsedThisYear = false;
@@ -565,42 +910,134 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           );
         }
       }
-      final int yearlyAllowance = switch (_origin.id) {
-        'royalty' => 1200,
-        'hacker' => 300,
-        'alien' => 250,
-        'priest' => 180,
-        'poor' => 80,
-        _ => 150,
-      };
-      final int jobSalary = _currentJob?.yearlySalary ?? 0;
-      final int totalIncome = yearlyAllowance + jobSalary;
+      for (final person in _schoolPeople) {
+        if (!person.isAlive) continue;
+        person.age++;
+        person.talkedThisYear = false;
+      }
+
+      if (_isInJail) {
+        _jailYearsRemaining--;
+        if (_jailYearsRemaining <= 0) {
+          _jailYearsRemaining = 0;
+          _jailCrime = null;
+          justReleased = true;
+          if (_age >= 18) {
+            _blockedFromHigherEd = true;
+          }
+        } else if (_age == 18) {
+          transferredToAdultPrison = true;
+        }
+      }
+
+      // Extended school progression: jail pauses school years!
+      // Released at legal age (18+) bars you from Higher Education Academies.
+      String? schoolProgressNote;
+      if (!_isInJail && _age >= 5) {
+        if (_elementaryYearsDone < _elementaryRequiredYears) {
+          if (_currentAcademy == null) {
+            _enrollInAcademy(_availableAcademies[0], logEnrollment: false);
+          }
+          _elementaryYearsDone++;
+          if (_elementaryYearsDone == _elementaryRequiredYears) {
+            _enrollInAcademy(_availableAcademies[1], logEnrollment: false);
+            schoolProgressNote =
+                'Completed Elementary! Promoted to City High School.';
+          }
+        } else if (_highSchoolYearsDone < _highSchoolRequiredYears &&
+            !_blockedFromHigherEd) {
+          if (_currentAcademy == null ||
+              _currentAcademy!.id == 'elementary_school') {
+            _enrollInAcademy(_availableAcademies[1], logEnrollment: false);
+          }
+          _highSchoolYearsDone++;
+          if (_highSchoolYearsDone == _highSchoolRequiredYears) {
+            schoolProgressNote =
+                'Graduated High School! Open School to choose your Final Academy for Skills & Future Work.';
+          }
+        }
+      }
+
+      final int yearlyAllowance = _isInJail
+          ? 0
+          : switch (_origin.id) {
+              'royalty' => _isDethroned ? 120 : 1200,
+              'hacker' => 300,
+              'alien' => 250,
+              'priest' => 180,
+              'poor' => 80,
+              _ => 150,
+            };
+      for (final kingdom in _conqueredKingdoms) {
+        kingdom.taxedThisYear = false;
+      }
+      final int empireTribute = (_isInJail || !_isActiveRoyal)
+          ? 0
+          : _conqueredKingdoms.fold<int>(
+              0,
+              (sum, k) => sum + k.yearlyTribute,
+            );
+      final int jobSalary =
+          (_isInJail || _currentJob == null) ? 0 : _effectiveJobSalary(_currentJob!);
+      final int totalIncome = yearlyAllowance + jobSalary + empireTribute;
       _cash += totalIncome;
       // Natural Mana growth & regeneration as you mature
       final int manaRegen = _age < 8 ? 3 : (_age < 18 ? 5 : 7);
+      final bool isForeignLabor =
+          _jailCrime != null && _jailCrime!.startsWith('War Prisoner');
+      final int prisonHealthDrain =
+          _isInJail ? (isForeignLabor ? -6 : -3) : 0;
       final int ageHealthDrain = _age >= 45 ? -2 : 0;
       _stats = LifeStats(
-        health: (_stats.health + ageHealthDrain).clamp(0, 100),
+        health: (_stats.health + ageHealthDrain + prisonHealthDrain).clamp(0, 100),
         intelligence: _stats.intelligence,
         wealth: _stats.wealth,
         skills: _stats.skills,
         powers: (_stats.powers + manaRegen).clamp(0, 100),
       );
-      final String? milestone = _milestoneMessageForAge(_age);
-      final String incomeNote = _currentJob != null
-          ? '+${_formatCash(totalIncome)} income (incl. ${_currentJob!.title} salary), +$manaRegen Mana'
-          : '+${_formatCash(totalIncome)} yearly income, +$manaRegen Mana';
-      _logs.add(
-        _LifeLogEntry(
-          age: _age,
-          title: 'Turned Age $_age',
-          detail: milestone != null
-              ? '$milestone ($incomeNote)'
-              : 'Another year passes in your new life. ($incomeNote)',
-          accentColor:
-              milestone != null ? AppTheme.accentCyan : AppTheme.accentLavender,
-        ),
-      );
+
+      if (justReleased) {
+        _logs.add(
+          _LifeLogEntry(
+            age: _age,
+            title: 'Released at Age $_age!',
+            detail: _blockedFromHigherEd
+                ? 'You finished your sentence at legal age ($_age). Due to your record, Higher Education Academies are closed to you — only non-academic work remains. (+$manaRegen Mana)'
+                : 'You finished your sentence and walked out free. Your school timeline will resume from where you left off. (+$manaRegen Mana)',
+            accentColor: _blockedFromHigherEd
+                ? const Color(0xFFFF9F68)
+                : const Color(0xFF5CF2C7),
+          ),
+        );
+      } else if (_isInJail) {
+        _logs.add(
+          _LifeLogEntry(
+            age: _age,
+            title: 'Turned Age $_age in $_jailFacilityName',
+            detail: transferredToAdultPrison
+                ? 'You turned 18 and were transferred to State Prison. $_jailYearsRemaining yr${_jailYearsRemaining == 1 ? '' : 's'} remaining. (-3 Health, +$manaRegen Mana)'
+                : 'Served another year for ${_jailCrime ?? 'crime'}. $_jailYearsRemaining yr${_jailYearsRemaining == 1 ? '' : 's'} left. (-3 Health, +$manaRegen Mana)',
+            accentColor: AppTheme.exitCoral,
+          ),
+        );
+      } else {
+        final String? milestone =
+            schoolProgressNote ?? _milestoneMessageForAge(_age);
+        final String incomeNote = _currentJob != null
+            ? '+${_formatCash(totalIncome)} income (incl. ${_currentJob!.title} salary), +$manaRegen Mana'
+            : '+${_formatCash(totalIncome)} yearly income, +$manaRegen Mana';
+        _logs.add(
+          _LifeLogEntry(
+            age: _age,
+            title: 'Turned Age $_age',
+            detail: milestone != null
+                ? '$milestone ($incomeNote)'
+                : 'Another year passes in your new life. ($incomeNote)',
+            accentColor:
+                milestone != null ? AppTheme.accentCyan : AppTheme.accentLavender,
+          ),
+        );
+      }
     });
 
     if (_stats.health <= 0) {
@@ -620,8 +1057,8 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       }
     });
 
-    // Rare random encounters start at Age 6+ (~22% chance) with per-event age gates
-    if (_age >= 6 && _random.nextInt(100) < 22) {
+    // Rare random encounters only when free (Age 6+, ~22% chance)
+    if (!_isInJail && _age >= 6 && _random.nextInt(100) < 22) {
       await _showRandomLifeEvent();
     }
   }
@@ -937,24 +1374,36 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             Navigator.of(dialogContext).pop();
             final bool success = _random.nextInt(100) < (35 + _stats.skills ~/ 2);
             if (success) {
+              setState(() {
+                _addInventoryItem(
+                  _InventoryItem(
+                    id: 'stolen_luxury_watch',
+                    name: 'Luxury Watch',
+                    description: 'Stolen timepiece • Sell for cash or claim +2 Wealth',
+                    category: 'Stolen',
+                    iconKey: 'watch',
+                    sellValue: 550,
+                    consumable: true,
+                    wealthDelta: 2,
+                  ),
+                );
+              });
               _applyChanges(
-                cash: 650,
+                cash: 250,
                 skills: 3,
-                wealth: 2,
                 title: 'Pulled Off a Theft',
                 detail:
-                    'You snatched the valuables and slipped into the crowd undetected! (+\$650, +3 Skills)',
+                    'You snatched \$250 cash and a Luxury Watch (added to Inventory)! (+3 Skills)',
                 accentColor: const Color(0xFFFFD166),
               );
             } else {
-              _applyChanges(
-                cash: -350,
-                health: -10,
-                title: 'Caught Stealing!',
-                detail:
-                    'Security tackled you at the exit! You were fined \$350 and bruised badly. (-\$350, -10 Health)',
-                accentColor: AppTheme.exitCoral,
+              _sentenceToJail(
+                crime: 'Theft',
+                juvenileYears: 1 + _random.nextInt(2),
+                adultYears: 2 + _random.nextInt(2),
+                extraDetail: 'Police caught you with the stolen case and fined you \$350.',
               );
+              setState(() => _cash = (_cash - 350).clamp(0, 999999999));
             }
           },
           child: const Text(
@@ -973,24 +1422,35 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             final bool success =
                 _random.nextInt(100) < (50 + _stats.powers ~/ 2);
             if (success) {
+              setState(() {
+                _addInventoryItem(
+                  _InventoryItem(
+                    id: 'stolen_luxury_watch',
+                    name: 'Luxury Watch',
+                    description: 'Stolen timepiece • Sell for cash or claim +2 Wealth',
+                    category: 'Stolen',
+                    iconKey: 'watch',
+                    sellValue: 550,
+                    consumable: true,
+                    wealthDelta: 2,
+                  ),
+                );
+              });
               _applyChanges(
-                cash: 750,
+                cash: 350,
                 health: -4,
-                powers: 3,
-                wealth: 2,
+                powers: -10,
                 title: 'Heist with ${_origin.signaturePower.name}',
                 detail:
-                    'You used ${_origin.signaturePower.name} to bypass cameras and guards, escaping with \$750! (-4 Health, +\$750, +3 Powers)',
+                    'You used ${_origin.signaturePower.name} to bypass security and stole \$350 + a Luxury Watch (added to Inventory)! (-4 Health, -10 Mana)',
                 accentColor: _origin.accentColor,
               );
             } else {
-              _applyChanges(
-                cash: -400,
-                health: -12,
-                title: 'Power Heist Backfired!',
-                detail:
-                    'A silent alarm tripped before you could escape! You paid \$400 in fines and took a beating. (-\$400, -12 Health)',
-                accentColor: AppTheme.exitCoral,
+              _sentenceToJail(
+                crime: 'Grand Theft',
+                juvenileYears: 1 + _random.nextInt(2),
+                adultYears: 2 + _random.nextInt(3),
+                extraDetail: 'A silent alarm tripped and police arrested you on the spot!',
               );
             }
           },
@@ -1517,7 +1977,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     _JobRole(
       id: 'computer_systems',
       title: 'Computer Systems Analyst',
-      sector: 'Tech & Computers',
+      sector: 'Tech & Computers (Academic)',
       minAge: 16,
       yearlySalary: 550,
       shiftPay: 420,
@@ -1529,11 +1989,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           'Cybersecurity traced the breach straight to your terminal. You were fired and fined!',
       schemeReward: 1850,
       icon: Icons.computer_rounded,
+      requiresHigherEd: true,
     ),
     _JobRole(
       id: 'corporate_aide',
       title: 'Corporate Executive Aide',
-      sector: 'Finance & Boardroom',
+      sector: 'Finance & Boardroom (Academic)',
       minAge: 18,
       yearlySalary: 850,
       shiftPay: 600,
@@ -1545,27 +2006,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           'An internal auditor noticed the unauthorized transfer. You lost your job and paid a heavy fine!',
       schemeReward: 2200,
       icon: Icons.apartment_rounded,
-    ),
-    _JobRole(
-      id: 'sanctuary_director',
-      title: 'Sanctuary & Charity Coordinator',
-      sector: 'Faith & Community',
-      minAge: 16,
-      yearlySalary: 450,
-      shiftPay: 360,
-      synergyOriginId: 'priest',
-      schemeTitle: 'Channel Blessing for Grand Donation Drive',
-      schemeSuccessLog:
-          'Your radiant aura moved wealthy patrons to pour generous offerings into your cause!',
-      schemeFailLog:
-          'Skeptics questioned your methods and suspended your position pending review.',
-      schemeReward: 1450,
-      icon: Icons.volunteer_activism_rounded,
+      requiresHigherEd: true,
     ),
     _JobRole(
       id: 'court_advisor',
       title: 'Royal Court Advisor',
-      sector: 'Politics & Nobility',
+      sector: 'Politics & Nobility (Academic)',
       minAge: 18,
       yearlySalary: 950,
       shiftPay: 650,
@@ -1577,11 +2023,44 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           'A rival faction exposed your decree and had you dismissed from court with a fine!',
       schemeReward: 2400,
       icon: Icons.account_balance_rounded,
+      requiresHigherEd: true,
+    ),
+    _JobRole(
+      id: 'sanctuary_director',
+      title: 'Sanctuary & Charity Worker',
+      sector: 'Community (Non-Academic)',
+      minAge: 16,
+      yearlySalary: 420,
+      shiftPay: 340,
+      synergyOriginId: 'priest',
+      schemeTitle: 'Channel Blessing for Grand Donation Drive',
+      schemeSuccessLog:
+          'Your radiant aura moved wealthy patrons to pour generous offerings into your cause!',
+      schemeFailLog:
+          'Skeptics questioned your methods and suspended your position pending review.',
+      schemeReward: 1450,
+      icon: Icons.volunteer_activism_rounded,
+    ),
+    _JobRole(
+      id: 'dock_laborer',
+      title: 'Warehouse & Dock Worker',
+      sector: 'Manual Labor (Non-Academic)',
+      minAge: 16,
+      yearlySalary: 380,
+      shiftPay: 310,
+      synergyOriginId: 'poor',
+      schemeTitle: 'Skim Unmarked Cargo Crate',
+      schemeSuccessLog:
+          'You slipped an untracked crate of high-end parts off the dock for a quick payout!',
+      schemeFailLog:
+          'The dock foreman caught you tampering with inventory and fired you on the spot!',
+      schemeReward: 1100,
+      icon: Icons.local_shipping_rounded,
     ),
     _JobRole(
       id: 'underground_broker',
       title: 'Night Courier & Street Broker',
-      sector: 'Underground Logistics',
+      sector: 'Underground (Non-Academic)',
       minAge: 16,
       yearlySalary: 500,
       shiftPay: 400,
@@ -1592,37 +2071,56 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       schemeFailLog:
           'It was a setup! You took a beating escaping and lost your broker contacts.',
       schemeReward: 1650,
-      icon: Icons.local_shipping_rounded,
+      icon: Icons.nightlight_round,
     ),
   ];
 
+  bool _academyBoostsJob(_JobRole job) {
+    return _currentAcademy?.boostedJobIds.contains(job.id) ?? false;
+  }
+
+  int _effectiveJobSalary(_JobRole job) {
+    return _academyBoostsJob(job)
+        ? (job.yearlySalary * 1.25).round()
+        : job.yearlySalary;
+  }
+
+  int _effectiveShiftPay(_JobRole job) {
+    return _academyBoostsJob(job)
+        ? (job.shiftPay * 1.25).round()
+        : job.shiftPay;
+  }
+
   int _jobSchemeSuccessChance(_JobRole job) {
     final bool hasSynergy = _origin.id == job.synergyOriginId;
-    final int base = hasSynergy ? 45 : 15;
+    final bool hasAcademyBonus = _academyBoostsJob(job);
+    final int base = (hasSynergy ? 45 : 15) + (hasAcademyBonus ? 12 : 0);
     final int statBoost = (_stats.powers * 0.45 + _stats.intelligence * 0.1).round();
     return (base + statBoost).clamp(15, 95);
   }
 
   String? _milestoneMessageForAge(int age) {
     return switch (age) {
-      5 => 'School unlocked! You can now Study Hard in School.',
+      5 => 'Stage 1 — Starlight Elementary unlocked! Meet your Principal, Teacher & Classmates in School.',
       6 => 'Store (Vitality Elixir) & Skill Training in Activities are now unlocked!',
       8 => 'Your Signature Power (${_origin.signaturePower.name}) has awakened! Check Powers.',
       10 => 'Dungeon unlocked in Activities! Tactics Club & Ancient Grimoire are also available.',
-      12 => 'Secret Power Training in School is now unlocked!',
-      14 => 'Tier 2 ${_origin.signaturePower.name} ability & Aether Power Core unlocked!',
+      12 => 'Stage 2 — Promoted to City High School! Meet your new High School Bonds & unlock Secret Mana Training.',
+      14 => 'Tier 2 ${_origin.signaturePower.name} ability unlocked in Powers!',
       16 => 'Careers & Jobs unlocked in Activities! You can now get a job and use your power at work.',
-      18 => 'Adulthood reached! Final ${_origin.signaturePower.name} ability, Executive Jobs & Investment Deeds unlocked!',
+      18 => 'Graduated High School! Open School to choose your Final Academy (Magician, Cyber Tech, Combat, or Royal Governance) for Skills & Future Work bonuses!',
       _ => null,
     };
   }
 
   static const List<_StoreItem> _storeItems = [
     _StoreItem(
+      id: 'store_vitality_elixir',
       name: 'Vitality Elixir',
       subtitle: '+6 Health',
       price: 450,
       minAge: 6,
+      iconKey: 'healing',
       icon: Icons.healing_rounded,
       healthDelta: 6,
       intelligenceDelta: 0,
@@ -1631,10 +2129,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       powersDelta: 0,
     ),
     _StoreItem(
+      id: 'store_ancient_grimoire',
       name: 'Ancient Grimoire',
       subtitle: '+4 Intelligence • +2 Skills',
       price: 900,
       minAge: 10,
+      iconKey: 'book',
       icon: Icons.auto_stories_rounded,
       healthDelta: 0,
       intelligenceDelta: 4,
@@ -1643,10 +2143,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       powersDelta: 0,
     ),
     _StoreItem(
+      id: 'store_aether_core',
       name: 'Aether Power Core',
       subtitle: '+18 Mana (Powers)',
       price: 1200,
       minAge: 10,
+      iconKey: 'bolt',
       icon: Icons.bolt_rounded,
       healthDelta: 0,
       intelligenceDelta: 0,
@@ -1655,10 +2157,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       powersDelta: 18,
     ),
     _StoreItem(
+      id: 'store_investment_deed',
       name: 'Rare Investment Deed',
       subtitle: '+5 Wealth',
       price: 2500,
       minAge: 18,
+      iconKey: 'diamond',
       icon: Icons.diamond_rounded,
       healthDelta: 0,
       intelligenceDelta: 0,
@@ -1668,21 +2172,293 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     ),
   ];
 
+  static const List<_AcademyOption> _availableAcademies = [
+    _AcademyOption(
+      id: 'elementary_school',
+      name: 'Starlight Elementary',
+      levelLabel: 'Stage 1 • Elementary (Age 5–11)',
+      specialty: 'Early Foundations',
+      careerBonusSummary: 'Prepares you for High School',
+      boostedJobIds: [],
+      minAge: 5,
+      tuition: 0,
+      principalTitle: 'Principal',
+      teacherTitle: 'Teacher',
+      studentTitle: 'Classmate',
+      studyManaBonus: 0,
+      studyIntBonus: 3,
+      studySkillBonus: 2,
+      accentColor: AppTheme.accentCyan,
+      icon: Icons.school_rounded,
+    ),
+    _AcademyOption(
+      id: 'high_school',
+      name: 'City High School',
+      levelLabel: 'Stage 2 • High School (Age 12–17)',
+      specialty: 'Secondary Studies',
+      careerBonusSummary: 'Prepares you for Final Academy at Age 18',
+      boostedJobIds: [],
+      minAge: 12,
+      tuition: 0,
+      principalTitle: 'HS Principal',
+      teacherTitle: 'Senior Teacher',
+      studentTitle: 'Student',
+      studyManaBonus: 2,
+      studyIntBonus: 4,
+      studySkillBonus: 3,
+      accentColor: AppTheme.accentCyan,
+      icon: Icons.account_balance_rounded,
+    ),
+    _AcademyOption(
+      id: 'magician_academy',
+      name: 'Arcane Magician Academy',
+      levelLabel: 'Final Academy (Age 18+)',
+      specialty: 'Magic & Mana Mastery',
+      careerBonusSummary: '+25% pay & +12% scheme on Sanctuary & Corporate jobs',
+      boostedJobIds: ['sanctuary_director', 'corporate_aide'],
+      minAge: 18,
+      tuition: 300,
+      principalTitle: 'Archmage Principal',
+      teacherTitle: 'Spellcraft Master',
+      studentTitle: 'Apprentice Mage',
+      studyManaBonus: 8,
+      studyIntBonus: 4,
+      studySkillBonus: 2,
+      accentColor: AppTheme.accentLavender,
+      icon: Icons.auto_fix_high_rounded,
+    ),
+    _AcademyOption(
+      id: 'cyber_institute',
+      name: 'Cyber Tech Institute',
+      levelLabel: 'Final Academy (Age 18+)',
+      specialty: 'Coding & Systems Engineering',
+      careerBonusSummary: '+25% pay & +12% scheme on Computer Systems job',
+      boostedJobIds: ['computer_systems'],
+      minAge: 18,
+      tuition: 300,
+      principalTitle: 'Tech Dean',
+      teacherTitle: 'Cyber Professor',
+      studentTitle: 'Tech Prodigy',
+      studyManaBonus: 3,
+      studyIntBonus: 6,
+      studySkillBonus: 4,
+      accentColor: Color(0xFF5CF2C7),
+      icon: Icons.memory_rounded,
+    ),
+    _AcademyOption(
+      id: 'knight_academy',
+      name: 'Vanguard Combat Academy',
+      levelLabel: 'Final Academy (Age 18+)',
+      specialty: 'Dungeon & Combat Arts',
+      careerBonusSummary: '+25% pay on Underground Broker & +10 Dungeon combat',
+      boostedJobIds: ['underground_broker'],
+      minAge: 18,
+      tuition: 300,
+      principalTitle: 'Grandmaster',
+      teacherTitle: 'Combat Instructor',
+      studentTitle: 'Combat Cadet',
+      studyManaBonus: 3,
+      studyIntBonus: 2,
+      studySkillBonus: 6,
+      accentColor: AppTheme.exitCoral,
+      icon: Icons.shield_rounded,
+    ),
+    _AcademyOption(
+      id: 'royal_governance',
+      name: 'Royal Governance Academy',
+      levelLabel: 'Final Academy (Age 18+)',
+      specialty: 'Leadership & Statecraft',
+      careerBonusSummary: '+25% pay & +12% scheme on Royal Court & Executive jobs',
+      boostedJobIds: ['court_advisor', 'corporate_aide'],
+      minAge: 18,
+      tuition: 300,
+      principalTitle: 'Chancellor',
+      teacherTitle: 'Court Mentor',
+      studentTitle: 'Noble Scholar',
+      studyManaBonus: 2,
+      studyIntBonus: 5,
+      studySkillBonus: 5,
+      accentColor: Color(0xFFFFD166),
+      icon: Icons.workspace_premium_rounded,
+    ),
+  ];
+
+  void _enrollInAcademy(_AcademyOption academy, {bool logEnrollment = true}) {
+    const List<String> maleNames = [
+      'Marcus',
+      'Kael',
+      'Soren',
+      'Damian',
+      'Cedric',
+      'Tobias',
+      'Orion',
+      'Gideon',
+      'Devon',
+      'Haruto',
+      'Felix',
+      'Zane',
+    ];
+    const List<String> femaleNames = [
+      'Lyra',
+      'Seraphina',
+      'Tessa',
+      'Yuki',
+      'Freya',
+      'Celeste',
+      'Ayla',
+      'Nora',
+      'Kira',
+      'Naomi',
+      'Valerie',
+      'Mila',
+    ];
+    const List<String> lastNames = [
+      'Sterling',
+      'Ashford',
+      'Takahashi',
+      'Vane',
+      'Thorne',
+      'Bellamy',
+      'Kestrel',
+      'Mori',
+      'Cruz',
+      'Halloway',
+      'Sato',
+      'Mercer',
+    ];
+
+    final Set<String> usedNames = {};
+    String randomNpcName(CharacterGender gender) {
+      final List<String> firsts =
+          gender == CharacterGender.boy ? maleNames : femaleNames;
+      for (int attempt = 0; attempt < 20; attempt++) {
+        final String candidate =
+            '${firsts[_random.nextInt(firsts.length)]} ${lastNames[_random.nextInt(lastNames.length)]}';
+        if (usedNames.add(candidate)) return candidate;
+      }
+      return '${firsts[_random.nextInt(firsts.length)]} ${lastNames[_random.nextInt(lastNames.length)]}';
+    }
+
+    final CharacterGender principalGender =
+        _random.nextBool() ? CharacterGender.boy : CharacterGender.girl;
+    final int studentBaseAge = _age < academy.minAge ? academy.minAge : _age;
+
+    _currentAcademy = academy;
+    final List<_FamilyMember> roster = [
+      _FamilyMember(
+        name: randomNpcName(principalGender),
+        relation: academy.principalTitle,
+        gender: principalGender,
+        age: 42 + _random.nextInt(22),
+        bond: 40 + _random.nextInt(25),
+      ),
+      _FamilyMember(
+        name: randomNpcName(CharacterGender.girl),
+        relation: academy.teacherTitle,
+        gender: CharacterGender.girl,
+        age: 26 + _random.nextInt(20),
+        bond: 45 + _random.nextInt(30),
+      ),
+      _FamilyMember(
+        name: randomNpcName(CharacterGender.boy),
+        relation: academy.teacherTitle,
+        gender: CharacterGender.boy,
+        age: 28 + _random.nextInt(22),
+        bond: 45 + _random.nextInt(30),
+      ),
+    ];
+
+    // Generate 8 classmates (mix of boys and girls) so it feels like a real school
+    for (int i = 0; i < 8; i++) {
+      final CharacterGender g =
+          i.isEven ? CharacterGender.boy : CharacterGender.girl;
+      roster.add(
+        _FamilyMember(
+          name: randomNpcName(g),
+          relation: academy.studentTitle,
+          gender: g,
+          age: studentBaseAge,
+          bond: 35 + _random.nextInt(45),
+        ),
+      );
+    }
+
+    _schoolPeople = roster;
+
+    if (logEnrollment) {
+      _applyChanges(
+        cash: -academy.tuition,
+        title: 'Enrolled in ${academy.name}',
+        detail:
+            'Paid ${_formatCash(academy.tuition)} tuition to join ${academy.name} (${academy.specialty}). Meet your ${academy.principalTitle}, 2 ${academy.teacherTitle}s, and 8 ${academy.studentTitle}s in School Bonds!',
+        accentColor: academy.accentColor,
+      );
+    }
+  }
+
   void _openSchoolSheet() {
     _playTap();
+    if (_isInJail) {
+      _showLockedByJailNotice('School');
+      return;
+    }
     final bool hasActions = _actionsLeftThisYear > 0;
     final bool canStudy = _age >= 5 && hasActions && _cash >= 50;
     final bool canClub = _age >= 10 && hasActions && _cash >= 120;
     final bool canTrainPower = _age >= 12 && hasActions && _cash >= 250;
+    final _AcademyOption? academy = _currentAcademy;
+
+    final int intGain = academy?.studyIntBonus ?? 3;
+    final int skillGain = academy?.studySkillBonus ?? 2;
+    final int manaGain = academy?.studyManaBonus ?? 0;
+    final String studyBonusText = manaGain > 0
+        ? '-3 Health • +$intGain Intelligence • +$skillGain Skills • +$manaGain Mana'
+        : '-3 Health • +$intGain Intelligence • +$skillGain Skills';
 
     _showActionSheet(
-      title: 'School & Academy',
+      title: academy?.name ?? 'School & Academy',
       subtitle: _age < 5
-          ? 'School begins at Age 5 — tap + Age to grow up!'
-          : 'Age $_age • Actions left this year: $_actionsLeftThisYear/$_maxActionsPerYear',
-      icon: Icons.school_rounded,
-      accentColor: AppTheme.accentCyan,
+          ? 'Stage 1: Elementary begins at Age 5 • High School at 12 • Final Academy at 18'
+          : '${academy?.levelLabel ?? 'Education'} • Actions left: $_actionsLeftThisYear/$_maxActionsPerYear',
+      icon: academy?.icon ?? Icons.school_rounded,
+      accentColor: academy?.accentColor ?? AppTheme.accentCyan,
       children: [
+        if (_age >= 5 && _schoolPeople.isNotEmpty)
+          _SheetActionTile(
+            icon: Icons.groups_2_rounded,
+            color: academy?.accentColor ?? AppTheme.accentCyan,
+            title: 'School Bonds (${_schoolPeople.length})',
+            subtitle:
+                'Talk to your ${academy?.principalTitle ?? 'Principal'}, ${academy?.teacherTitle ?? 'Teacher'} & ${academy?.studentTitle ?? 'Students'}',
+            onTap: () {
+              _playTap();
+              Navigator.of(context).pop();
+              _openSchoolBondsSheet(fromSchool: true);
+            },
+          ),
+        _SheetActionTile(
+          icon: Icons.auto_fix_high_rounded,
+          color: _blockedFromHigherEd
+              ? AppTheme.exitCoral
+              : AppTheme.accentLavender,
+          title: 'Choose Final Academy (Skills & Future Work)',
+          subtitle: _blockedFromHigherEd
+              ? 'Barred from Higher Education after legal-age jail release — only non-academic work available.'
+              : !_hasGraduatedHighSchool
+                  ? 'Finish Elementary ($_elementaryYearsDone/$_elementaryRequiredYears yrs) & High School ($_highSchoolYearsDone/$_highSchoolRequiredYears yrs) first'
+                  : 'Pick Magician, Cyber Tech, Combat, or Royal Governance Academy',
+          enabled: !_blockedFromHigherEd && _hasGraduatedHighSchool,
+          lockLabel: _blockedFromHigherEd
+              ? 'Barred'
+              : !_hasGraduatedHighSchool
+                  ? 'Graduate HS'
+                  : null,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openAcademyPickerSheet();
+          },
+        ),
         _SheetActionTile(
           icon: Icons.menu_book_rounded,
           color: AppTheme.accentCyan,
@@ -1690,8 +2466,8 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           subtitle: !hasActions
               ? 'No actions left this year — tap + Age'
               : _age >= 5 && _cash < 50
-                  ? 'Need \$50 for books (-3 Health • +3 Intelligence • +2 Skills)'
-                  : '-3 Health • +3 Intelligence • +2 Skills',
+                  ? 'Need \$50 for books ($studyBonusText)'
+                  : studyBonusText,
           enabled: canStudy,
           lockLabel: _age < 5 ? 'Age 5+' : null,
           onTap: () {
@@ -1701,12 +2477,13 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _applyChanges(
               cash: -50,
               health: -3,
-              intelligence: 3,
-              skills: 2,
-              title: 'Studied Hard',
+              intelligence: intGain,
+              skills: skillGain,
+              powers: manaGain,
+              title: 'Studied at ${academy?.name ?? 'School'}',
               detail:
-                  'Paid \$50 for study materials and hit the books hard. (-3 Health, +3 Intelligence, +2 Skills)',
-              accentColor: AppTheme.accentCyan,
+                  'Paid \$50 for materials and studied hard at ${academy?.name ?? 'School'}. ($studyBonusText)',
+              accentColor: academy?.accentColor ?? AppTheme.accentCyan,
             );
           },
         ),
@@ -1768,6 +2545,589 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     );
   }
 
+  void _openAcademyPickerSheet() {
+    final List<_AcademyOption> options =
+        _availableAcademies.where((a) => a.minAge >= 18).toList();
+    _showActionSheet(
+      title: 'Choose Your Final Academy',
+      subtitle:
+          'Your chosen academy boosts specialized Skills & unlocks +25% salary and scheme bonuses for matching future jobs!',
+      icon: Icons.auto_fix_high_rounded,
+      accentColor: AppTheme.accentLavender,
+      onBack: _openSchoolSheet,
+      children: options.map((academy) {
+        final bool isCurrent = _currentAcademy?.id == academy.id;
+        final bool canAfford = _cash >= academy.tuition;
+        final bool enabled = !isCurrent && canAfford;
+        return _SheetActionTile(
+          icon: academy.icon,
+          color: academy.accentColor,
+          title: isCurrent
+              ? '${academy.name} (Enrolled)'
+              : '${academy.name}  •  ${_formatCash(academy.tuition)}',
+          subtitle: !canAfford && !isCurrent
+              ? '${academy.careerBonusSummary} (Need ${_formatCash(academy.tuition)})'
+              : '${academy.specialty} • ${academy.careerBonusSummary}',
+          enabled: enabled,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() => _enrollInAcademy(academy));
+          },
+        );
+      }).toList(),
+    );
+  }
+
+  void _openSchoolBondsSheet({required bool fromSchool}) {
+    final _AcademyOption? academy = _currentAcademy;
+    _showActionSheet(
+      title: '${academy?.name ?? 'School'} Bonds',
+      subtitle:
+          'Build bonds with your ${academy?.principalTitle ?? 'Principal'}, ${academy?.teacherTitle ?? 'Teacher'}, and classmates.',
+      icon: academy?.icon ?? Icons.school_rounded,
+      accentColor: academy?.accentColor ?? AppTheme.accentCyan,
+      onBack: fromSchool ? _openSchoolSheet : _openBondSheet,
+      children: _schoolPeople.map((person) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Material(
+            color: AppTheme.deepNight.withValues(alpha: 0.68),
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: person.isAlive
+                  ? () {
+                      _playTap();
+                      Navigator.of(context).pop();
+                      _openSchoolPersonActions(person, fromSchool: fromSchool);
+                    }
+                  : null,
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: person.isAlive
+                        ? (academy?.accentColor ?? AppTheme.accentCyan)
+                            .withValues(alpha: 0.35)
+                        : Colors.white12,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    CharacterAvatar(
+                      gender: person.gender,
+                      age: person.age,
+                      size: 46,
+                      isAlive: person.isAlive,
+                      seed: person.name.hashCode,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  person.name,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: person.isAlive
+                                        ? AppTheme.softWhite
+                                        : AppTheme.mutedText,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(8),
+                                  color: (person.isAlive
+                                          ? (academy?.accentColor ??
+                                              AppTheme.accentCyan)
+                                          : AppTheme.exitCoral)
+                                      .withValues(alpha: 0.16),
+                                ),
+                                child: Text(
+                                  person.isAlive
+                                      ? person.relation.toUpperCase()
+                                      : 'DECEASED',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: person.isAlive
+                                        ? (academy?.accentColor ??
+                                            AppTheme.accentCyan)
+                                        : AppTheme.exitCoral,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            person.isAlive
+                                ? 'Age ${person.age} • Bond ${person.bond}%'
+                                : 'Deceased at Age ${person.age}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.mutedText,
+                            ),
+                          ),
+                          if (person.isAlive) ...[
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: person.bond / 100,
+                                minHeight: 5,
+                                backgroundColor: Colors.white10,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  academy?.accentColor ?? AppTheme.accentCyan,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (person.isAlive)
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: academy?.accentColor ?? AppTheme.accentCyan,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  void _openSchoolPersonActions(
+    _FamilyMember person, {
+    required bool fromSchool,
+  }) {
+    final _AcademyOption? academy = _currentAcademy;
+    final bool isStudent = person.relation == (academy?.studentTitle ?? 'Classmate');
+    final bool canInteract = !person.talkedThisYear;
+    final bool canGift = _age >= 8 && _cash >= 80 && canInteract;
+    final bool canSpecialLesson = canInteract && person.bond >= 50;
+
+    _showActionSheet(
+      title: '${person.name} (${person.relation})',
+      subtitle:
+          '${person.gender.label} • Age ${person.age} • Bond: ${person.bond}%',
+      icon: person.gender.icon,
+      leadingWidget: CharacterAvatar(
+        gender: person.gender,
+        age: person.age,
+        size: 38,
+        seed: person.name.hashCode,
+      ),
+      accentColor: academy?.accentColor ?? person.gender.color,
+      onBack: () => _openSchoolBondsSheet(fromSchool: fromSchool),
+      children: [
+        _SheetActionTile(
+          icon: Icons.chat_bubble_outline_rounded,
+          color: AppTheme.accentCyan,
+          title: isStudent ? 'Hang Out & Study Together' : 'Talk & Show Respect',
+          subtitle: !canInteract
+              ? 'Already interacted this year — tap + Age'
+              : isStudent
+                  ? '+9 Bond • +1 Skills'
+                  : '+8 Bond • +1 Intelligence',
+          enabled: canInteract,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            setState(() {
+              person.talkedThisYear = true;
+              person.bond = (person.bond + (isStudent ? 9 : 8)).clamp(0, 100);
+            });
+            _applyChanges(
+              intelligence: isStudent ? 0 : 1,
+              skills: isStudent ? 1 : 0,
+              title: 'Bonded with ${person.relation}',
+              detail:
+                  'Spent time with ${person.name} (${person.relation}) at ${academy?.name ?? 'School'}. Bond rose to ${person.bond}%.',
+              accentColor: academy?.accentColor ?? AppTheme.accentCyan,
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.auto_awesome_rounded,
+          color: academy?.accentColor ?? AppTheme.accentLavender,
+          title: isStudent
+              ? 'Practice Together'
+              : 'Ask for Private Mentorship',
+          subtitle: !canInteract
+              ? 'Already interacted this year — tap + Age'
+              : person.bond < 50
+                  ? 'Requires 50%+ Bond (Current: ${person.bond}%)'
+                  : (academy?.id == 'magician_academy'
+                      ? '+6 Mana • +2 Intelligence • +5 Bond'
+                      : '+3 Intelligence • +2 Skills • +5 Bond'),
+          enabled: canSpecialLesson,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() {
+              person.talkedThisYear = true;
+              person.bond = (person.bond + 5).clamp(0, 100);
+            });
+            final bool isMagic = academy?.id == 'magician_academy';
+            _applyChanges(
+              powers: isMagic ? 6 : 0,
+              intelligence: isMagic ? 2 : 3,
+              skills: isMagic ? 0 : 2,
+              title: '${person.relation} Mentorship',
+              detail: isMagic
+                  ? '${person.name} shared arcane mana channeling secrets with you! (+6 Mana, +2 Intelligence)'
+                  : '${person.name} gave you personal coaching at ${academy?.name ?? 'School'}! (+3 Intelligence, +2 Skills)',
+              accentColor: academy?.accentColor ?? AppTheme.accentLavender,
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.card_giftcard_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Give a Gift  •  \$80',
+          subtitle: !canInteract
+              ? 'Already interacted this year — tap + Age'
+              : _age < 8
+                  ? 'Unlocks at Age 8'
+                  : _cash < 80
+                      ? 'Need \$80 (+15 Bond)'
+                      : '+15 Bond with ${person.relation}',
+          enabled: canGift,
+          lockLabel: _age < 8 ? 'Age 8+' : null,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() {
+              person.talkedThisYear = true;
+              person.bond = (person.bond + 15).clamp(0, 100);
+            });
+            _applyChanges(
+              cash: -80,
+              title: 'Gifted ${person.relation}',
+              detail:
+                  'You gave a \$80 gift to ${person.name} (${person.relation}). Bond rose to ${person.bond}%!',
+              accentColor: const Color(0xFFFFD166),
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.sports_martial_arts_rounded,
+          color: AppTheme.exitCoral,
+          title: 'Attack / Fight ${person.name}',
+          subtitle: !canInteract
+              ? 'Already interacted this year — tap + Age'
+              : _age < 6
+                  ? 'Unlocks at Age 6'
+                  : 'Punch, Kick, or use ${_origin.signaturePower.name} (Risk of Killing & Jail!)',
+          enabled: _age >= 6 && canInteract,
+          lockLabel: _age < 6 ? 'Age 6+' : null,
+          onTap: () {
+            _playTap(ButtonSoundType.danger);
+            Navigator.of(context).pop();
+            _openAttackSheet(person, fromSchool: fromSchool);
+          },
+        ),
+      ],
+    );
+  }
+
+  void _openAttackSheet(_FamilyMember target, {required bool fromSchool}) {
+    final bool canPowerStrike = _age >= 8 && _stats.powers >= 15;
+    _showActionSheet(
+      title: 'Attack ${target.name} (${target.relation})',
+      subtitle:
+          'Choose your move — lethal strikes can kill and send you to $_jailFacilityName!',
+      icon: Icons.sports_martial_arts_rounded,
+      accentColor: AppTheme.exitCoral,
+      onBack: () => _openSchoolPersonActions(target, fromSchool: fromSchool),
+      children: [
+        _SheetActionTile(
+          icon: Icons.front_hand_rounded,
+          color: const Color(0xFFFF9F68),
+          title: 'Punch',
+          subtitle: 'Moderate hit • 8% lethal risk • Chance of Juvenile/Prison',
+          onTap: () {
+            _playTap(ButtonSoundType.danger);
+            Navigator.of(context).pop();
+            _resolveAttack(
+              target: target,
+              moveName: 'Punch',
+              lethalChance: 8,
+              arrestChance: 35,
+              manaCost: 0,
+              selfDamage: 4,
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.sports_kabaddi_rounded,
+          color: AppTheme.exitCoral,
+          title: 'Kick',
+          subtitle: 'Heavy hit • 15% lethal risk • Higher arrest risk',
+          onTap: () {
+            _playTap(ButtonSoundType.danger);
+            Navigator.of(context).pop();
+            _resolveAttack(
+              target: target,
+              moveName: 'Kick',
+              lethalChance: 15,
+              arrestChance: 50,
+              manaCost: 0,
+              selfDamage: 6,
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: _origin.signaturePower.icon,
+          color: _origin.accentColor,
+          title: 'Power Strike: ${_origin.signaturePower.name} (15 Mana)',
+          subtitle: _age < 8
+              ? 'Unlocks at Age 8'
+              : _stats.powers < 15
+                  ? 'Need 15 Mana (You have ${_stats.powers})'
+                  : 'Devastating strike • 32% lethal risk!',
+          enabled: canPowerStrike,
+          lockLabel: _age < 8 ? 'Age 8+' : null,
+          onTap: () {
+            _playTap(ButtonSoundType.danger);
+            Navigator.of(context).pop();
+            _resolveAttack(
+              target: target,
+              moveName: _origin.signaturePower.name,
+              lethalChance: 32,
+              arrestChance: 65,
+              manaCost: 15,
+              selfDamage: 5,
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  void _resolveAttack({
+    required _FamilyMember target,
+    required String moveName,
+    required int lethalChance,
+    required int arrestChance,
+    required int manaCost,
+    required int selfDamage,
+  }) {
+    setState(() {
+      target.talkedThisYear = true;
+      target.bond = (target.bond - 45).clamp(0, 100);
+    });
+
+    final bool killed = _random.nextInt(100) < lethalChance;
+    if (killed) {
+      setState(() => target.isAlive = false);
+      final bool arrested = _random.nextInt(100) < 82;
+      _applyChanges(
+        health: -selfDamage,
+        powers: -manaCost,
+        skills: 2,
+        title: 'Killed ${target.name} (${target.relation})!',
+        detail:
+            'Your $moveName proved fatal! ${target.name} collapsed and died on the spot.',
+        accentColor: AppTheme.exitCoral,
+      );
+      if (arrested) {
+        _sentenceToJail(
+          crime: 'Murder',
+          juvenileYears: 4 + _random.nextInt(3),
+          adultYears: 8 + _random.nextInt(7),
+          extraDetail: 'Witnesses identified you after killing ${target.name}.',
+        );
+      }
+      return;
+    }
+
+    final bool arrested = _random.nextInt(100) < arrestChance;
+    _applyChanges(
+      health: -selfDamage,
+      powers: -manaCost,
+      skills: 1,
+      title: 'Attacked ${target.name} with $moveName',
+      detail:
+          'You landed a brutal $moveName on ${target.name} (${target.relation})! They fought back briefly. (-$selfDamage Health, Bond ${target.bond}%)',
+      accentColor: const Color(0xFFFF9F68),
+    );
+    if (arrested) {
+      _sentenceToJail(
+        crime: 'Assault',
+        juvenileYears: 1 + _random.nextInt(2),
+        adultYears: 2 + _random.nextInt(3),
+        extraDetail: 'School security called the police after your attack on ${target.name}.',
+      );
+    }
+  }
+
+  void _showLockedByJailNotice(String featureName) {
+    final int manaCost = (25 + (_jailYearsRemaining * 2)).clamp(25, 45);
+    final int manaEscapeChance =
+        (16 + (_stats.powers ~/ 6) - _jailYearsRemaining).clamp(6, 28);
+    final int lockCount =
+        _jailYearsRemaining >= 8 ? 5 : (_jailYearsRemaining >= 4 ? 4 : 3);
+    final bool hasActions = _actionsLeftThisYear > 0;
+
+    _showActionSheet(
+      title: 'Locked in $_jailFacilityName',
+      subtitle:
+          '$_jailYearsRemaining yr${_jailYearsRemaining == 1 ? '' : 's'} left for ${_jailCrime ?? 'crime'} • Actions left: $_actionsLeftThisYear/$_maxActionsPerYear',
+      icon: Icons.gavel_rounded,
+      accentColor: AppTheme.exitCoral,
+      children: [
+        _SheetActionTile(
+          icon: Icons.balance_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Hire Defense Lawyer',
+          subtitle: !hasActions
+              ? 'No actions left this year — tap + Age'
+              : 'Choose Free Public Defender, Mid Attorney, or Luxury Law Firm',
+          enabled: hasActions,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openLawyerSheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: _origin.signaturePower.icon,
+          color: _stats.powers >= manaCost
+              ? _origin.accentColor
+              : AppTheme.mutedText,
+          title:
+              'Mana Breakout: ${_origin.signaturePower.name} ($manaCost Mana • $manaEscapeChance%)',
+          subtitle: !hasActions
+              ? 'No actions left this year — tap + Age'
+              : _stats.powers < manaCost
+                  ? 'Need $manaCost Mana (You have ${_stats.powers})'
+                  : 'Harder on longer sentences — capture adds +2 to +4 years!',
+          enabled: hasActions && _stats.powers >= manaCost,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() => _actionsLeftThisYear--);
+            if (_random.nextInt(100) < manaEscapeChance) {
+              setState(() {
+                _jailYearsRemaining = 0;
+                _jailCrime = null;
+              });
+              _applyChanges(
+                health: -6,
+                powers: -manaCost,
+                skills: 4,
+                title: 'Mana Breakout Succeeded!',
+                detail:
+                    'Against all odds, you burned $manaCost Mana unleashing ${_origin.signaturePower.name} and escaped $_jailFacilityName!',
+                accentColor: const Color(0xFF5CF2C7),
+              );
+            } else {
+              final int addedYears = 2 + _random.nextInt(3);
+              setState(() => _jailYearsRemaining += addedYears);
+              _applyChanges(
+                health: -10,
+                powers: -manaCost,
+                title: 'Mana Breakout Failed! (+$addedYears Years)',
+                detail:
+                    'Guards suppressed your ${_origin.signaturePower.name} and recaptured you! +$addedYears years added to your sentence. (-10 Health, -$manaCost Mana)',
+                accentColor: AppTheme.exitCoral,
+              );
+            }
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.lock_open_rounded,
+          color: AppTheme.exitCoral,
+          title: 'Play Lock-Breach Escape Game ($lockCount Locks)',
+          subtitle: !hasActions
+              ? 'No actions left this year — tap + Age'
+              : 'Crack $lockCount timing locks (faster on longer sentences)! No cancel once started.',
+          enabled: hasActions,
+          onTap: () async {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            final bool? escaped = await showDialog<bool>(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) => PrisonEscapeMiniGameDialog(
+                facilityName: _jailFacilityName,
+                sentenceYears: _jailYearsRemaining,
+              ),
+            );
+            if (!mounted || escaped == null) return;
+            setState(() => _actionsLeftThisYear--);
+            if (escaped) {
+              setState(() {
+                _jailYearsRemaining = 0;
+                _jailCrime = null;
+              });
+              _applyChanges(
+                health: -4,
+                skills: 5,
+                title: 'Escaped $_jailFacilityName!',
+                detail:
+                    'You outsmarted the guards in the cellblock and slipped out into freedom! (+5 Skills)',
+                accentColor: const Color(0xFF5CF2C7),
+              );
+            } else {
+              final int addedYears = 2 + _random.nextInt(2);
+              setState(() => _jailYearsRemaining += addedYears);
+              _applyChanges(
+                health: -10,
+                title: 'Captured Escaping! (+$addedYears Years)',
+                detail:
+                    'A guard cornered you in the corridor and dragged you back to your cell! +$addedYears years added to your sentence. (-10 Health)',
+                accentColor: AppTheme.exitCoral,
+              );
+            }
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.fitness_center_rounded,
+          color: AppTheme.accentLavender,
+          title: 'Yard Workout',
+          subtitle: !hasActions
+              ? 'No actions left this year — tap + Age'
+              : '-4 Health • +3 Skills',
+          enabled: hasActions,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            setState(() => _actionsLeftThisYear--);
+            _applyChanges(
+              health: -4,
+              skills: 3,
+              title: '$_jailFacilityName Workout',
+              detail:
+                  'You trained hard in the yard to stay sharp behind bars. (-4 Health, +3 Skills)',
+              accentColor: AppTheme.accentLavender,
+            );
+          },
+        ),
+      ],
+    );
+  }
+
   void _openStoreSheet() {
     _playTap();
     _showActionSheet(
@@ -1797,16 +3157,29 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           onTap: () {
             _playTap(ButtonSoundType.primary);
             Navigator.of(context).pop();
+            setState(() {
+              _addInventoryItem(
+                _InventoryItem(
+                  id: item.id,
+                  name: item.name,
+                  description: item.subtitle,
+                  category: 'Store',
+                  iconKey: item.iconKey,
+                  sellValue: (item.price * 0.65).round(),
+                  consumable: true,
+                  healthDelta: item.healthDelta,
+                  intelligenceDelta: item.intelligenceDelta,
+                  wealthDelta: item.wealthDelta,
+                  skillsDelta: item.skillsDelta,
+                  powersDelta: item.powersDelta,
+                ),
+              );
+            });
             _applyChanges(
-              health: item.healthDelta,
-              intelligence: item.intelligenceDelta,
-              wealth: item.wealthDelta,
-              skills: item.skillsDelta,
-              powers: item.powersDelta,
               cash: -item.price,
               title: 'Purchased ${item.name}',
               detail:
-                  'Bought ${item.name} for ${_formatCash(item.price)}. (${item.subtitle})',
+                  'Bought ${item.name} for ${_formatCash(item.price)} and stored it in your Inventory!',
               accentColor: const Color(0xFFFFD166),
             );
           },
@@ -1867,8 +3240,108 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     );
   }
 
+  void _openLawyerSheet() {
+    final int years = _jailYearsRemaining.clamp(1, 30);
+    final int midFee = (_age < 18 ? 3500 : 6000) + (years * 1200);
+    final int luxuryFee = (_age < 18 ? 9000 : 15000) + (years * 3000);
+    final int freeChance =
+        (12 + (_stats.intelligence ~/ 10) - (years ~/ 2)).clamp(5, 20);
+    final int midChance =
+        (42 + (_stats.intelligence ~/ 6) - (years * 2)).clamp(20, 56);
+    final int luxuryChance =
+        (78 + (_stats.intelligence ~/ 6) - years).clamp(55, 92);
+
+    void runAppeal({
+      required String tierName,
+      required int fee,
+      required int chance,
+    }) {
+      _playTap(ButtonSoundType.primary);
+      Navigator.of(context).pop();
+      setState(() => _actionsLeftThisYear--);
+      final bool won = _random.nextInt(100) < chance;
+      if (won) {
+        setState(() {
+          _jailYearsRemaining = 0;
+          _jailCrime = null;
+        });
+        _applyChanges(
+          cash: -fee,
+          title: '$tierName Won Your Appeal!',
+          detail: fee == 0
+              ? 'Against low odds, your $tierName got your sentence overturned. You walked out free!'
+              : 'You paid ${_formatCash(fee)} and your $tierName overturned your conviction. You are free!',
+          accentColor: const Color(0xFF5CF2C7),
+        );
+      } else {
+        _applyChanges(
+          cash: -fee,
+          title: '$tierName Appeal Denied',
+          detail: fee == 0
+              ? 'Your $tierName failed to sway the judge. Your sentence remains unchanged.'
+              : 'You paid ${_formatCash(fee)} for $tierName, but the judge rejected your appeal. No extra years were added.',
+          accentColor: AppTheme.mutedText,
+        );
+      }
+    }
+
+    _showActionSheet(
+      title: 'Hire Defense Lawyer',
+      subtitle:
+          'Balance: ${_formatCash(_cash)} • Legal appeals never add extra years if denied.',
+      icon: Icons.balance_rounded,
+      accentColor: const Color(0xFFFFD166),
+      onBack: () => _showLockedByJailNotice(_jailFacilityName),
+      children: [
+        _SheetActionTile(
+          icon: Icons.person_outline_rounded,
+          color: AppTheme.mutedText,
+          title: 'Public Defender  •  FREE (\$0)',
+          subtitle: '$freeChance% appeal chance (Overworked court lawyer)',
+          onTap: () => runAppeal(
+            tierName: 'Public Defender',
+            fee: 0,
+            chance: freeChance,
+          ),
+        ),
+        _SheetActionTile(
+          icon: Icons.gavel_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Mid-Tier Attorney  •  ${_formatCash(midFee)}',
+          subtitle: _cash < midFee
+              ? 'Need ${_formatCash(midFee)} ($midChance% appeal chance)'
+              : '$midChance% appeal chance (Experienced private defense)',
+          enabled: _cash >= midFee,
+          onTap: () => runAppeal(
+            tierName: 'Mid-Tier Attorney',
+            fee: midFee,
+            chance: midChance,
+          ),
+        ),
+        _SheetActionTile(
+          icon: Icons.workspace_premium_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Luxury Elite Law Firm  •  ${_formatCash(luxuryFee)}',
+          subtitle: _cash < luxuryFee
+              ? 'Need ${_formatCash(luxuryFee)} ($luxuryChance% appeal chance)'
+              : '$luxuryChance% appeal chance (Top celebrity & corporate attorneys)',
+          enabled: _cash >= luxuryFee,
+          onTap: () => runAppeal(
+            tierName: 'Luxury Elite Law Firm',
+            fee: luxuryFee,
+            chance: luxuryChance,
+          ),
+        ),
+      ],
+    );
+  }
+
   void _openActivitiesSheet() {
     _playTap();
+    if (_isInJail) {
+      _showLockedByJailNotice('Activities');
+      return;
+    }
     final bool hasActions = _actionsLeftThisYear > 0;
     final bool canRest = !_restedThisYear && hasActions && _cash >= 40;
     final bool canTrain = _age >= 6 && hasActions && _cash >= 80;
@@ -1882,6 +3355,35 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       icon: Icons.explore_rounded,
       accentColor: AppTheme.accentLavender,
       children: [
+        if (_isActiveRoyal)
+          _SheetActionTile(
+            icon: Icons.account_balance_rounded,
+            color: const Color(0xFFFFD166),
+            title: 'Royal Government (Approval $_royalApproval%)',
+            subtitle: _age < 14
+                ? 'Rule the kingdom starting at Age 14 (Taxes, Punish, Steal, Chess War)'
+                : 'Embezzle treasury, raise taxes, punish rivals, or wage Chess War!',
+            enabled: _age >= 14,
+            lockLabel: _age < 14 ? 'Age 14+' : null,
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              _openRoyalGovernmentSheet();
+            },
+          ),
+        _SheetActionTile(
+          icon: Icons.inventory_2_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Inventory ($_totalInventoryCount)',
+          subtitle: _inventory.isEmpty
+              ? 'No items yet — buy from Store, loot Dungeons, or steal!'
+              : 'Use or sell your bought, stolen, and looted items',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openInventorySheet(fromActivities: true);
+          },
+        ),
         _SheetActionTile(
           icon: Icons.storefront_rounded,
           color: const Color(0xFFFFD166),
@@ -2016,15 +3518,299 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     );
   }
 
+  _InventoryItem _startingLandForOrigin(String id) {
+    return switch (id) {
+      'royalty' => _InventoryItem(
+          id: 'land_royal_castle',
+          name: 'Royal Family Castle',
+          description:
+              'Ancestral Kingdom Seat • Cannot be sold by the Royal Family',
+          category: 'Land',
+          iconKey: 'castle',
+          sellValue: 250000,
+          consumable: false,
+          sellable: false,
+        ),
+      'hacker' => _InventoryItem(
+          id: 'land_neon_loft',
+          name: 'Neon Loft Apartment',
+          description: 'Your family home in the tech district',
+          category: 'Land',
+          iconKey: 'house',
+          sellValue: 45000,
+          consumable: false,
+        ),
+      'alien' => _InventoryItem(
+          id: 'land_starlight_cabin',
+          name: 'Secluded Starlight Cabin',
+          description: 'Hidden home far from curious eyes',
+          category: 'Land',
+          iconKey: 'house',
+          sellValue: 35000,
+          consumable: false,
+        ),
+      'priest' => _InventoryItem(
+          id: 'land_parish_cottage',
+          name: 'Quiet Parish Cottage',
+          description: 'Peaceful home beside the sanctuary',
+          category: 'Land',
+          iconKey: 'house',
+          sellValue: 25000,
+          consumable: false,
+        ),
+      _ => _InventoryItem(
+          id: 'land_shanty_house',
+          name: 'Worn Family House',
+          description: 'Humble roof over your family\'s head',
+          category: 'Land',
+          iconKey: 'house',
+          sellValue: 5000,
+          consumable: false,
+        ),
+    };
+  }
+
+  void _openInventorySheet({bool fromActivities = false}) {
+    _playTap();
+    final List<_InventoryItem> lands =
+        _inventory.where((i) => i.category == 'Land').toList();
+    final List<_InventoryItem> goods =
+        _inventory.where((i) => i.category != 'Land').toList();
+
+    _showActionSheet(
+      title: 'Inventory ($_totalInventoryCount)',
+      subtitle:
+          'View your Land & Castles, Store gear, Stolen goods, and Dungeon drops.',
+      icon: Icons.inventory_2_rounded,
+      accentColor: AppTheme.accentCyan,
+      onBack: fromActivities ? _openActivitiesSheet : null,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text(
+            'LAND & PROPERTIES',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF5CF2C7),
+              letterSpacing: 1.4,
+            ),
+          ),
+        ),
+        if (lands.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 12),
+            child: Text(
+              'No land owned.',
+              style: TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
+            ),
+          )
+        else
+          ...lands.map((item) {
+            return _SheetActionTile(
+              icon: item.icon,
+              color: item.sellable
+                  ? const Color(0xFF5CF2C7)
+                  : const Color(0xFFFFD166),
+              title: item.quantity > 1
+                  ? '${item.name} x${item.quantity}'
+                  : item.name,
+              subtitle: item.sellable
+                  ? '${item.description}  •  Value: ${_formatCash(item.sellValue)}'
+                  : '${item.description}  •  Value: ${_formatCash(item.sellValue)} (Unsellable)',
+              onTap: () {
+                _playTap();
+                Navigator.of(context).pop();
+                _openInventoryItemActions(
+                  item,
+                  fromActivities: fromActivities,
+                );
+              },
+            );
+          }),
+        const SizedBox(height: 8),
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text(
+            'ITEMS & LOOT',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.accentCyan,
+              letterSpacing: 1.4,
+            ),
+          ),
+        ),
+        if (goods.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              color: AppTheme.deepNight.withValues(alpha: 0.5),
+              border: Border.all(color: Colors.white12),
+            ),
+            child: const Text(
+              'No items yet — buy from Store, clear a Dungeon, or steal to fill your bag!',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
+            ),
+          )
+        else
+          ...goods.map((item) {
+            return _SheetActionTile(
+              icon: item.icon,
+              color: item.categoryColor,
+              title: item.quantity > 1
+                  ? '${item.name} x${item.quantity}  •  [${item.category}]'
+                  : '${item.name}  •  [${item.category}]',
+              subtitle:
+                  '${item.description}  •  Sell: ${_formatCash(item.sellValue)}',
+              onTap: () {
+                _playTap();
+                Navigator.of(context).pop();
+                _openInventoryItemActions(
+                  item,
+                  fromActivities: fromActivities,
+                );
+              },
+            );
+          }),
+      ],
+    );
+  }
+
+  void _openInventoryItemActions(
+    _InventoryItem item, {
+    required bool fromActivities,
+  }) {
+    final bool isLandAndYoung = item.category == 'Land' && _age < 18;
+    final bool canSell = item.sellable && !isLandAndYoung;
+
+    _showActionSheet(
+      title: '${item.name} (x${item.quantity})',
+      subtitle: '${item.category} • ${item.description}',
+      icon: item.icon,
+      accentColor: item.categoryColor,
+      onBack: () => _openInventorySheet(fromActivities: fromActivities),
+      children: [
+        if (item.consumable)
+          _SheetActionTile(
+            icon: Icons.auto_awesome_rounded,
+            color: const Color(0xFF5CF2C7),
+            title: 'Use ${item.name}',
+            subtitle: 'Apply effect: ${item.description}',
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              setState(() => _removeOneInventoryItem(item));
+              _applyChanges(
+                health: item.healthDelta,
+                intelligence: item.intelligenceDelta,
+                wealth: item.wealthDelta,
+                skills: item.skillsDelta,
+                powers: item.powersDelta,
+                title: 'Used ${item.name}',
+                detail: 'Used ${item.name} from Inventory. (${item.description})',
+                accentColor: const Color(0xFF5CF2C7),
+              );
+            },
+          ),
+        _SheetActionTile(
+          icon: item.sellable ? Icons.sell_rounded : Icons.lock_rounded,
+          color: canSell ? const Color(0xFFFFD166) : AppTheme.mutedText,
+          title: item.sellable
+              ? 'Sell for ${_formatCash(item.sellValue)}'
+              : 'Cannot Sell Royal Kingdom',
+          subtitle: !item.sellable
+              ? 'A royal family cannot sell their own home castle — conquer enemy kingdoms in Chess War to sell theirs!'
+              : isLandAndYoung
+                  ? 'Must be Age 18+ to sell real estate & land'
+                  : 'Convert 1x ${item.name} into cash',
+          enabled: canSell,
+          lockLabel: !item.sellable
+              ? 'Royal Seat'
+              : isLandAndYoung
+                  ? 'Age 18+'
+                  : null,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            setState(() => _removeOneInventoryItem(item));
+            _applyChanges(
+              cash: item.sellValue,
+              title: 'Sold ${item.name}',
+              detail:
+                  'Sold 1x ${item.name} (${item.category}) for ${_formatCash(item.sellValue)}.',
+              accentColor: const Color(0xFFFFD166),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  _InventoryItem _dungeonLootForRank(String rank) {
+    return switch (rank) {
+      'S-RANK' => _InventoryItem(
+          id: 'loot_void_dragon_scale',
+          name: 'Void Dragon Scale',
+          description: '+15 Mana • +5 Health',
+          category: 'Dungeon',
+          iconKey: 'loot',
+          sellValue: 1400,
+          consumable: true,
+          healthDelta: 5,
+          powersDelta: 15,
+        ),
+      'C-RANK' => _InventoryItem(
+          id: 'loot_phantom_shard',
+          name: 'Phantom Blade Shard',
+          description: '+6 Mana • +3 Skills',
+          category: 'Dungeon',
+          iconKey: 'loot',
+          sellValue: 550,
+          consumable: true,
+          skillsDelta: 3,
+          powersDelta: 6,
+        ),
+      _ => _InventoryItem(
+          id: 'loot_goblin_fang',
+          name: 'Goblin Fang Relic',
+          description: '+3 Skills',
+          category: 'Dungeon',
+          iconKey: 'loot',
+          sellValue: 220,
+          consumable: true,
+          skillsDelta: 3,
+        ),
+    };
+  }
+
   void _openBondSheet() {
     _playTap();
     final int livingCount = _family.where((m) => m.isAlive).length;
     _showActionSheet(
       title: 'Bonds • Family ($livingCount)',
-      subtitle: 'Tap a family member to talk, build your bond, or ask for help.',
+      subtitle: 'Tap anyone to talk, build your bond, or view your School Bonds.',
       icon: Icons.favorite_rounded,
       accentColor: AppTheme.exitCoral,
-      children: _family.map((member) {
+      children: [
+        if (_schoolPeople.isNotEmpty)
+          _SheetActionTile(
+            icon: _currentAcademy?.icon ?? Icons.school_rounded,
+            color: _currentAcademy?.accentColor ?? AppTheme.accentCyan,
+            title:
+                '${_currentAcademy?.name ?? 'School'} Bonds (${_schoolPeople.length})',
+            subtitle:
+                'Principal, Teachers & Students from your current academy',
+            onTap: () {
+              _playTap();
+              Navigator.of(context).pop();
+              _openSchoolBondsSheet(fromSchool: false);
+            },
+          ),
+        ..._family.map((member) {
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Material(
@@ -2057,6 +3843,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                       age: member.age,
                       size: 46,
                       isAlive: member.isAlive,
+                      hasCrown: _isActiveRoyal &&
+                          (member.relation == 'Father' ||
+                              member.relation == 'Mother'),
                       seed: member.name.hashCode,
                     ),
                     const SizedBox(width: 12),
@@ -2139,7 +3928,8 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             ),
           ),
         );
-      }).toList(),
+      }),
+      ],
     );
   }
 
@@ -2157,6 +3947,8 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         age: member.age,
         size: 38,
         isAlive: member.isAlive,
+        hasCrown: _isActiveRoyal &&
+            (member.relation == 'Father' || member.relation == 'Mother'),
         seed: member.name.hashCode,
       ),
       accentColor: member.gender.color,
@@ -2256,17 +4048,591 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     );
   }
 
+  void _openRoyalGovernmentSheet() {
+    final bool hasActions = _actionsLeftThisYear > 0;
+    _showActionSheet(
+      title: 'Royal Government',
+      subtitle:
+          'Kingdom Approval: $_royalApproval% (≤15% triggers Dethronement!) • Actions left: $_actionsLeftThisYear/$_maxActionsPerYear',
+      icon: Icons.account_balance_rounded,
+      accentColor: const Color(0xFFFFD166),
+      onBack: _openActivitiesSheet,
+      children: [
+        if (_conqueredKingdoms.isNotEmpty)
+          _SheetActionTile(
+            icon: Icons.castle_rounded,
+            color: const Color(0xFF5CF2C7),
+            title: 'Conquered Kingdoms (${_conqueredKingdoms.length})',
+            subtitle:
+                'Govern realms, appoint/replace Kings, collect taxes & upgrade kingdoms',
+            onTap: () {
+              _playTap();
+              Navigator.of(context).pop();
+              _openConqueredKingdomsSheet();
+            },
+          ),
+        _SheetActionTile(
+          icon: Icons.savings_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Steal from Royal Treasury  •  +\$3,500',
+          subtitle: !hasActions
+              ? 'No actions left this year — tap + Age'
+              : '+\$3,500 • +4 Wealth • -18% Approval (Risk of Dethronement!)',
+          enabled: hasActions,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() => _actionsLeftThisYear--);
+            _applyChanges(
+              cash: 3500,
+              wealth: 4,
+              title: 'Embezzled Royal Treasury',
+              detail:
+                  'You secretly siphoned \$3,500 from the kingdom vaults into your personal estate. (-18% Approval)',
+              accentColor: const Color(0xFFFFD166),
+            );
+            _adjustRoyalApproval(-18, reason: 'stealing treasury funds');
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.trending_up_rounded,
+          color: const Color(0xFFFF9F68),
+          title: 'Raise Kingdom Taxes  •  +\$2,200',
+          subtitle: !hasActions
+              ? 'No actions left this year — tap + Age'
+              : '+\$2,200 • +3 Wealth • -16% Approval',
+          enabled: hasActions,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            setState(() => _actionsLeftThisYear--);
+            _applyChanges(
+              cash: 2200,
+              wealth: 3,
+              title: 'Raised Kingdom Taxes',
+              detail:
+                  'You decreed harsher taxes across the provinces, collecting \$2,200 while citizens grumbled. (-16% Approval)',
+              accentColor: const Color(0xFFFF9F68),
+            );
+            _adjustRoyalApproval(-16, reason: 'raising kingdom taxes');
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.gavel_rounded,
+          color: AppTheme.exitCoral,
+          title: 'Punish Rival / Rebel Noble',
+          subtitle: !hasActions
+              ? 'No actions left this year — tap + Age'
+              : '+4 Mana • +3 Skills • -15% Approval',
+          enabled: hasActions,
+          onTap: () {
+            _playTap(ButtonSoundType.danger);
+            Navigator.of(context).pop();
+            setState(() => _actionsLeftThisYear--);
+            _applyChanges(
+              powers: 4,
+              skills: 3,
+              title: 'Punished a Rival Noble',
+              detail:
+                  'You ordered a public punishment to silence dissent. Fear spread across the court. (+4 Mana, +3 Skills, -15% Approval)',
+              accentColor: AppTheme.exitCoral,
+            );
+            _adjustRoyalApproval(-15, reason: 'punishing rivals harshly');
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.military_tech_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Battle Another Country (Chess War!)',
+          subtitle: !hasActions
+              ? 'No actions left this year — tap + Age'
+              : 'Choose Easy, Hard, Insane (6×6), or Imperial War — Defeat risks Dethronement, Torture, Foreign Labor Jail, or Execution!',
+          enabled: hasActions,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            _openChessWarDifficultySheet();
+          },
+        ),
+      ],
+    );
+  }
+
+  void _openChessWarDifficultySheet() {
+    _showActionSheet(
+      title: 'Choose War Difficulty',
+      subtitle:
+          'Higher tiers bring 6×6 boards, Queens & smarter enemy generals — and harsher punishments if you lose!',
+      icon: Icons.military_tech_rounded,
+      accentColor: const Color(0xFFFFD166),
+      onBack: _openRoyalGovernmentSheet,
+      children: ChessWarDifficulty.values.map((diff) {
+        return _SheetActionTile(
+          icon: Icons.military_tech_rounded,
+          color: diff.color,
+          title: '${diff.label}  •  +${_formatCash(diff.winReward)}',
+          subtitle: switch (diff) {
+            ChessWarDifficulty.easy =>
+              '5×5 board • Weaker enemy • Defeat: War debt or Dethronement',
+            ChessWarDifficulty.hard =>
+              '5×5 full army • Defeat: Torture, Foreign Labor Jail, Dethroned, or Execution',
+            ChessWarDifficulty.insane =>
+              '6×6 with Queens + tactical AI • High reward, brutal defeat consequences!',
+            ChessWarDifficulty.imperial =>
+              '6×6 vs TWO Enemy Queens • Legend prestige, extreme risk of Execution!',
+          },
+          onTap: () async {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            const List<String> countries = [
+              'Iron Empire',
+              'Crimson Duchy',
+              'Obsidian Republic',
+              'Azure Dominion',
+            ];
+            final String enemy = countries[_random.nextInt(countries.length)];
+            final bool? won = await showDialog<bool>(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) => RoyalWarChessDialog(
+                enemyCountry: enemy,
+                difficulty: diff,
+              ),
+            );
+            if (!mounted || won == null) return;
+            setState(() => _actionsLeftThisYear--);
+            if (won) {
+              final int landValue = switch (diff) {
+                ChessWarDifficulty.easy => 18000,
+                ChessWarDifficulty.hard => 38000,
+                ChessWarDifficulty.insane => 75000,
+                ChessWarDifficulty.imperial => 150000,
+              };
+              final List<_InventoryItem> treasures =
+                  _warTreasuresForDifficulty(diff, enemy);
+              setState(() {
+                _addInventoryItem(
+                  _InventoryItem(
+                    id: 'conquered_${enemy.toLowerCase().replaceAll(' ', '_')}_${diff.name}',
+                    name: 'Defeated $enemy Kingdom',
+                    description:
+                        'Conquered ${diff.name.toUpperCase()} Castle & Land — can be sold in Inventory!',
+                    category: 'Land',
+                    iconKey: 'castle',
+                    sellValue: landValue,
+                    consumable: false,
+                    sellable: true,
+                  ),
+                );
+                for (final t in treasures) {
+                  _addInventoryItem(t);
+                }
+              });
+              final String treasureNames =
+                  treasures.map((t) => t.name).join(', ');
+              _applyChanges(
+                cash: diff.winReward,
+                wealth: diff == ChessWarDifficulty.imperial ? 12 : 6,
+                skills: diff == ChessWarDifficulty.easy ? 3 : 6,
+                title: 'Conquered $enemy (${diff.name.toUpperCase()})!',
+                detail:
+                    'Captured the $enemy King! Claimed ${_formatCash(diff.winReward)}, Land (${_formatCash(landValue)}), and Treasures: $treasureNames (Inventory)!',
+                accentColor: const Color(0xFF5CF2C7),
+              );
+              _adjustRoyalApproval(12, reason: 'military victory');
+              await _showAppointRulerDialog(
+                countryName: enemy,
+                difficulty: diff,
+              );
+            } else {
+              _applyWarDefeatPunishment(enemy: enemy, difficulty: diff);
+            }
+          },
+        );
+      }).toList(),
+    );
+  }
+
+  List<_InventoryItem> _warTreasuresForDifficulty(
+    ChessWarDifficulty diff,
+    String enemy,
+  ) {
+    final List<_InventoryItem> pool = [
+      _InventoryItem(
+        id: 'treasure_arcane_wand',
+        name: 'Sovereign Arcane Wand',
+        description: '+16 Mana • +4 Intelligence',
+        category: 'Treasure',
+        iconKey: 'wand',
+        sellValue: 4200,
+        consumable: true,
+        intelligenceDelta: 4,
+        powersDelta: 16,
+      ),
+      _InventoryItem(
+        id: 'treasure_imperial_grimoire',
+        name: 'Forbidden Imperial Grimoire',
+        description: '+10 Intelligence • +8 Mana',
+        category: 'Treasure',
+        iconKey: 'book',
+        sellValue: 5000,
+        consumable: true,
+        intelligenceDelta: 10,
+        powersDelta: 8,
+      ),
+      _InventoryItem(
+        id: 'treasure_fallen_crown',
+        name: 'Crown of the Fallen King',
+        description: '+10 Wealth • +6 Skills',
+        category: 'Treasure',
+        iconKey: 'crown',
+        sellValue: 7500,
+        consumable: true,
+        wealthDelta: 10,
+        skillsDelta: 6,
+      ),
+      _InventoryItem(
+        id: 'treasure_aegis_warblade',
+        name: 'Aegis Warblade',
+        description: '+10 Skills • +8 Health',
+        category: 'Treasure',
+        iconKey: 'blade',
+        sellValue: 5500,
+        consumable: true,
+        healthDelta: 8,
+        skillsDelta: 10,
+      ),
+    ];
+
+    pool.shuffle(_random);
+    final List<_InventoryItem> loot = [pool.first];
+    if (diff == ChessWarDifficulty.insane ||
+        diff == ChessWarDifficulty.imperial) {
+      loot.add(
+        _InventoryItem(
+          id: 'treasure_empire_heart',
+          name: 'Heart of $enemy Relic',
+          description: '+20 Mana • +8 Health • +6 Intelligence',
+          category: 'Treasure',
+          iconKey: 'wand',
+          sellValue: 11000,
+          consumable: true,
+          healthDelta: 8,
+          intelligenceDelta: 6,
+          powersDelta: 20,
+        ),
+      );
+    }
+    return loot;
+  }
+
+  Future<void> _showAppointRulerDialog({
+    required String countryName,
+    required ChessWarDifficulty difficulty,
+  }) {
+    final int baseTribute = switch (difficulty) {
+      ChessWarDifficulty.easy => 900,
+      ChessWarDifficulty.hard => 1600,
+      ChessWarDifficulty.insane => 2800,
+      ChessWarDifficulty.imperial => 4500,
+    };
+    const List<String> vassalTitles = [
+      'King Cedric (Vassal)',
+      'Queen Seraphina (Vassal)',
+      'King Soren (Vassal)',
+      'Queen Lyra (Vassal)',
+    ];
+    final String appointedKing =
+        vassalTitles[_random.nextInt(vassalTitles.length)];
+
+    return _showEventDialog(
+      title: 'Rule Over $countryName',
+      description:
+          'You have conquered $countryName! Will you govern this kingdom yourself for maximum taxes & direct control, or appoint a loyal Vassal King to keep it stable?',
+      icon: Icons.castle_rounded,
+      accentColor: const Color(0xFFFFD166),
+      actionsBuilder: (dialogContext) => [
+        TextButton(
+          onPressed: () {
+            _playTap();
+            Navigator.of(dialogContext).pop();
+            setState(() {
+              _conqueredKingdoms.add(
+                _ConqueredKingdom(
+                  name: countryName,
+                  rulerTitle: appointedKing,
+                  isSelfRuled: false,
+                  baseTribute: baseTribute,
+                  stability: 85,
+                ),
+              );
+            });
+            _applyChanges(
+              title: 'Appointed $appointedKing',
+              detail:
+                  'You installed $appointedKing to govern $countryName, securing steady yearly tribute and high stability (85%).',
+              accentColor: AppTheme.accentCyan,
+            );
+          },
+          child: Text(
+            'Appoint $appointedKing',
+            style: const TextStyle(color: AppTheme.accentCyan),
+          ),
+        ),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFFFD166),
+            foregroundColor: AppTheme.deepNight,
+          ),
+          onPressed: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(dialogContext).pop();
+            setState(() {
+              _conqueredKingdoms.add(
+                _ConqueredKingdom(
+                  name: countryName,
+                  rulerTitle: '${widget.destiny.fullName} (Direct Rule)',
+                  isSelfRuled: true,
+                  baseTribute: baseTribute,
+                  stability: 68,
+                ),
+              );
+            });
+            _applyChanges(
+              title: 'Self-Rule Over $countryName',
+              detail:
+                  'You crowned yourself sovereign of $countryName! Manage taxes and kingdom upgrades in Royal Government → Conquered Kingdoms.',
+              accentColor: const Color(0xFFFFD166),
+            );
+          },
+          icon: const Icon(Icons.workspace_premium_rounded, size: 17),
+          label: const Text('Govern Yourself'),
+        ),
+      ],
+    );
+  }
+
+  void _openConqueredKingdomsSheet() {
+    _showActionSheet(
+      title: 'Conquered Kingdoms (${_conqueredKingdoms.length})',
+      subtitle:
+          'Collect taxes, invest to upgrade realms, or appoint a new Vassal King.',
+      icon: Icons.castle_rounded,
+      accentColor: const Color(0xFF5CF2C7),
+      onBack: _openRoyalGovernmentSheet,
+      children: _conqueredKingdoms.map((kingdom) {
+        return _SheetActionTile(
+          icon: Icons.castle_rounded,
+          color: kingdom.isSelfRuled
+              ? const Color(0xFFFFD166)
+              : AppTheme.accentCyan,
+          title: '${kingdom.name}  •  Lv.${kingdom.level}',
+          subtitle:
+              'Ruler: ${kingdom.rulerTitle} • Stability ${kingdom.stability}% • Tribute ${_formatCash(kingdom.yearlyTribute)}/yr',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openManageKingdomSheet(kingdom);
+          },
+        );
+      }).toList(),
+    );
+  }
+
+  void _openManageKingdomSheet(_ConqueredKingdom kingdom) {
+    final bool hasActions = _actionsLeftThisYear > 0;
+    final int taxHaul = (kingdom.yearlyTribute * 1.35).round();
+    final int upgradeCost = 1200 * kingdom.level;
+
+    _showActionSheet(
+      title: '${kingdom.name} (Lv.${kingdom.level})',
+      subtitle:
+          'Ruler: ${kingdom.rulerTitle} • Stability: ${kingdom.stability}% • Tribute: ${_formatCash(kingdom.yearlyTribute)}/yr',
+      icon: Icons.castle_rounded,
+      accentColor: const Color(0xFFFFD166),
+      onBack: _openConqueredKingdomsSheet,
+      children: [
+        _SheetActionTile(
+          icon: Icons.payments_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Collect Extra Taxes  •  +${_formatCash(taxHaul)}',
+          subtitle: kingdom.taxedThisYear
+              ? 'Already taxed this year — tap + Age'
+              : !hasActions
+                  ? 'No actions left this year — tap + Age'
+                  : '+${_formatCash(taxHaul)} • -12% Stability',
+          enabled: hasActions && !kingdom.taxedThisYear,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() {
+              _actionsLeftThisYear--;
+              kingdom.taxedThisYear = true;
+              kingdom.stability = (kingdom.stability - 12).clamp(10, 100);
+            });
+            _applyChanges(
+              cash: taxHaul,
+              wealth: 2,
+              title: 'Taxed ${kingdom.name}',
+              detail:
+                  'Collected ${_formatCash(taxHaul)} in taxes from ${kingdom.name}. (Stability ${kingdom.stability}%)',
+              accentColor: const Color(0xFFFFD166),
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.upgrade_rounded,
+          color: const Color(0xFF5CF2C7),
+          title: 'Improve Kingdom (Lv.${kingdom.level + 1})  •  ${_formatCash(upgradeCost)}',
+          subtitle: !hasActions
+              ? 'No actions left this year — tap + Age'
+              : _cash < upgradeCost
+                  ? 'Need ${_formatCash(upgradeCost)} (Boosts yearly tribute & +15% Stability)'
+                  : 'Boosts yearly tribute & +15% Stability, +4% Royal Approval',
+          enabled: hasActions && _cash >= upgradeCost,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() {
+              _actionsLeftThisYear--;
+              kingdom.level++;
+              kingdom.stability = (kingdom.stability + 15).clamp(0, 100);
+            });
+            _applyChanges(
+              cash: -upgradeCost,
+              wealth: 3,
+              title: 'Upgraded ${kingdom.name} to Lv.${kingdom.level}',
+              detail:
+                  'Built roads, markets, and defenses in ${kingdom.name}! Yearly tribute is now ${_formatCash(kingdom.yearlyTribute)}/yr.',
+              accentColor: const Color(0xFF5CF2C7),
+            );
+            _adjustRoyalApproval(4, reason: 'improving conquered realms');
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.swap_horiz_rounded,
+          color: AppTheme.accentCyan,
+          title: kingdom.isSelfRuled
+              ? 'Appoint a Loyal Vassal King'
+              : 'Take Over & Govern Yourself',
+          subtitle: kingdom.isSelfRuled
+              ? 'Hands over day-to-day rule (+15% Stability, steady tribute)'
+              : 'Increases yearly tribute (+30%) under your direct rule',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            setState(() {
+              if (kingdom.isSelfRuled) {
+                kingdom.isSelfRuled = false;
+                kingdom.rulerTitle = 'Appointed Vassal King';
+                kingdom.stability = (kingdom.stability + 15).clamp(0, 100);
+              } else {
+                kingdom.isSelfRuled = true;
+                kingdom.rulerTitle = '${widget.destiny.fullName} (Direct Rule)';
+              }
+            });
+            _applyChanges(
+              title: 'Changed Ruler of ${kingdom.name}',
+              detail:
+                  '${kingdom.name} is now governed by ${kingdom.rulerTitle}. Yearly tribute: ${_formatCash(kingdom.yearlyTribute)}/yr.',
+              accentColor: AppTheme.accentCyan,
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  void _applyWarDefeatPunishment({
+    required String enemy,
+    required ChessWarDifficulty difficulty,
+  }) {
+    final int roll = _random.nextInt(100);
+    final int executeChance = switch (difficulty) {
+      ChessWarDifficulty.easy => 0,
+      ChessWarDifficulty.hard => 15,
+      ChessWarDifficulty.insane => 25,
+      ChessWarDifficulty.imperial => 35,
+    };
+
+    if (roll < executeChance) {
+      // Executed by the conquering country!
+      _applyChanges(
+        health: -100,
+        title: 'Executed by $enemy!',
+        detail:
+            'After your crushing defeat in war, $enemy troops stormed the palace and publicly executed you.',
+        accentColor: AppTheme.exitCoral,
+      );
+      return;
+    }
+
+    if (roll < executeChance + 30) {
+      // Captured & thrown into Foreign Labor Prison (bypasses Royal Immunity!)
+      final int laborYears = switch (difficulty) {
+        ChessWarDifficulty.easy => 2 + _random.nextInt(2),
+        ChessWarDifficulty.hard => 4 + _random.nextInt(3),
+        ChessWarDifficulty.insane => 6 + _random.nextInt(4),
+        ChessWarDifficulty.imperial => 8 + _random.nextInt(5),
+      };
+      setState(() {
+        _isDethroned = true;
+        _jailYearsRemaining += laborYears;
+        _jailCrime = 'War Prisoner ($enemy Labor Camp)';
+        _currentJob = null;
+      });
+      _applyChanges(
+        cash: -2000,
+        health: -14,
+        title: 'Captured by $enemy — Foreign Labor Prison!',
+        detail:
+            '$enemy stripped your crown and threw you into a Foreign Labor Prison for $laborYears years of grueling forced labor! (-14 Health, -\$2,000)',
+        accentColor: AppTheme.exitCoral,
+      );
+      return;
+    }
+
+    if (roll < executeChance + 60) {
+      // Tortured in enemy dungeons
+      _applyChanges(
+        cash: -2500,
+        health: -32,
+        powers: -15,
+        title: 'Tortured by $enemy!',
+        detail:
+            '$enemy soldiers captured and tortured you before your kingdom paid a \$2,500 ransom for your release. (-32 Health, -15 Mana, -22% Approval)',
+        accentColor: AppTheme.exitCoral,
+      );
+      _adjustRoyalApproval(-22, reason: 'humiliating war defeat to $enemy');
+      return;
+    }
+
+    // Dethroned by your own furious people
+    setState(() => _isDethroned = true);
+    _applyChanges(
+      cash: -2000,
+      health: -12,
+      wealth: -20,
+      title: 'Dethroned After Losing War to $enemy!',
+      detail:
+          'Following your defeat against $enemy, furious nobles staged a coup and stripped your family of the crown! (-12 Health, -\$2,000, -20 Wealth)',
+      accentColor: AppTheme.exitCoral,
+    );
+  }
+
   void _openJobsSheet() {
     final bool hasActions = _actionsLeftThisYear > 0;
     if (_currentJob != null) {
       final _JobRole job = _currentJob!;
       final int successChance = _jobSchemeSuccessChance(job);
       final bool hasSynergy = _origin.id == job.synergyOriginId;
+      final int salary = _effectiveJobSalary(job);
+      final int shiftPay = _effectiveShiftPay(job);
 
       _showActionSheet(
         title: job.title,
         subtitle:
-            '${job.sector} • Salary ${_formatCash(job.yearlySalary)}/yr • Actions left: $_actionsLeftThisYear/$_maxActionsPerYear',
+            '${job.sector} • Salary ${_formatCash(salary)}/yr • Actions left: $_actionsLeftThisYear/$_maxActionsPerYear',
         icon: job.icon,
         accentColor: const Color(0xFF5CF2C7),
         onBack: _openActivitiesSheet,
@@ -2274,23 +4640,23 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           _SheetActionTile(
             icon: Icons.work_outline_rounded,
             color: const Color(0xFF5CF2C7),
-            title: 'Work Shift  •  +${_formatCash(job.shiftPay)}',
+            title: 'Work Shift  •  +${_formatCash(shiftPay)}',
             subtitle: !hasActions
                 ? 'No actions left this year — tap + Age'
-                : '-7 Health • +${_formatCash(job.shiftPay)} • +3 Skills',
+                : '-7 Health • +${_formatCash(shiftPay)} • +3 Skills',
             enabled: hasActions,
             onTap: () {
               _playTap();
               Navigator.of(context).pop();
               setState(() => _actionsLeftThisYear--);
               _applyChanges(
-                cash: job.shiftPay,
+                cash: shiftPay,
                 skills: 3,
                 health: -7,
                 wealth: 1,
                 title: 'Worked as ${job.title}',
                 detail:
-                    'You put in a solid shift in ${job.sector}. (-7 Health, +${_formatCash(job.shiftPay)}, +3 Skills)',
+                    'You put in a solid shift in ${job.sector}. (-7 Health, +${_formatCash(shiftPay)}, +3 Skills)',
                 accentColor: const Color(0xFF5CF2C7),
               );
             },
@@ -2334,6 +4700,14 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                       '${job.schemeFailLog} (Fired, -18 Mana, -\$450 fine, -12 Health)',
                   accentColor: AppTheme.exitCoral,
                 );
+                if (_random.nextBool()) {
+                  _sentenceToJail(
+                    crime: 'Corporate Fraud',
+                    juvenileYears: 1 + _random.nextInt(2),
+                    adultYears: 2 + _random.nextInt(3),
+                    extraDetail: 'Authorities prosecuted you after the incident at ${job.title}.',
+                  );
+                }
               }
             },
           ),
@@ -2367,21 +4741,38 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       onBack: _openActivitiesSheet,
       children: _availableJobs.map((job) {
         final bool meetsAge = _age >= job.minAge;
+        final bool blockedByRecord =
+            _blockedFromHigherEd && job.requiresHigherEd;
+        final bool canApply = meetsAge && !blockedByRecord;
         final bool hasSynergy = _origin.id == job.synergyOriginId;
+        final bool hasAcademyBonus = _academyBoostsJob(job);
+        final int salary = _effectiveJobSalary(job);
         final int chance = _jobSchemeSuccessChance(job);
         return _SheetActionTile(
           icon: job.icon,
-          color: hasSynergy ? _origin.accentColor : const Color(0xFF5CF2C7),
+          color: blockedByRecord
+              ? AppTheme.exitCoral
+              : (hasSynergy || hasAcademyBonus)
+                  ? _origin.accentColor
+                  : const Color(0xFF5CF2C7),
           title: hasSynergy
               ? '${job.title} ★ (${job.sector})'
               : '${job.title} (${job.sector})',
-          subtitle: !meetsAge
-              ? 'Salary ${_formatCash(job.yearlySalary)}/yr • Unlocks at Age ${job.minAge}'
-              : hasSynergy
-                  ? 'SYNERGY ($chance% power scheme) • Salary ${_formatCash(job.yearlySalary)}/yr'
-                  : 'Salary ${_formatCash(job.yearlySalary)}/yr • Scheme chance: $chance%',
-          enabled: meetsAge,
-          lockLabel: meetsAge ? null : 'Age ${job.minAge}+',
+          subtitle: blockedByRecord
+              ? 'Requires Higher Education / clean record — choose non-academic work'
+              : !meetsAge
+                  ? 'Salary ${_formatCash(salary)}/yr • Unlocks at Age ${job.minAge}'
+                  : hasAcademyBonus
+                      ? 'ACADEMY BONUS (+25% pay, $chance% scheme) • ${_formatCash(salary)}/yr'
+                      : hasSynergy
+                          ? 'SYNERGY ($chance% power scheme) • Salary ${_formatCash(salary)}/yr'
+                          : 'Salary ${_formatCash(salary)}/yr • Scheme chance: $chance%',
+          enabled: canApply,
+          lockLabel: blockedByRecord
+              ? 'Barred'
+              : !meetsAge
+                  ? 'Age ${job.minAge}+'
+                  : null,
           onTap: () {
             _playTap(ButtonSoundType.primary);
             Navigator.of(context).pop();
@@ -2389,8 +4780,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _applyChanges(
               title: 'Hired as ${job.title}',
               detail:
-                  'You joined ${job.sector} earning ${_formatCash(job.yearlySalary)}/yr. Open Activities → Job to work or unleash ${_origin.signaturePower.name}!',
-              accentColor: hasSynergy ? _origin.accentColor : const Color(0xFF5CF2C7),
+                  'You joined ${job.sector} earning ${_formatCash(salary)}/yr. Open Activities → Job to work or unleash ${_origin.signaturePower.name}!',
+              accentColor:
+                  hasSynergy ? _origin.accentColor : const Color(0xFF5CF2C7),
             );
           },
         );
@@ -2502,10 +4894,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               onPressed: () {
                 _playTap();
                 Navigator.of(dialogContext).pop();
+                final int academyCombatBonus =
+                    _currentAcademy?.id == 'knight_academy' ? 10 : 0;
                 final int score =
                     ((_stats.skills + _stats.intelligence) ~/ 2) +
+                        academyCombatBonus +
                         _random.nextInt(30);
                 if (score >= difficulty) {
+                  final _InventoryItem loot = _dungeonLootForRank(rank);
+                  setState(() => _addInventoryItem(loot));
                   _applyChanges(
                     cash: reward,
                     health: -winDamage,
@@ -2513,7 +4910,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                     wealth: 2,
                     title: 'Slayed $name ($rank)',
                     detail:
-                        'You defeated the $name with pure skill and claimed ${_formatCash(reward)}! (-$winDamage Health, +3 Skills)',
+                        'You defeated the $name, claimed ${_formatCash(reward)}, and looted ${loot.name} (Inventory)! (-$winDamage Health, +3 Skills)',
                     accentColor: const Color(0xFF5CF2C7),
                   );
                 } else {
@@ -2545,6 +4942,8 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                           _stats.powers + 18 + _random.nextInt(30);
                       if (score >= difficulty) {
                         final int totalDamage = winDamage + 2;
+                        final _InventoryItem loot = _dungeonLootForRank(rank);
+                        setState(() => _addInventoryItem(loot));
                         _applyChanges(
                           cash: reward,
                           health: -totalDamage,
@@ -2554,7 +4953,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                           title:
                               'Crushed $name with ${_origin.signaturePower.name}',
                           detail:
-                              'You spent 15 Mana unleashing ${_origin.signaturePower.name} to slay the $name and looted ${_formatCash(reward)}! (-$totalDamage Health, -15 Mana)',
+                              'You spent 15 Mana unleashing ${_origin.signaturePower.name} to slay the $name, claimed ${_formatCash(reward)}, and looted ${loot.name} (Inventory)! (-$totalDamage Health, -15 Mana)',
                           accentColor: _origin.accentColor,
                         );
                       } else {
@@ -2732,13 +5131,76 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: Text(
-          '${widget.destiny.fullName} • Age $_age',
-          style: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.5),
+        centerTitle: false,
+        titleSpacing: 4,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              widget.destiny.fullName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.softWhite,
+                height: 1.15,
+              ),
+            ),
+            Text(
+              'Age $_age',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.accentCyan,
+                height: 1.15,
+              ),
+            ),
+          ],
         ),
         actions: [
+          if (!_isInJail)
+            IconButton(
+              key: const Key('appbar_inventory_button'),
+            tooltip: 'Inventory',
+            onPressed: _openInventorySheet,
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(
+                  Icons.inventory_2_rounded,
+                  color: AppTheme.accentCyan,
+                  size: 22,
+                ),
+                if (_totalInventoryCount > 0)
+                  Positioned(
+                    right: -6,
+                    top: -6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        color: AppTheme.exitCoral,
+                      ),
+                      child: Text(
+                        '$_totalInventoryCount',
+                        style: const TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
           Padding(
-            padding: const EdgeInsets.only(right: 16),
+            padding: const EdgeInsets.only(right: 14),
             child: Center(
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -2791,6 +5253,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                             gender: widget.destiny.gender,
                             age: _age,
                             size: 46,
+                            hasCrown: _isActiveRoyal,
                             seed: widget.destiny.fullName.hashCode,
                           ),
                           const SizedBox(width: 12),
@@ -2799,7 +5262,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  '${_origin.name} (${widget.destiny.gender.label} • ${_origin.rarity.label}) • ${_trait.name}',
+                                  _isDethroned
+                                      ? 'Ex-Royalty (Dethroned • ${widget.destiny.gender.label}) • ${_trait.name}'
+                                      : '${_origin.name} (${widget.destiny.gender.label} • ${_origin.rarity.label}) • ${_trait.name}',
                                   style: const TextStyle(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w700,
@@ -2808,11 +5273,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Power: ${_origin.signaturePower.name}  •  Actions: $_actionsLeftThisYear/$_maxActionsPerYear',
+                                  _isInJail
+                                      ? '$_jailFacilityName ($_jailYearsRemaining yr${_jailYearsRemaining == 1 ? '' : 's'} left) • $_jailCrime'
+                                      : 'Power: ${_origin.signaturePower.name}  •  Actions: $_actionsLeftThisYear/$_maxActionsPerYear',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    color: _origin.accentColor,
+                                    color: _isInJail
+                                        ? AppTheme.exitCoral
+                                        : _origin.accentColor,
                                   ),
                                 ),
                               ],
@@ -2955,97 +5424,161 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                       ],
                     ),
                   ),
-                  // BitLife-inspired bottom action dock with Powers
+                  // BitLife-inspired bottom action dock (Prison/Juvenile mode shows ONLY + Age & Prison/Juvenile)
                   Container(
                     padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
                     decoration: BoxDecoration(
                       color: AppTheme.midnightIndigo.withValues(alpha: 0.94),
                       border: Border(
                         top: BorderSide(
-                          color: AppTheme.accentCyan.withValues(alpha: 0.25),
+                          color: (_isInJail
+                                  ? AppTheme.exitCoral
+                                  : AppTheme.accentCyan)
+                              .withValues(alpha: 0.3),
                         ),
                       ),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        _DockButton(
-                          key: const Key('dock_school_button'),
-                          icon: Icons.school_rounded,
-                          label: 'School',
-                          color: AppTheme.accentCyan,
-                          onTap: _openSchoolSheet,
-                        ),
-                        _DockButton(
-                          key: const Key('dock_bond_button'),
-                          icon: Icons.favorite_rounded,
-                          label: 'Bond',
-                          color: AppTheme.exitCoral,
-                          onTap: _openBondSheet,
-                        ),
-                        // Center + Age button
-                        GestureDetector(
-                          key: const Key('dock_age_button'),
-                          onTap: _ageUp,
-                          child: Container(
-                            width: 66,
-                            height: 66,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: const LinearGradient(
-                                colors: [
-                                  AppTheme.accentCyan,
-                                  AppTheme.accentLavender,
-                                ],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppTheme.accentCyan
-                                      .withValues(alpha: 0.45),
-                                  blurRadius: 16,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: const Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.add_rounded,
-                                  color: AppTheme.deepNight,
-                                  size: 24,
-                                ),
-                                Text(
-                                  'Age',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppTheme.deepNight,
+                    child: _isInJail
+                        ? Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              GestureDetector(
+                                key: const Key('dock_age_button'),
+                                onTap: _ageUp,
+                                child: Container(
+                                  width: 66,
+                                  height: 66,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    gradient: const LinearGradient(
+                                      colors: [
+                                        AppTheme.exitCoral,
+                                        Color(0xFFFF9F68),
+                                      ],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: AppTheme.exitCoral
+                                            .withValues(alpha: 0.45),
+                                        blurRadius: 16,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: const Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.add_rounded,
+                                        color: AppTheme.deepNight,
+                                        size: 24,
+                                      ),
+                                      Text(
+                                        'Age',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppTheme.deepNight,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
-                            ),
+                              ),
+                              _DockButton(
+                                key: const Key('dock_prison_button'),
+                                icon: Icons.gavel_rounded,
+                                label: _age < 18 ? 'Juvenile' : 'Prison',
+                                color: AppTheme.exitCoral,
+                                onTap: () {
+                                  _playTap();
+                                  _showLockedByJailNotice(_jailFacilityName);
+                                },
+                              ),
+                            ],
+                          )
+                        : Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceAround,
+                            children: [
+                              _DockButton(
+                                key: const Key('dock_school_button'),
+                                icon: Icons.school_rounded,
+                                label: 'School',
+                                color: AppTheme.accentCyan,
+                                onTap: _openSchoolSheet,
+                              ),
+                              _DockButton(
+                                key: const Key('dock_bond_button'),
+                                icon: Icons.favorite_rounded,
+                                label: 'Bond',
+                                color: AppTheme.exitCoral,
+                                onTap: _openBondSheet,
+                              ),
+                              // Center + Age button
+                              GestureDetector(
+                                key: const Key('dock_age_button'),
+                                onTap: _ageUp,
+                                child: Container(
+                                  width: 66,
+                                  height: 66,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    gradient: const LinearGradient(
+                                      colors: [
+                                        AppTheme.accentCyan,
+                                        AppTheme.accentLavender,
+                                      ],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: AppTheme.accentCyan
+                                            .withValues(alpha: 0.45),
+                                        blurRadius: 16,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: const Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.add_rounded,
+                                        color: AppTheme.deepNight,
+                                        size: 24,
+                                      ),
+                                      Text(
+                                        'Age',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppTheme.deepNight,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              _DockButton(
+                                key: const Key('dock_powers_button'),
+                                icon: _origin.signaturePower.icon,
+                                label: 'Powers',
+                                color: _origin.accentColor,
+                                badgeDot: _age >= 8 && !_powerUsedThisYear,
+                                onTap: _openPowersSheet,
+                              ),
+                              _DockButton(
+                                key: const Key('dock_activities_button'),
+                                icon: Icons.explore_rounded,
+                                label: 'Activities',
+                                color: AppTheme.accentLavender,
+                                onTap: _openActivitiesSheet,
+                              ),
+                            ],
                           ),
-                        ),
-                        _DockButton(
-                          key: const Key('dock_powers_button'),
-                          icon: _origin.signaturePower.icon,
-                          label: 'Powers',
-                          color: _origin.accentColor,
-                          badgeDot: _age >= 8 && !_powerUsedThisYear,
-                          onTap: _openPowersSheet,
-                        ),
-                        _DockButton(
-                          key: const Key('dock_activities_button'),
-                          icon: Icons.explore_rounded,
-                          label: 'Activities',
-                          color: AppTheme.accentLavender,
-                          onTap: _openActivitiesSheet,
-                        ),
-                      ],
-                    ),
                   ),
                 ],
               ),
