@@ -222,6 +222,9 @@ class GameSaveData {
     this.guildRank = 'F-Rank',
     this.guildParty = const [],
     this.kingdomDefense = 25,
+    this.cityCount = 1,
+    this.cityProsperity = 55,
+    this.taxRate = 2,
   });
 
   final String firstName;
@@ -258,6 +261,9 @@ class GameSaveData {
   final String guildRank;
   final List<String> guildParty;
   final int kingdomDefense;
+  final int cityCount;
+  final int cityProsperity;
+  final int taxRate;
 
   String get fullName => '$firstName $surname';
 
@@ -318,6 +324,9 @@ class GameSaveData {
         'guildRank': guildRank,
         'guildParty': guildParty,
         'kingdomDefense': kingdomDefense,
+        'cityCount': cityCount,
+        'cityProsperity': cityProsperity,
+        'taxRate': taxRate,
       };
 
   factory GameSaveData.fromJson(Map<String, dynamic> json) {
@@ -374,6 +383,9 @@ class GameSaveData {
           .whereType<String>()
           .toList(),
       kingdomDefense: json['kingdomDefense'] as int? ?? 25,
+      cityCount: json['cityCount'] as int? ?? 1,
+      cityProsperity: json['cityProsperity'] as int? ?? 55,
+      taxRate: json['taxRate'] as int? ?? 2,
     );
   }
 }
