@@ -5,6 +5,7 @@ import '../models/app_settings.dart';
 import '../models/life_choice.dart';
 import '../services/save_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_strings.dart';
 import '../widgets/dream_background.dart';
 import '../widgets/menu_button.dart';
 import 'intro_story_screen.dart';
@@ -40,28 +41,29 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
 
   Future<void> _handleExit(BuildContext context) async {
     final bool isIOS = defaultTargetPlatform == TargetPlatform.iOS;
+    final AppStrings s = AppStrings(widget.settings.language);
 
     final bool? shouldExit = await showAdaptiveDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog.adaptive(
-          title: const Text('Exit Resurrection Simulation'),
+          title: Text(s.exitDialogTitle),
           content: Text(
             isIOS
                 ? 'On iOS, apps are closed by swiping up from the bottom of the screen. Would you like to stay in the menu?'
-                : 'Are you sure you want to exit Resurrection Simulation : Another Life?',
+                : s.exitDialogBody,
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(isIOS ? 'Stay' : 'Cancel'),
+              child: Text(isIOS ? s.stay : s.cancel),
             ),
             if (!isIOS)
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: const Text(
-                  'Exit',
-                  style: TextStyle(color: AppTheme.exitCoral),
+                child: Text(
+                  s.exit,
+                  style: const TextStyle(color: AppTheme.exitCoral),
                 ),
               ),
           ],
@@ -115,6 +117,7 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
     return ListenableBuilder(
       listenable: widget.settings,
       builder: (context, _) {
+        final AppStrings s = AppStrings(widget.settings.language);
         return Scaffold(
           body: DreamBackground(
             animateParticles: widget.settings.ambientParticlesEnabled,
@@ -164,10 +167,10 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
                               AppTheme.accentLavender,
                             ],
                           ).createShader(bounds),
-                          child: const Text(
-                            'Resurrection Simulation',
+                          child: Text(
+                            s.appTitle,
                             textAlign: TextAlign.center,
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontSize: 32,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 1.1,
@@ -177,10 +180,10 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        const Text(
-                          'Another Life',
+                        Text(
+                          s.appSubtitle,
                           textAlign: TextAlign.center,
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w600,
                             color: AppTheme.accentCyan,
@@ -206,7 +209,9 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
                               ),
                             ),
                             child: Text(
-                              'Saved: ${save.fullName} • ${savedOrigin.name} (Age ${save.age})',
+                              s.isZh
+                                  ? '存档: ${save.fullName} • ${savedOrigin.name} (${save.age} 岁)'
+                                  : 'Saved: ${save.fullName} • ${savedOrigin.name} (Age ${save.age})',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 12.5,
@@ -217,7 +222,7 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
                           ),
                           MenuButton(
                             key: const Key('menu_continue_button'),
-                            label: 'Continue',
+                            label: s.continueGame,
                             icon: Icons.play_arrow_rounded,
                             variant: MenuButtonVariant.primary,
                             hapticsEnabled: widget.settings.hapticsEnabled,
@@ -227,7 +232,7 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
                           const SizedBox(height: 14),
                           MenuButton(
                             key: const Key('menu_start_button'),
-                            label: 'New Game',
+                            label: s.newGame,
                             icon: Icons.refresh_rounded,
                             variant: MenuButtonVariant.secondary,
                             hapticsEnabled: widget.settings.hapticsEnabled,
@@ -237,7 +242,7 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
                         ] else
                           MenuButton(
                             key: const Key('menu_start_button'),
-                            label: 'Start',
+                            label: s.start,
                             icon: Icons.play_arrow_rounded,
                             variant: MenuButtonVariant.primary,
                             hapticsEnabled: widget.settings.hapticsEnabled,
@@ -247,7 +252,7 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
                         const SizedBox(height: 14),
                         MenuButton(
                           key: const Key('menu_settings_button'),
-                          label: 'Settings',
+                          label: s.settings,
                           icon: Icons.tune_rounded,
                           variant: MenuButtonVariant.secondary,
                           hapticsEnabled: widget.settings.hapticsEnabled,
@@ -257,7 +262,7 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
                         const SizedBox(height: 14),
                         MenuButton(
                           key: const Key('menu_exit_button'),
-                          label: 'Exit',
+                          label: s.exit,
                           icon: Icons.power_settings_new_rounded,
                           variant: MenuButtonVariant.danger,
                           hapticsEnabled: widget.settings.hapticsEnabled,
@@ -265,9 +270,9 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
                           onPressed: () => _handleExit(context),
                         ),
                         const Spacer(),
-                        const Text(
-                          'v1.0.0 • Auto-Save Enabled',
-                          style: TextStyle(
+                        Text(
+                          s.autoSaveFooter,
+                          style: const TextStyle(
                             fontSize: 12,
                             color: AppTheme.mutedText,
                             letterSpacing: 0.8,

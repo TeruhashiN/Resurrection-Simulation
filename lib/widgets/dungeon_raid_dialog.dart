@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_strings.dart';
 
 enum DungeonTier {
   fRank,
@@ -379,7 +380,9 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '${widget.tier.label} • Stage ${_stageIndex + 1}/${_stages.length}',
+                    AppStrings.t(
+                      '${widget.tier.label} • Stage ${_stageIndex + 1}/${_stages.length}',
+                    ),
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
@@ -497,7 +500,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog> {
                   color: Colors.white.withValues(alpha: 0.05),
                 ),
                 child: Text(
-                  _battleLog,
+                  AppStrings.t(_battleLog),
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppTheme.mutedText,
@@ -512,7 +515,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog> {
                 child: OutlinedButton.icon(
                   onPressed: _normalAttack,
                   icon: const Icon(Icons.sports_martial_arts_rounded, size: 18),
-                  label: const Text('Normal Attack (0 Mana)'),
+                  label: Text(AppStrings.t('Normal Attack (0 Mana)')),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppTheme.accentCyan,
                     side: BorderSide(
@@ -528,9 +531,11 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog> {
                   onPressed: _mana >= 12 ? _powerAttack : null,
                   icon: Icon(widget.powerIcon, size: 18),
                   label: Text(
-                    _mana >= 12
-                        ? '${widget.powerName} (12 Mana)'
-                        : 'Need 12 Mana',
+                    AppStrings.t(
+                      _mana >= 12
+                          ? '${widget.powerName} (12 Mana)'
+                          : 'Need 12 Mana',
+                    ),
                   ),
                   style: FilledButton.styleFrom(
                     backgroundColor: widget.accentColor,

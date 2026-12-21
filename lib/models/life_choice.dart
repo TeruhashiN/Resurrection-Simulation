@@ -213,11 +213,11 @@ const List<LifeOrigin> kLifeOrigins = [
       icon: Icons.psychology_alt_rounded,
     ),
     baseStats: LifeStats(
-      health: 85,
-      intelligence: 90,
-      wealth: 45,
-      skills: 75,
-      powers: 18,
+      health: 65,
+      intelligence: 62,
+      wealth: 25,
+      skills: 45,
+      powers: 16,
     ),
     connectedTraits: [
       UniqueTrait(
@@ -225,9 +225,9 @@ const List<LifeOrigin> kLifeOrigins = [
         name: 'Glitch in Reality',
         description:
             'Once per lifetime, bend cosmic laws to rewrite a fatal outcome into a miracle.',
-        bonusSummary: '+6 Mana • +15 Health',
+        bonusSummary: '+6 Mana • +10 Health',
         statBonus: LifeStats(
-          health: 15,
+          health: 10,
           intelligence: 0,
           wealth: 0,
           skills: 0,
@@ -241,10 +241,10 @@ const List<LifeOrigin> kLifeOrigins = [
         name: 'Cosmic Telepathy',
         description:
             'Sense unspoken intentions and effortlessly blend into human society while uncovering secrets.',
-        bonusSummary: '+10 Intelligence • +6 Mana',
+        bonusSummary: '+8 Intelligence • +6 Mana',
         statBonus: LifeStats(
           health: 0,
-          intelligence: 10,
+          intelligence: 8,
           wealth: 0,
           skills: 0,
           powers: 6,
@@ -272,11 +272,11 @@ const List<LifeOrigin> kLifeOrigins = [
       icon: Icons.code_rounded,
     ),
     baseStats: LifeStats(
-      health: 65,
-      intelligence: 85,
-      wealth: 55,
-      skills: 80,
-      powers: 14,
+      health: 55,
+      intelligence: 58,
+      wealth: 30,
+      skills: 52,
+      powers: 13,
     ),
     connectedTraits: [
       UniqueTrait(
@@ -284,11 +284,11 @@ const List<LifeOrigin> kLifeOrigins = [
         name: 'Zero-Day Prodigy',
         description:
             'Crack high-security vaults and corporate firewalls before anyone realizes you were there.',
-        bonusSummary: '+6 Mana • +20 Wealth',
+        bonusSummary: '+6 Mana • +12 Wealth',
         statBonus: LifeStats(
           health: 0,
           intelligence: 0,
-          wealth: 20,
+          wealth: 12,
           skills: 0,
           powers: 6,
         ),
@@ -300,12 +300,12 @@ const List<LifeOrigin> kLifeOrigins = [
         name: 'Time Echo',
         description:
             'Glimpse ten seconds ahead to dodge digital traps, ambushes, and bad deals.',
-        bonusSummary: '+10 Intelligence • +15 Skills',
+        bonusSummary: '+8 Intelligence • +8 Skills',
         statBonus: LifeStats(
           health: 0,
-          intelligence: 10,
+          intelligence: 8,
           wealth: 0,
-          skills: 15,
+          skills: 8,
           powers: 0,
         ),
         icon: Icons.hourglass_top_rounded,
@@ -331,11 +331,11 @@ const List<LifeOrigin> kLifeOrigins = [
       icon: Icons.wb_sunny_rounded,
     ),
     baseStats: LifeStats(
-      health: 75,
-      intelligence: 70,
-      wealth: 35,
-      skills: 70,
-      powers: 12,
+      health: 60,
+      intelligence: 50,
+      wealth: 22,
+      skills: 44,
+      powers: 11,
     ),
     connectedTraits: [
       UniqueTrait(
@@ -343,10 +343,10 @@ const List<LifeOrigin> kLifeOrigins = [
         name: 'Soul Sight',
         description:
             'Perceive hidden intentions, unspoken lies, and the faint aura of other resurrected souls.',
-        bonusSummary: '+6 Mana • +10 Intelligence',
+        bonusSummary: '+6 Mana • +8 Intelligence',
         statBonus: LifeStats(
           health: 0,
-          intelligence: 10,
+          intelligence: 8,
           wealth: 0,
           skills: 0,
           powers: 6,
@@ -359,12 +359,12 @@ const List<LifeOrigin> kLifeOrigins = [
         name: 'Sacred Aura',
         description:
             'Radiate calm grace that disarms hostility and earns instant trust from strangers.',
-        bonusSummary: '+15 Skills • +15 Health',
+        bonusSummary: '+10 Skills • +10 Health',
         statBonus: LifeStats(
-          health: 15,
+          health: 10,
           intelligence: 0,
           wealth: 0,
-          skills: 15,
+          skills: 10,
           powers: 0,
         ),
         icon: Icons.favorite_rounded,
@@ -390,10 +390,10 @@ const List<LifeOrigin> kLifeOrigins = [
       icon: Icons.gavel_rounded,
     ),
     baseStats: LifeStats(
-      health: 75,
-      intelligence: 65,
-      wealth: 90,
-      skills: 65,
+      health: 60,
+      intelligence: 45,
+      wealth: 68,
+      skills: 40,
       powers: 8,
     ),
     connectedTraits: [
@@ -402,12 +402,12 @@ const List<LifeOrigin> kLifeOrigins = [
         name: 'Silver Tongue',
         description:
             'Your words carry royal weight that sways nobles, rivals, and crowds effortlessly.',
-        bonusSummary: '+15 Skills • +5 Mana',
+        bonusSummary: '+10 Skills • +5 Mana',
         statBonus: LifeStats(
           health: 0,
           intelligence: 0,
           wealth: 0,
-          skills: 15,
+          skills: 10,
           powers: 5,
         ),
         icon: Icons.record_voice_over_rounded,
@@ -418,11 +418,11 @@ const List<LifeOrigin> kLifeOrigins = [
         name: 'Phantom Luck',
         description:
             'Uncanny fortune helps you slip past palace scandals, plots, and risky gambles.',
-        bonusSummary: '+10 Wealth • +5 Mana',
+        bonusSummary: '+8 Wealth • +5 Mana',
         statBonus: LifeStats(
           health: 0,
           intelligence: 0,
-          wealth: 10,
+          wealth: 8,
           skills: 0,
           powers: 5,
         ),
@@ -449,10 +449,10 @@ const List<LifeOrigin> kLifeOrigins = [
       icon: Icons.local_fire_department_rounded,
     ),
     baseStats: LifeStats(
-      health: 70,
-      intelligence: 60,
-      wealth: 10,
-      skills: 70,
+      health: 58,
+      intelligence: 40,
+      wealth: 8,
+      skills: 48,
       powers: 6,
     ),
     connectedTraits: [
@@ -461,11 +461,11 @@ const List<LifeOrigin> kLifeOrigins = [
         name: 'Memory of Past Life',
         description:
             'Retain vivid knowledge and instincts from your previous human life to rise from nothing.',
-        bonusSummary: '+20 Intelligence • +15 Wealth',
+        bonusSummary: '+12 Intelligence • +10 Wealth',
         statBonus: LifeStats(
           health: 0,
-          intelligence: 20,
-          wealth: 15,
+          intelligence: 12,
+          wealth: 10,
           skills: 0,
           powers: 0,
         ),
@@ -477,12 +477,12 @@ const List<LifeOrigin> kLifeOrigins = [
         name: 'Iron Will',
         description:
             'Thrive under hardship and bounce back stronger from setbacks that would break others.',
-        bonusSummary: '+20 Health • +15 Skills',
+        bonusSummary: '+12 Health • +10 Skills',
         statBonus: LifeStats(
-          health: 20,
+          health: 12,
           intelligence: 0,
           wealth: 0,
-          skills: 15,
+          skills: 10,
           powers: 0,
         ),
         icon: Icons.shield_rounded,

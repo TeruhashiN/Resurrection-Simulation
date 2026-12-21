@@ -6,6 +6,7 @@ import '../models/app_settings.dart';
 import '../models/life_choice.dart';
 import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_strings.dart';
 import '../widgets/character_avatar.dart';
 import '../widgets/dream_background.dart';
 import '../widgets/menu_button.dart';
@@ -119,11 +120,12 @@ class _SimulationScreenState extends State<SimulationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final AppStrings s = AppStrings(widget.settings.language);
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: Text(
-          _confirmed ? 'Another Life Begins' : 'Roll Your Fate',
+          _confirmed ? s.appSubtitle : s.rollYourFate,
           style: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.8),
         ),
       ),
@@ -177,7 +179,9 @@ class _SimulationScreenState extends State<SimulationScreen> {
                   if (_rolledDestiny == null)
                     MenuButton(
                       key: const Key('roll_fate_button'),
-                      label: _isRolling ? 'Rolling Fate...' : 'Roll Fate',
+                      label: _isRolling
+                          ? AppStrings(widget.settings.language).rollingFate
+                          : AppStrings(widget.settings.language).rollFate,
                       icon: Icons.casino_rounded,
                       variant: MenuButtonVariant.primary,
                       hapticsEnabled: widget.settings.hapticsEnabled,
@@ -187,7 +191,7 @@ class _SimulationScreenState extends State<SimulationScreen> {
                   else ...[
                     MenuButton(
                       key: const Key('begin_life_button'),
-                      label: 'Begin Another Life',
+                      label: AppStrings(widget.settings.language).beginAnotherLife,
                       icon: Icons.auto_awesome_rounded,
                       variant: MenuButtonVariant.primary,
                       hapticsEnabled: widget.settings.hapticsEnabled,
@@ -197,7 +201,9 @@ class _SimulationScreenState extends State<SimulationScreen> {
                     const SizedBox(height: 10),
                     MenuButton(
                       key: const Key('roll_fate_button'),
-                      label: _isRolling ? 'Rolling Fate...' : 'Roll Fate Again',
+                      label: _isRolling
+                          ? AppStrings(widget.settings.language).rollingFate
+                          : AppStrings(widget.settings.language).rollFateAgain,
                       icon: Icons.casino_rounded,
                       variant: MenuButtonVariant.secondary,
                       hapticsEnabled: widget.settings.hapticsEnabled,
@@ -252,9 +258,9 @@ class _SimulationScreenState extends State<SimulationScreen> {
             ),
           ),
           const SizedBox(height: 18),
-          const Text(
-            'THE WHEEL OF REBIRTH',
-            style: TextStyle(
+          Text(
+            AppStrings(widget.settings.language).wheelOfRebirth,
+            style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
               color: AppTheme.accentCyan,
@@ -262,20 +268,20 @@ class _SimulationScreenState extends State<SimulationScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Roll Fate for Your Next Life',
+          Text(
+            AppStrings(widget.settings.language).rollFateTitle,
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 23,
               fontWeight: FontWeight.w800,
               color: AppTheme.softWhite,
             ),
           ),
           const SizedBox(height: 12),
-          const Text(
-            'Tap Roll Fate to let destiny assign your next life origin, connected unique trait, and starting life stats.',
+          Text(
+            AppStrings(widget.settings.language).rollFateDesc,
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 14.5,
               color: AppTheme.mutedText,
               height: 1.55,
@@ -321,7 +327,7 @@ class _SimulationScreenState extends State<SimulationScreen> {
           _RarityPill(rarity: preview.rarity),
           const SizedBox(height: 10),
           Text(
-            preview.name,
+            AppStrings.t(preview.name),
             style: const TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.w800,
@@ -329,9 +335,9 @@ class _SimulationScreenState extends State<SimulationScreen> {
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Weaving your next life...',
-            style: TextStyle(
+          Text(
+            AppStrings.t('Weaving your next life...'),
+            style: const TextStyle(
               fontSize: 14,
               color: AppTheme.mutedText,
               letterSpacing: 0.6,
@@ -395,7 +401,7 @@ class _SimulationScreenState extends State<SimulationScreen> {
                       children: [
                         Flexible(
                           child: Text(
-                            origin.name,
+                            AppStrings.t(origin.name),
                             style: const TextStyle(
                               fontSize: 24,
                               fontWeight: FontWeight.w800,
@@ -409,7 +415,7 @@ class _SimulationScreenState extends State<SimulationScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      origin.subtitle,
+                      AppStrings.t(origin.subtitle),
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
@@ -920,7 +926,7 @@ class _StatBar extends StatelessWidget {
           SizedBox(
             width: 92,
             child: Text(
-              label,
+              AppStrings.t(label),
               style: const TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
@@ -974,7 +980,7 @@ class _RarityPill extends StatelessWidget {
         border: Border.all(color: color.withValues(alpha: 0.55)),
       ),
       child: Text(
-        rarity.label,
+        AppStrings.t(rarity.label),
         style: TextStyle(
           fontSize: 9.5,
           fontWeight: FontWeight.w800,

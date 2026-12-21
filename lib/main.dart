@@ -39,6 +39,12 @@ class _ResurrectionSimulationAppState extends State<ResurrectionSimulationApp> {
   final AppSettings _settings = AppSettings();
 
   @override
+  void initState() {
+    super.initState();
+    _settings.loadSavedPreferences();
+  }
+
+  @override
   void dispose() {
     _settings.dispose();
     super.dispose();

@@ -7,6 +7,7 @@ import '../models/life_choice.dart';
 import '../services/save_service.dart';
 import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_strings.dart';
 import '../widgets/character_avatar.dart';
 import '../widgets/dream_background.dart';
 import '../widgets/dungeon_raid_dialog.dart';
@@ -59,6 +60,7 @@ class _FamilyMember {
     required this.gender,
     required this.age,
     required this.bond,
+    this.traitId,
   });
 
   final String name;
@@ -66,6 +68,7 @@ class _FamilyMember {
   final CharacterGender gender;
   int age;
   int bond;
+  final String? traitId;
   bool isAlive = true;
   bool talkedThisYear = false;
 }
@@ -292,6 +295,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   bool _blockedFromHigherEd = false;
   bool _isDethroned = false;
   int _royalApproval = 75;
+  int _kingdomDefense = 25;
   bool _isGuildMember = false;
   String _guildRank = 'F-Rank';
   List<String> _guildParty = [];
@@ -361,6 +365,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       _blockedFromHigherEd = save.blockedFromHigherEd;
       _isDethroned = save.isDethroned;
       _royalApproval = save.royalApproval;
+      _kingdomDefense = save.kingdomDefense;
       _isGuildMember = save.isGuildMember;
       _guildRank = save.guildRank;
       _guildParty = List<String>.of(save.guildParty);
@@ -400,6 +405,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                     : CharacterGender.boy,
                 age: m.age,
                 bond: m.bond,
+                traitId: m.traitId,
               );
               member.isAlive = m.isAlive;
               member.talkedThisYear = m.talkedThisYear;
@@ -516,6 +522,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   bond: m.bond,
                   isAlive: m.isAlive,
                   talkedThisYear: m.talkedThisYear,
+                  traitId: m.traitId,
                 ),
               )
               .toList(),
@@ -560,6 +567,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   bond: m.bond,
                   isAlive: m.isAlive,
                   talkedThisYear: m.talkedThisYear,
+                  traitId: m.traitId,
                 ),
               )
               .toList(),
@@ -587,6 +595,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           isGuildMember: _isGuildMember,
           guildRank: _guildRank,
           guildParty: _guildParty,
+          kingdomDefense: _kingdomDefense,
         ),
       ),
     );
@@ -1086,10 +1095,138 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       }
     });
 
+    // Risk of Enemy Kingdom Invasion (Active Royalty only, Age 16+)
+    if (!_isInJail && _isActiveRoyal && _age >= 16) {
+      final int invasionChance =
+          _kingdomDefense < 35 ? 20 : (_kingdomDefense >= 70 ? 8 : 13);
+      if (_random.nextInt(100) < invasionChance) {
+        await _showEnemyInvasionEvent();
+        return;
+      }
+    }
+
     // Rare random encounters only when free (Age 6+, ~22% chance)
     if (!_isInJail && _age >= 6 && _random.nextInt(100) < 22) {
       await _showRandomLifeEvent();
     }
+  }
+
+  Future<void> _showEnemyInvasionEvent() async {
+    const List<String> invaders = [
+      'Iron Empire',
+      'Crimson Duchy',
+      'Obsidian Republic',
+      'Azure Dominion',
+    ];
+    final String enemy = invaders[_random.nextInt(invaders.length)];
+    final int defendChance = (20 + (_kingdomDefense * 0.72)).round().clamp(20, 92);
+
+    await _showEventDialog(
+      title: 'INVASION! $enemy Attacks Your Kingdom!',
+      description:
+          '$enemy has marched on your borders to seize your crown!\n\n'
+          'Your Kingdom Defense: $_kingdomDefense/100 ($defendChance% auto-defend chance).\n'
+          'How will you respond?',
+      icon: Icons.shield_rounded,
+      accentColor: AppTheme.exitCoral,
+      actionsBuilder: (dialogContext) => [
+        if (_cash >= 3500)
+          TextButton(
+            onPressed: () {
+              _playTap();
+              Navigator.of(dialogContext).pop();
+              _applyChanges(
+                cash: -3500,
+                title: 'Paid War Tribute to $enemy',
+                detail:
+                    'You paid \$3,500 to buy off $enemy\'s invading army and avoid bloodshed. (-10% Approval)',
+                accentColor: AppTheme.mutedText,
+              );
+              _adjustRoyalApproval(-10, reason: 'paying tribute to $enemy');
+            },
+            child: const Text(
+              'Pay \$3,500 Tribute',
+              style: TextStyle(color: AppTheme.mutedText),
+            ),
+          ),
+        TextButton(
+          onPressed: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(dialogContext).pop();
+            final bool held = _random.nextInt(100) < defendChance;
+            if (held) {
+              setState(() {
+                _kingdomDefense = (_kingdomDefense - 8).clamp(0, 100);
+              });
+              _applyChanges(
+                cash: 2500,
+                wealth: 3,
+                title: 'Defenses Repelled $enemy!',
+                detail:
+                    'Your fortified walls and garrison crushed $enemy\'s siege! Captured \$2,500 in spoils. (-8 Defense wear, +8% Approval)',
+                accentColor: const Color(0xFF5CF2C7),
+              );
+              _adjustRoyalApproval(8, reason: 'defending the kingdom');
+            } else {
+              setState(() {
+                _kingdomDefense = (_kingdomDefense - 15).clamp(0, 100);
+              });
+              _applyChanges(
+                cash: -2000,
+                health: -15,
+                title: 'Defenses Breached by $enemy!',
+                detail:
+                    '$enemy broke through your outer walls and plundered \$2,000 before retreating! (-15 Health, -15 Defense, -18% Approval)',
+                accentColor: AppTheme.exitCoral,
+              );
+              _adjustRoyalApproval(-18, reason: 'failing to defend the realm');
+            }
+          },
+          child: Text(
+            'Hold Defenses ($defendChance%)',
+            style: const TextStyle(color: AppTheme.accentCyan),
+          ),
+        ),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFFFD166),
+            foregroundColor: AppTheme.deepNight,
+          ),
+          onPressed: () async {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(dialogContext).pop();
+            final bool? won = await showDialog<bool>(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) => RoyalWarChessDialog(
+                enemyCountry: enemy,
+                difficulty: ChessWarDifficulty.hard,
+              ),
+            );
+            if (!mounted || won == null) return;
+            if (won) {
+              _applyChanges(
+                cash: 4500,
+                wealth: 5,
+                skills: 4,
+                title: 'Crushed $enemy\'s Invasion!',
+                detail:
+                    'You personally led your royal army to victory against $enemy\'s invasion and claimed \$4,500! (+12% Approval)',
+                accentColor: const Color(0xFF5CF2C7),
+              );
+              _adjustRoyalApproval(12, reason: 'crushing an enemy invasion');
+            } else {
+              _applyWarDefeatPunishment(
+                enemy: enemy,
+                difficulty: ChessWarDifficulty.hard,
+              );
+            }
+          },
+          icon: const Icon(Icons.military_tech_rounded, size: 17),
+          label: const Text('Fight Chess War'),
+        ),
+      ],
+    );
   }
 
   Future<void> _showRandomLifeEvent() async {
@@ -1170,7 +1307,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  title,
+                  AppStrings.t(title),
                   style: const TextStyle(
                     fontSize: 17.5,
                     fontWeight: FontWeight.w800,
@@ -1181,7 +1318,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             ],
           ),
           content: Text(
-            description,
+            AppStrings.t(description),
             style: const TextStyle(
               fontSize: 14,
               color: AppTheme.mutedText,
@@ -2142,41 +2279,114 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     };
   }
 
-  static const List<_StoreItem> _storeItems = [
+  static const List<_StoreItem> _normalStoreItems = [
+    // Everyday Healing & Vitality
     _StoreItem(
-      id: 'store_vitality_elixir',
-      name: 'Vitality Elixir',
-      subtitle: '+6 Health',
-      price: 450,
+      id: 'store_herbal_tea',
+      name: 'Fresh Herbal Tea',
+      subtitle: '+2 Health',
+      price: 75,
       minAge: 6,
       iconKey: 'healing',
-      icon: Icons.healing_rounded,
-      healthDelta: 6,
+      icon: Icons.local_cafe_rounded,
+      healthDelta: 2,
       intelligenceDelta: 0,
       wealthDelta: 0,
       skillsDelta: 0,
       powersDelta: 0,
     ),
     _StoreItem(
-      id: 'store_ancient_grimoire',
-      name: 'Ancient Grimoire',
-      subtitle: '+4 Intelligence • +2 Skills',
-      price: 900,
-      minAge: 10,
-      iconKey: 'book',
-      icon: Icons.auto_stories_rounded,
-      healthDelta: 0,
-      intelligenceDelta: 4,
+      id: 'store_herb_kit',
+      name: 'Bandage & Herb Kit',
+      subtitle: '+4 Health',
+      price: 180,
+      minAge: 6,
+      iconKey: 'healing',
+      icon: Icons.medical_services_rounded,
+      healthDelta: 4,
+      intelligenceDelta: 0,
       wealthDelta: 0,
-      skillsDelta: 2,
+      skillsDelta: 0,
       powersDelta: 0,
+    ),
+    _StoreItem(
+      id: 'store_vitamin_tonic',
+      name: 'Vitamin & Tonic Pack',
+      subtitle: '+6 Health • +2 Mana',
+      price: 320,
+      minAge: 6,
+      iconKey: 'healing',
+      icon: Icons.vaccines_rounded,
+      healthDelta: 6,
+      intelligenceDelta: 0,
+      wealthDelta: 0,
+      skillsDelta: 0,
+      powersDelta: 2,
+    ),
+    _StoreItem(
+      id: 'store_vitality_elixir',
+      name: 'Vitality Elixir',
+      subtitle: '+8 Health',
+      price: 450,
+      minAge: 6,
+      iconKey: 'healing',
+      icon: Icons.healing_rounded,
+      healthDelta: 8,
+      intelligenceDelta: 0,
+      wealthDelta: 0,
+      skillsDelta: 0,
+      powersDelta: 0,
+    ),
+    _StoreItem(
+      id: 'store_apothecary_salve',
+      name: 'Royal Apothecary Salve',
+      subtitle: '+14 Health',
+      price: 950,
+      minAge: 10,
+      iconKey: 'healing',
+      icon: Icons.health_and_safety_rounded,
+      healthDelta: 14,
+      intelligenceDelta: 0,
+      wealthDelta: 0,
+      skillsDelta: 0,
+      powersDelta: 0,
+    ),
+
+    // Mana Supplies
+    _StoreItem(
+      id: 'store_mana_dust',
+      name: 'Mana Dust Pouch',
+      subtitle: '+10 Mana (Powers)',
+      price: 350,
+      minAge: 8,
+      iconKey: 'bolt',
+      icon: Icons.auto_awesome_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 0,
+      wealthDelta: 0,
+      skillsDelta: 0,
+      powersDelta: 10,
+    ),
+    _StoreItem(
+      id: 'store_runic_crystal',
+      name: 'Runic Mana Crystal',
+      subtitle: '+15 Mana (Powers)',
+      price: 750,
+      minAge: 10,
+      iconKey: 'bolt',
+      icon: Icons.diamond_outlined,
+      healthDelta: 0,
+      intelligenceDelta: 0,
+      wealthDelta: 0,
+      skillsDelta: 0,
+      powersDelta: 15,
     ),
     _StoreItem(
       id: 'store_aether_core',
       name: 'Aether Power Core',
       subtitle: '+18 Mana (Powers)',
       price: 1200,
-      minAge: 10,
+      minAge: 12,
       iconKey: 'bolt',
       icon: Icons.bolt_rounded,
       healthDelta: 0,
@@ -2185,19 +2395,292 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       skillsDelta: 0,
       powersDelta: 18,
     ),
+
+    // Books & Training Gear
+    _StoreItem(
+      id: 'store_study_guide',
+      name: 'Pocket Study Guide',
+      subtitle: '+3 Intelligence',
+      price: 220,
+      minAge: 6,
+      iconKey: 'book',
+      icon: Icons.book_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 3,
+      wealthDelta: 0,
+      skillsDelta: 0,
+      powersDelta: 0,
+    ),
+    _StoreItem(
+      id: 'store_survival_manual',
+      name: 'Street Survival Manual',
+      subtitle: '+4 Skills',
+      price: 300,
+      minAge: 6,
+      iconKey: 'book',
+      icon: Icons.hiking_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 0,
+      wealthDelta: 0,
+      skillsDelta: 4,
+      powersDelta: 0,
+    ),
+    _StoreItem(
+      id: 'store_training_bracers',
+      name: 'Weighted Training Bracers',
+      subtitle: '+6 Skills • +2 Health',
+      price: 680,
+      minAge: 10,
+      iconKey: 'blade',
+      icon: Icons.fitness_center_rounded,
+      healthDelta: 2,
+      intelligenceDelta: 0,
+      wealthDelta: 0,
+      skillsDelta: 6,
+      powersDelta: 0,
+    ),
+    _StoreItem(
+      id: 'store_encyclopedia',
+      name: 'Scholar\'s Encyclopedia',
+      subtitle: '+7 Intelligence • +2 Skills',
+      price: 850,
+      minAge: 10,
+      iconKey: 'book',
+      icon: Icons.library_books_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 7,
+      wealthDelta: 0,
+      skillsDelta: 2,
+      powersDelta: 0,
+    ),
+    _StoreItem(
+      id: 'store_ancient_grimoire',
+      name: 'Ancient Grimoire',
+      subtitle: '+6 Intelligence • +3 Skills • +4 Mana',
+      price: 1100,
+      minAge: 12,
+      iconKey: 'book',
+      icon: Icons.auto_stories_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 6,
+      wealthDelta: 0,
+      skillsDelta: 3,
+      powersDelta: 4,
+    ),
+
+    // Everyday Goods & Investments
+    _StoreItem(
+      id: 'store_silver_watch',
+      name: 'Silver Pocket Watch',
+      subtitle: '+4 Wealth',
+      price: 600,
+      minAge: 10,
+      iconKey: 'watch',
+      icon: Icons.watch_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 0,
+      wealthDelta: 4,
+      skillsDelta: 0,
+      powersDelta: 0,
+    ),
+    _StoreItem(
+      id: 'store_designer_suit',
+      name: 'Tailored Designer Suit',
+      subtitle: '+6 Wealth • +3 Skills',
+      price: 1400,
+      minAge: 14,
+      iconKey: 'watch',
+      icon: Icons.checkroom_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 0,
+      wealthDelta: 6,
+      skillsDelta: 3,
+      powersDelta: 0,
+    ),
     _StoreItem(
       id: 'store_investment_deed',
       name: 'Rare Investment Deed',
-      subtitle: '+5 Wealth',
+      subtitle: '+10 Wealth',
       price: 2500,
       minAge: 18,
       iconKey: 'diamond',
       icon: Icons.diamond_rounded,
       healthDelta: 0,
       intelligenceDelta: 0,
-      wealthDelta: 5,
+      wealthDelta: 10,
       skillsDelta: 0,
       powersDelta: 0,
+    ),
+  ];
+
+  static const List<_StoreItem> _blackMarketItems = [
+    _StoreItem(
+      id: 'bm_shadow_daggers',
+      name: 'Shadow Dagger Set',
+      subtitle: '+9 Skills • +2 Health',
+      price: 1500,
+      minAge: 12,
+      iconKey: 'blade',
+      icon: Icons.sports_martial_arts_rounded,
+      healthDelta: 2,
+      intelligenceDelta: 0,
+      wealthDelta: 0,
+      skillsDelta: 9,
+      powersDelta: 0,
+    ),
+    _StoreItem(
+      id: 'bm_phoenix_tear',
+      name: 'Phoenix Tear Vial',
+      subtitle: '+18 Health • +5 Mana',
+      price: 1800,
+      minAge: 12,
+      iconKey: 'healing',
+      icon: Icons.local_fire_department_rounded,
+      healthDelta: 18,
+      intelligenceDelta: 0,
+      wealthDelta: 0,
+      skillsDelta: 0,
+      powersDelta: 5,
+    ),
+    _StoreItem(
+      id: 'bm_crypto_ledger',
+      name: 'Encrypted Crypto Ledger',
+      subtitle: '+7 Wealth • +4 Intelligence',
+      price: 1900,
+      minAge: 14,
+      iconKey: 'diamond',
+      icon: Icons.currency_bitcoin_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 4,
+      wealthDelta: 7,
+      skillsDelta: 0,
+      powersDelta: 0,
+    ),
+    _StoreItem(
+      id: 'bm_crystal_staff',
+      name: 'Crystal Staff Fragment',
+      subtitle: '+22 Mana • +4 Intelligence',
+      price: 2400,
+      minAge: 14,
+      iconKey: 'wand',
+      icon: Icons.auto_fix_high_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 4,
+      wealthDelta: 0,
+      skillsDelta: 0,
+      powersDelta: 22,
+    ),
+    _StoreItem(
+      id: 'bm_neural_chip',
+      name: 'Quantum Neural Chip',
+      subtitle: '+12 Intelligence • +5 Skills',
+      price: 3000,
+      minAge: 14,
+      iconKey: 'bolt',
+      icon: Icons.memory_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 12,
+      wealthDelta: 0,
+      skillsDelta: 5,
+      powersDelta: 0,
+    ),
+    _StoreItem(
+      id: 'bm_void_orb',
+      name: 'Void Resonator Orb',
+      subtitle: '+30 Mana • +6 Skills',
+      price: 4200,
+      minAge: 16,
+      iconKey: 'bolt',
+      icon: Icons.blur_on_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 0,
+      wealthDelta: 0,
+      skillsDelta: 6,
+      powersDelta: 30,
+    ),
+    _StoreItem(
+      id: 'bm_tactician_codex',
+      name: 'Master Tactician\'s Codex',
+      subtitle: '+10 Intelligence • +12 Skills',
+      price: 4800,
+      minAge: 16,
+      iconKey: 'book',
+      icon: Icons.psychology_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 10,
+      wealthDelta: 0,
+      skillsDelta: 12,
+      powersDelta: 0,
+    ),
+    _StoreItem(
+      id: 'bm_immortal_nectar',
+      name: 'Immortal Nectar',
+      subtitle: '+30 Health • +10 Mana',
+      price: 5000,
+      minAge: 18,
+      iconKey: 'healing',
+      icon: Icons.favorite_rounded,
+      healthDelta: 30,
+      intelligenceDelta: 0,
+      wealthDelta: 0,
+      skillsDelta: 0,
+      powersDelta: 10,
+    ),
+    _StoreItem(
+      id: 'bm_blood_ruby',
+      name: 'Royal Blood Ruby',
+      subtitle: '+14 Wealth • +8 Mana',
+      price: 5800,
+      minAge: 18,
+      iconKey: 'diamond',
+      icon: Icons.hexagon_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 0,
+      wealthDelta: 14,
+      skillsDelta: 0,
+      powersDelta: 8,
+    ),
+    _StoreItem(
+      id: 'bm_archmage_grimoire',
+      name: 'Archmage\'s Grimoire',
+      subtitle: '+35 Mana • +10 Intelligence',
+      price: 7500,
+      minAge: 18,
+      iconKey: 'book',
+      icon: Icons.menu_book_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 10,
+      wealthDelta: 0,
+      skillsDelta: 0,
+      powersDelta: 35,
+    ),
+    _StoreItem(
+      id: 'bm_phantom_cloak',
+      name: 'Phantom Assassin\'s Cloak',
+      subtitle: '+16 Skills • +15 Mana • +6 Health',
+      price: 9500,
+      minAge: 18,
+      iconKey: 'blade',
+      icon: Icons.visibility_off_rounded,
+      healthDelta: 6,
+      intelligenceDelta: 0,
+      wealthDelta: 0,
+      skillsDelta: 16,
+      powersDelta: 15,
+    ),
+    _StoreItem(
+      id: 'bm_black_crown',
+      name: 'Forbidden Black Market Crown',
+      subtitle: '+18 Wealth • +10 Skills • +15 Mana',
+      price: 12000,
+      minAge: 18,
+      iconKey: 'crown',
+      icon: Icons.workspace_premium_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 0,
+      wealthDelta: 18,
+      skillsDelta: 10,
+      powersDelta: 15,
     ),
   ];
 
@@ -3160,14 +3643,14 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   void _openStoreSheet() {
     _playTap();
     _showActionSheet(
-      title: 'Black Market & Store',
+      title: 'Normal Store',
       subtitle: _age < 6
           ? 'First items unlock at Age 6 • Balance: ${_formatCash(_cash)}'
-          : 'Age $_age • Balance: ${_formatCash(_cash)}',
+          : 'Everyday supplies, books & gear • Balance: ${_formatCash(_cash)}',
       icon: Icons.storefront_rounded,
       accentColor: const Color(0xFFFFD166),
       onBack: _openActivitiesSheet,
-      children: _storeItems.map((item) {
+      children: _normalStoreItems.map((item) {
         final bool meetsAge = _age >= item.minAge;
         final bool canAfford = _cash >= item.price;
         final bool enabled = meetsAge && canAfford;
@@ -3179,42 +3662,345 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           subtitle: !meetsAge
               ? '${item.subtitle} (Unlocks at Age ${item.minAge})'
               : canAfford
-                  ? item.subtitle
+                  ? '${item.subtitle} • Tap for Bulk Buy'
                   : '${item.subtitle} (Not enough cash)',
           enabled: enabled,
           lockLabel: meetsAge ? null : 'Age ${item.minAge}+',
           onTap: () {
-            _playTap(ButtonSoundType.primary);
+            _playTap();
             Navigator.of(context).pop();
-            setState(() {
-              _addInventoryItem(
-                _InventoryItem(
-                  id: item.id,
-                  name: item.name,
-                  description: item.subtitle,
-                  category: 'Store',
-                  iconKey: item.iconKey,
-                  sellValue: (item.price * 0.65).round(),
-                  consumable: true,
-                  healthDelta: item.healthDelta,
-                  intelligenceDelta: item.intelligenceDelta,
-                  wealthDelta: item.wealthDelta,
-                  skillsDelta: item.skillsDelta,
-                  powersDelta: item.powersDelta,
-                ),
-              );
-            });
-            _applyChanges(
-              cash: -item.price,
-              title: 'Purchased ${item.name}',
-              detail:
-                  'Bought ${item.name} for ${_formatCash(item.price)} and stored it in your Inventory!',
-              accentColor: const Color(0xFFFFD166),
-            );
+            _showBulkBuyDialog(item, isBlackMarket: false);
           },
         );
       }).toList(),
     );
+  }
+
+  void _openBlackMarketSheet() {
+    _playTap();
+    _showActionSheet(
+      title: 'Black Market',
+      subtitle: _age < 12
+          ? 'Underground relics unlock at Age 12 • Balance: ${_formatCash(_cash)}'
+          : 'Rare & forbidden underground items • Balance: ${_formatCash(_cash)}',
+      icon: Icons.visibility_off_rounded,
+      accentColor: const Color(0xFFC084FC),
+      onBack: _openActivitiesSheet,
+      children: _blackMarketItems.map((item) {
+        final bool meetsAge = _age >= item.minAge;
+        final bool canAfford = _cash >= item.price;
+        final bool enabled = meetsAge && canAfford;
+
+        return _SheetActionTile(
+          icon: item.icon,
+          color: enabled ? const Color(0xFFC084FC) : AppTheme.mutedText,
+          title: '${item.name}  •  ${_formatCash(item.price)}',
+          subtitle: !meetsAge
+              ? '${item.subtitle} (Unlocks at Age ${item.minAge})'
+              : canAfford
+                  ? '${item.subtitle} • Tap for Bulk Buy'
+                  : '${item.subtitle} (Not enough cash)',
+          enabled: enabled,
+          lockLabel: meetsAge ? null : 'Age ${item.minAge}+',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _showBulkBuyDialog(item, isBlackMarket: true);
+          },
+        );
+      }).toList(),
+    );
+  }
+
+  void _showBulkBuyDialog(_StoreItem item, {required bool isBlackMarket}) {
+    final int maxAffordable = (_cash ~/ item.price).clamp(1, 99);
+    int quantity = 1;
+    final TextEditingController qtyController = TextEditingController(text: '1');
+    final Color accent =
+        isBlackMarket ? const Color(0xFFC084FC) : const Color(0xFFFFD166);
+
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return StatefulBuilder(
+          builder: (BuildContext ctx, StateSetter setModalState) {
+            final int totalCost = item.price * quantity;
+            final bool canBuy = quantity >= 1 && totalCost <= _cash;
+
+            void setQty(int next) {
+              final int clamped = next.clamp(1, maxAffordable);
+              setModalState(() {
+                quantity = clamped;
+                qtyController.text = '$clamped';
+                qtyController.selection = TextSelection.fromPosition(
+                  TextPosition(offset: qtyController.text.length),
+                );
+              });
+            }
+
+            return AlertDialog(
+              backgroundColor: const Color(0xFF161332),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(color: accent.withValues(alpha: 0.45)),
+              ),
+              title: Row(
+                children: [
+                  Icon(item.icon, color: accent, size: 22),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      AppStrings.t(item.name),
+                      style: const TextStyle(
+                        color: AppTheme.softWhite,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    AppStrings.t(
+                      '${item.subtitle}  •  ${_formatCash(item.price)} each',
+                    ),
+                    style: const TextStyle(
+                      color: AppTheme.mutedText,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    AppStrings.t(
+                      'Balance: ${_formatCash(_cash)} (Max: $maxAffordable)',
+                    ),
+                    style: const TextStyle(
+                      color: AppTheme.mutedText,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      IconButton(
+                        onPressed: quantity > 1
+                            ? () {
+                                _playTap();
+                                setQty(quantity - 1);
+                              }
+                            : null,
+                        icon: const Icon(Icons.remove_circle_outline_rounded),
+                        color: accent,
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: qtyController,
+                          keyboardType: TextInputType.number,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: AppTheme.softWhite,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 18,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: AppStrings.t('Quantity'),
+                            labelStyle: const TextStyle(
+                              color: AppTheme.mutedText,
+                              fontSize: 12,
+                            ),
+                            isDense: true,
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(
+                                color: accent.withValues(alpha: 0.4),
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: accent),
+                            ),
+                          ),
+                          onChanged: (String value) {
+                            final int? parsed = int.tryParse(value.trim());
+                            if (parsed != null && parsed >= 1) {
+                              setModalState(() {
+                                quantity = parsed.clamp(1, maxAffordable);
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: quantity < maxAffordable
+                            ? () {
+                                _playTap();
+                                setQty(quantity + 1);
+                              }
+                            : null,
+                        icon: const Icon(Icons.add_circle_outline_rounded),
+                        color: accent,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final int preset in [1, 5, 10])
+                        if (preset <= maxAffordable)
+                          ActionChip(
+                            label: Text('×$preset'),
+                            backgroundColor: quantity == preset
+                                ? accent.withValues(alpha: 0.25)
+                                : const Color(0xFF221D47),
+                            labelStyle: TextStyle(
+                              color: quantity == preset
+                                  ? accent
+                                  : AppTheme.mutedText,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                            side: BorderSide(
+                              color: quantity == preset
+                                  ? accent
+                                  : Colors.white24,
+                            ),
+                            onPressed: () {
+                              _playTap();
+                              setQty(preset);
+                            },
+                          ),
+                      ActionChip(
+                        label: Text(AppStrings.t('Max (×$maxAffordable)')),
+                        backgroundColor: quantity == maxAffordable
+                            ? accent.withValues(alpha: 0.25)
+                            : const Color(0xFF221D47),
+                        labelStyle: TextStyle(
+                          color: quantity == maxAffordable
+                              ? accent
+                              : AppTheme.mutedText,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                        side: BorderSide(
+                          color: quantity == maxAffordable
+                              ? accent
+                              : Colors.white24,
+                        ),
+                        onPressed: () {
+                          _playTap();
+                          setQty(maxAffordable);
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: accent.withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          AppStrings.t('Total Cost'),
+                          style: const TextStyle(
+                            color: AppTheme.mutedText,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          _formatCash(totalCost),
+                          style: TextStyle(
+                            color: accent,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    _playTap();
+                    Navigator.of(dialogContext).pop();
+                    if (isBlackMarket) {
+                      _openBlackMarketSheet();
+                    } else {
+                      _openStoreSheet();
+                    }
+                  },
+                  child: Text(
+                    AppStrings.t('Cancel'),
+                    style: const TextStyle(color: AppTheme.mutedText),
+                  ),
+                ),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: accent,
+                    foregroundColor: const Color(0xFF0B0A1A),
+                  ),
+                  onPressed: canBuy
+                      ? () {
+                          _playTap(ButtonSoundType.primary);
+                          Navigator.of(dialogContext).pop();
+                          setState(() {
+                            _addInventoryItem(
+                              _InventoryItem(
+                                id: item.id,
+                                name: item.name,
+                                description: item.subtitle,
+                                category:
+                                    isBlackMarket ? 'Black Market' : 'Store',
+                                iconKey: item.iconKey,
+                                sellValue: (item.price * 0.65).round(),
+                                consumable: true,
+                                quantity: quantity,
+                                healthDelta: item.healthDelta,
+                                intelligenceDelta: item.intelligenceDelta,
+                                wealthDelta: item.wealthDelta,
+                                skillsDelta: item.skillsDelta,
+                                powersDelta: item.powersDelta,
+                              ),
+                            );
+                          });
+                          _applyChanges(
+                            cash: -totalCost,
+                            title: quantity > 1
+                                ? 'Purchased ${item.name} ×$quantity'
+                                : 'Purchased ${item.name}',
+                            detail:
+                                'Bought $quantity× ${item.name} for ${_formatCash(totalCost)} and stored it in your Inventory!',
+                            accentColor: accent,
+                          );
+                        }
+                      : null,
+                  icon: const Icon(Icons.shopping_cart_checkout_rounded,
+                      size: 18),
+                  label: Text(AppStrings.t('Buy ×$quantity')),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    ).then((_) => qtyController.dispose());
   }
 
   void _openPowersSheet() {
@@ -3376,6 +4162,21 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     final bool canTrain = _age >= 6 && hasActions && _cash >= 80;
     final bool canContract = _age >= 18 && hasActions && _cash >= 200;
 
+    Widget sectionLabel(String text, Color color) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 8),
+        child: Text(
+          AppStrings.t(text),
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            color: color,
+            letterSpacing: 1.4,
+          ),
+        ),
+      );
+    }
+
     _showActionSheet(
       title: 'Activities & Life',
       subtitle:
@@ -3383,14 +4184,16 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       icon: Icons.explore_rounded,
       accentColor: AppTheme.accentLavender,
       children: [
-        if (_isActiveRoyal)
+        if (_isActiveRoyal) ...[
+          sectionLabel('ROYALTY', const Color(0xFFFFD166)),
           _SheetActionTile(
             icon: Icons.account_balance_rounded,
             color: const Color(0xFFFFD166),
-            title: 'Royal Government (Approval $_royalApproval%)',
+            title:
+                'Royal Government (Approval $_royalApproval% • Defense $_kingdomDefense)',
             subtitle: _age < 14
-                ? 'Rule the kingdom starting at Age 14 (Taxes, Punish, Steal, Chess War)'
-                : 'Embezzle treasury, raise taxes, punish rivals, or wage Chess War!',
+                ? 'Rule the kingdom starting at Age 14 (Defense, Taxes, Marriage, Chess War)'
+                : 'Manage Defense, Taxes, Marriage, Conquered Kingdoms & Chess War',
             enabled: _age >= 14,
             lockLabel: _age < 14 ? 'Age 14+' : null,
             onTap: () {
@@ -3399,13 +4202,16 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               _openRoyalGovernmentSheet();
             },
           ),
+        ],
+
+        sectionLabel('GEAR & MARKET', AppTheme.accentCyan),
         _SheetActionTile(
           icon: Icons.inventory_2_rounded,
           color: AppTheme.accentCyan,
           title: 'Inventory ($_totalInventoryCount)',
           subtitle: _inventory.isEmpty
               ? 'No items yet — buy from Store, loot Dungeons, or steal!'
-              : 'Use or sell your bought, stolen, and looted items',
+              : 'Use or sell your Land, bought, stolen, and looted items',
           onTap: () {
             _playTap();
             Navigator.of(context).pop();
@@ -3415,10 +4221,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         _SheetActionTile(
           icon: Icons.storefront_rounded,
           color: const Color(0xFFFFD166),
-          title: 'Black Market & Store',
+          title: 'Normal Store',
           subtitle: _age < 6
               ? 'First items unlock at Age 6 • Balance: ${_formatCash(_cash)}'
-              : 'Buy elixirs, grimoires & power cores • ${_formatCash(_cash)}',
+              : 'Everyday supplies, potions, books & gear (Bulk Buy) • ${_formatCash(_cash)}',
           onTap: () {
             _playTap();
             Navigator.of(context).pop();
@@ -3426,61 +4232,22 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           },
         ),
         _SheetActionTile(
-          icon: Icons.self_improvement_rounded,
-          color: AppTheme.accentCyan,
-          title: 'Rest & Mana Recovery  •  \$40',
-          subtitle: _restedThisYear
-              ? 'Already rested this year — tap + Age'
-              : !hasActions
-                  ? 'No actions left this year — tap + Age'
-                  : _cash < 40
-                      ? 'Need \$40 (+4 Health • +6 Mana)'
-                      : 'Once/year • +4 Health • +6 Mana',
-          enabled: canRest,
+          icon: Icons.visibility_off_rounded,
+          color: const Color(0xFFC084FC),
+          title: 'Black Market',
+          subtitle: _age < 12
+              ? 'Unlocks at Age 12 — rare & forbidden underground relics'
+              : 'Rare, unique & forbidden contraband (Bulk Buy) • ${_formatCash(_cash)}',
+          enabled: _age >= 12,
+          lockLabel: _age < 12 ? 'Age 12+' : null,
           onTap: () {
             _playTap();
             Navigator.of(context).pop();
-            setState(() {
-              _restedThisYear = true;
-              _actionsLeftThisYear--;
-            });
-            _applyChanges(
-              cash: -40,
-              health: 4,
-              powers: 6,
-              title: 'Rest & Mana Recovery',
-              detail:
-                  'Spent \$40 on herbal remedies and meditation to recover health and Mana. (+4 Health, +6 Mana)',
-              accentColor: AppTheme.accentCyan,
-            );
+            _openBlackMarketSheet();
           },
         ),
-        _SheetActionTile(
-          icon: Icons.fitness_center_rounded,
-          color: AppTheme.accentLavender,
-          title: 'Train Skills & Reflexes  •  \$80',
-          subtitle: !hasActions
-              ? 'No actions left this year — tap + Age'
-              : _age >= 6 && _cash < 80
-                  ? 'Need \$80 gym fee (-4 Health • +4 Skills)'
-                  : '-4 Health • +4 Skills',
-          enabled: canTrain,
-          lockLabel: _age < 6 ? 'Age 6+' : null,
-          onTap: () {
-            _playTap();
-            Navigator.of(context).pop();
-            setState(() => _actionsLeftThisYear--);
-            _applyChanges(
-              cash: -80,
-              health: -4,
-              skills: 4,
-              title: 'Intense Training',
-              detail:
-                  'Paid \$80 for combat & reflex drills. (-4 Health, +4 Skills)',
-              accentColor: AppTheme.accentLavender,
-            );
-          },
-        ),
+
+        sectionLabel('ADVENTURE & COMBAT', AppTheme.exitCoral),
         _SheetActionTile(
           icon: Icons.shield_rounded,
           color: const Color(0xFF5CF2C7),
@@ -3521,33 +4288,31 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _openDungeonPickerSheet();
           },
         ),
+
+        sectionLabel('CAREER & LIFESTYLE', AppTheme.accentLavender),
         _SheetActionTile(
           icon: Icons.work_rounded,
-          color: const Color(0xFF5CF2C7),
-          title: _currentJob == null
-              ? 'Careers & Jobs'
-              : 'Job: ${_currentJob!.title}',
-          subtitle: _currentJob == null
-              ? 'Apply for a job & use your power on the system!'
-              : 'Work shift or use ${_origin.signaturePower.name} at work',
-          enabled: _age >= 16,
-          lockLabel: _age < 16 ? 'Age 16+' : null,
+          color: _isActiveRoyal ? AppTheme.mutedText : const Color(0xFF5CF2C7),
+          title: _isActiveRoyal
+              ? 'Careers & Jobs (Locked for Royalty)'
+              : _currentJob == null
+                  ? 'Careers & Jobs'
+                  : 'Job: ${_currentJob!.title}',
+          subtitle: _isActiveRoyal
+              ? 'Royal family members rule via Royal Government — unlocks only if Dethroned'
+              : _currentJob == null
+                  ? 'Apply for a job & use your power on the system!'
+                  : 'Work shift, use ${_origin.signaturePower.name}, or Resign to switch jobs',
+          enabled: !_isActiveRoyal && _age >= 16,
+          lockLabel: _isActiveRoyal
+              ? 'Royalty'
+              : _age < 16
+                  ? 'Age 16+'
+                  : null,
           onTap: () {
             _playTap();
             Navigator.of(context).pop();
             _openJobsSheet();
-          },
-        ),
-        _SheetActionTile(
-          icon: Icons.church_rounded,
-          color: AppTheme.mutedText,
-          title:
-              'Morgue & Memorial (${_family.where((m) => !m.isAlive).length + _schoolPeople.where((p) => !p.isAlive).length})',
-          subtitle: 'Visit departed family members & pay respects',
-          onTap: () {
-            _playTap();
-            Navigator.of(context).pop();
-            _openMorgueSheet(fromBond: false);
           },
         ),
         _SheetActionTile(
@@ -3575,6 +4340,74 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   'Invested \$200 and completed a grueling contract for \$1,100 gross payout. (-12 Health, +\$900 net, +4 Skills)',
               accentColor: const Color(0xFFFFD166),
             );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.fitness_center_rounded,
+          color: AppTheme.accentLavender,
+          title: 'Train Skills & Reflexes  •  \$80',
+          subtitle: !hasActions
+              ? 'No actions left this year — tap + Age'
+              : _age >= 6 && _cash < 80
+                  ? 'Need \$80 gym fee (-4 Health • +4 Skills)'
+                  : '-4 Health • +4 Skills',
+          enabled: canTrain,
+          lockLabel: _age < 6 ? 'Age 6+' : null,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            setState(() => _actionsLeftThisYear--);
+            _applyChanges(
+              cash: -80,
+              health: -4,
+              skills: 4,
+              title: 'Intense Training',
+              detail:
+                  'Paid \$80 for combat & reflex drills. (-4 Health, +4 Skills)',
+              accentColor: AppTheme.accentLavender,
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.self_improvement_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Rest & Mana Recovery  •  \$40',
+          subtitle: _restedThisYear
+              ? 'Already rested this year — tap + Age'
+              : !hasActions
+                  ? 'No actions left this year — tap + Age'
+                  : _cash < 40
+                      ? 'Need \$40 (+4 Health • +6 Mana)'
+                      : 'Once/year • +4 Health • +6 Mana',
+          enabled: canRest,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            setState(() {
+              _restedThisYear = true;
+              _actionsLeftThisYear--;
+            });
+            _applyChanges(
+              cash: -40,
+              health: 4,
+              powers: 6,
+              title: 'Rest & Mana Recovery',
+              detail:
+                  'Spent \$40 on herbal remedies and meditation to recover health and Mana. (+4 Health, +6 Mana)',
+              accentColor: AppTheme.accentCyan,
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.church_rounded,
+          color: AppTheme.mutedText,
+          title:
+              'Morgue & Memorial (${_family.where((m) => !m.isAlive).length + _schoolPeople.where((p) => !p.isAlive).length})',
+          subtitle: 'Visit departed family members & pay respects',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openMorgueSheet(fromBond: false);
           },
         ),
       ],
@@ -4023,7 +4856,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Age ${member.age} • Bond ${member.bond}%',
+                              member.traitId != null
+                                  ? 'Age ${member.age} • Bond ${member.bond}% • ${_findAnyTraitById(member.traitId!)?.name ?? ''}'
+                                  : 'Age ${member.age} • Bond ${member.bond}%',
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: AppTheme.mutedText,
@@ -4494,8 +5329,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     final bool canAskMoney = _age >= 8 && !member.talkedThisYear;
     final bool canGift = _age >= 8 && _cash >= 80 && !member.talkedThisYear;
     final bool isPartner = _isRomanticPartnerRelation(member.relation);
+    final bool isChild = _isChildRelation(member.relation);
     final bool canHaveBaby =
         isPartner && _age >= 18 && !member.talkedThisYear && member.bond >= 55;
+    final bool canPassThrone = _isActiveRoyal && isChild && member.age >= 18;
 
     _showActionSheet(
       title: '${member.name} (${member.relation})',
@@ -4513,6 +5350,22 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       accentColor: member.gender.color,
       onBack: _openBondSheet,
       children: [
+        if (_isActiveRoyal && isChild)
+          _SheetActionTile(
+            icon: Icons.workspace_premium_rounded,
+            color: const Color(0xFFFFD166),
+            title: 'Pass the Throne to ${member.name}',
+            subtitle: member.age < 18
+                ? 'Child must reach legal age (18+) to inherit a throne (Current: Age ${member.age})'
+                : 'Grant your own Kingdom (Abdicate & play as heir) or a Conquered Territory!',
+            enabled: canPassThrone,
+            lockLabel: member.age < 18 ? 'Child 18+' : null,
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              _openPassThroneToChildSheet(member);
+            },
+          ),
         if (isPartner)
           _SheetActionTile(
             icon: Icons.child_friendly_rounded,
@@ -4532,40 +5385,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               Navigator.of(context).pop();
               setState(() => member.talkedThisYear = true);
               if (_random.nextInt(100) < 75) {
-                final CharacterGender childGender = _random.nextBool()
-                    ? CharacterGender.boy
-                    : CharacterGender.girl;
-                final List<String> pool = childGender == CharacterGender.boy
-                    ? kBoyFirstNames
-                    : kGirlFirstNames;
-                final String firstName = pool[_random.nextInt(pool.length)];
-                final String childName = '$firstName ${widget.destiny.surname}';
-                final String childRelation = _isActiveRoyal
-                    ? (childGender == CharacterGender.boy
-                        ? 'Prince'
-                        : 'Princess')
-                    : (childGender == CharacterGender.boy ? 'Son' : 'Daughter');
-
-                setState(() {
-                  member.bond = (member.bond + 10).clamp(0, 100);
-                  _family.add(
-                    _FamilyMember(
-                      name: childName,
-                      relation: childRelation,
-                      gender: childGender,
-                      age: 0,
-                      bond: 90,
-                    ),
-                  );
-                });
-                _applyChanges(
-                  health: -2,
-                  title: 'A Royal Baby Was Born!',
-                  detail:
-                      'You and ${member.name} (${member.relation}) welcomed $childName ($childRelation • ${childGender.label}) into the ${widget.destiny.surname} dynasty! (+6% Royal Approval)',
-                  accentColor: const Color(0xFFFF85C0),
-                );
-                _adjustRoyalApproval(6, reason: 'birth of a royal heir');
+                _showNameBabyDialog(partner: member);
               } else {
                 _applyChanges(
                   title: 'No Baby This Year',
@@ -4670,6 +5490,368 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     );
   }
 
+  UniqueTrait? _findAnyTraitById(String traitId) {
+    for (final origin in kLifeOrigins) {
+      for (final trait in origin.connectedTraits) {
+        if (trait.id == traitId) return trait;
+      }
+    }
+    return null;
+  }
+
+  UniqueTrait _rollRandomBabyTrait() {
+    final List<UniqueTrait> allTraits = [
+      for (final origin in kLifeOrigins) ...origin.connectedTraits,
+    ];
+    return allTraits[_random.nextInt(allTraits.length)];
+  }
+
+  String _extractPartnerSurname(_FamilyMember partner) {
+    final String raw = partner.name;
+    if (raw.contains(' of ')) {
+      return raw.split(' of ').last.trim();
+    }
+    final List<String> parts = raw.trim().split(RegExp(r'\s+'));
+    return parts.length > 1 ? parts.last : raw;
+  }
+
+  Future<void> _showNameBabyDialog({required _FamilyMember partner}) async {
+    final CharacterGender childGender =
+        _random.nextBool() ? CharacterGender.boy : CharacterGender.girl;
+    final List<String> pool =
+        childGender == CharacterGender.boy ? kBoyFirstNames : kGirlFirstNames;
+    final String defaultFirst = pool[_random.nextInt(pool.length)];
+    final String playerSurname = widget.destiny.surname;
+    final String partnerSurname = _extractPartnerSurname(partner);
+    final UniqueTrait babyTrait = _rollRandomBabyTrait();
+    final String childRelation = _isActiveRoyal
+        ? (childGender == CharacterGender.boy ? 'Prince' : 'Princess')
+        : (childGender == CharacterGender.boy ? 'Son' : 'Daughter');
+
+    final TextEditingController firstCtrl =
+        TextEditingController(text: defaultFirst);
+    final TextEditingController surnameCtrl =
+        TextEditingController(text: playerSurname);
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              backgroundColor: AppTheme.midnightIndigo,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(22),
+                side: BorderSide(
+                  color: const Color(0xFFFF85C0).withValues(alpha: 0.65),
+                ),
+              ),
+              title: Row(
+                children: [
+                  CharacterAvatar(
+                    gender: childGender,
+                    age: 0,
+                    size: 40,
+                    hasCrown: _isActiveRoyal,
+                    seed: firstCtrl.text.hashCode,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'It\'s a ${childGender.label} ($childRelation)!',
+                          style: const TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.softWhite,
+                          ),
+                        ),
+                        Text(
+                          'With ${partner.name}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppTheme.mutedText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Baby's random unique trait card
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        color: AppTheme.deepNight.withValues(alpha: 0.7),
+                        border: Border.all(
+                          color: babyTrait.rarity.color.withValues(alpha: 0.55),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            babyTrait.icon,
+                            color: babyTrait.rarity.color,
+                            size: 22,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'BORN WITH UNIQUE TRAIT (${babyTrait.rarity.label})',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: babyTrait.rarity.color,
+                                    letterSpacing: 1.0,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  babyTrait.name,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.softWhite,
+                                  ),
+                                ),
+                                Text(
+                                  babyTrait.bonusSummary,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppTheme.mutedText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: firstCtrl,
+                      style: const TextStyle(
+                        color: AppTheme.softWhite,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: 'Baby First Name',
+                        labelStyle: const TextStyle(color: AppTheme.mutedText),
+                        isDense: true,
+                        filled: true,
+                        fillColor: AppTheme.deepNight.withValues(alpha: 0.7),
+                        suffixIcon: IconButton(
+                          tooltip: 'Random Name',
+                          icon: const Icon(
+                            Icons.casino_rounded,
+                            color: AppTheme.accentCyan,
+                            size: 20,
+                          ),
+                          onPressed: () {
+                            setDialogState(() {
+                              firstCtrl.text =
+                                  pool[_random.nextInt(pool.length)];
+                            });
+                          },
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: surnameCtrl,
+                      style: const TextStyle(
+                        color: AppTheme.softWhite,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: 'Baby Surname',
+                        labelStyle: const TextStyle(color: AppTheme.mutedText),
+                        isDense: true,
+                        filled: true,
+                        fillColor: AppTheme.deepNight.withValues(alpha: 0.7),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        ActionChip(
+                          label: Text(
+                            'Your Surname ($playerSurname)',
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                          onPressed: () => setDialogState(
+                            () => surnameCtrl.text = playerSurname,
+                          ),
+                        ),
+                        if (partnerSurname != playerSurname)
+                          ActionChip(
+                            label: Text(
+                              '${partner.relation}\'s ($partnerSurname)',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                            onPressed: () => setDialogState(
+                              () => surnameCtrl.text = partnerSurname,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFFF85C0),
+                    foregroundColor: AppTheme.deepNight,
+                  ),
+                  onPressed: () {
+                    _playTap(ButtonSoundType.primary);
+                    final String chosenFirst = firstCtrl.text.trim().isEmpty
+                        ? defaultFirst
+                        : firstCtrl.text.trim();
+                    final String chosenSurname = surnameCtrl.text.trim().isEmpty
+                        ? playerSurname
+                        : surnameCtrl.text.trim();
+                    final String fullName = '$chosenFirst $chosenSurname';
+                    Navigator.of(dialogContext).pop();
+
+                    setState(() {
+                      partner.bond = (partner.bond + 10).clamp(0, 100);
+                      _family.add(
+                        _FamilyMember(
+                          name: fullName,
+                          relation: childRelation,
+                          gender: childGender,
+                          age: 0,
+                          bond: 90,
+                          traitId: babyTrait.id,
+                        ),
+                      );
+                    });
+                    _applyChanges(
+                      health: -2,
+                      title: 'Welcomed $fullName ($childRelation)!',
+                      detail:
+                          'You and ${partner.name} welcomed $fullName (${childGender.label}) born with the ${babyTrait.rarity.label} trait "${babyTrait.name}" (${babyTrait.bonusSummary})!${_isActiveRoyal ? ' (+6% Royal Approval)' : ''}',
+                      accentColor: const Color(0xFFFF85C0),
+                    );
+                    if (_isActiveRoyal) {
+                      _adjustRoyalApproval(6, reason: 'birth of a royal heir');
+                    }
+                  },
+                  icon: const Icon(Icons.child_friendly_rounded, size: 18),
+                  label: const Text('Welcome Baby'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    firstCtrl.dispose();
+    surnameCtrl.dispose();
+  }
+
+  void _openPassThroneToChildSheet(_FamilyMember child) {
+    final String royalTitle =
+        child.gender == CharacterGender.boy ? 'King' : 'Queen';
+
+    _showActionSheet(
+      title: 'Pass Throne to ${child.name}',
+      subtitle:
+          'Crown ${child.name} ($royalTitle • Age ${child.age}) over your own kingdom or a conquered territory.',
+      icon: Icons.workspace_premium_rounded,
+      accentColor: const Color(0xFFFFD166),
+      onBack: () => _openFamilyMemberActions(child),
+      children: [
+        _SheetActionTile(
+          icon: Icons.castle_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Abdicate Your Own Kingdom Throne',
+          subtitle:
+              'Crown ${child.name} as $royalTitle and immediately continue playing as them!',
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            _continueAsChild(child, parentStillAlive: true);
+          },
+        ),
+        if (_conqueredKingdoms.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              color: AppTheme.deepNight.withValues(alpha: 0.5),
+              border: Border.all(color: Colors.white12),
+            ),
+            child: const Text(
+              'No conquered territories yet — win a Chess War in Royal Government to grant another kingdom\'s throne!',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
+            ),
+          )
+        else
+          ..._conqueredKingdoms.map((kingdom) {
+            final String newRuler = '$royalTitle ${child.name} (Royal Heir)';
+            final bool alreadyRuler = kingdom.rulerTitle == newRuler;
+            return _SheetActionTile(
+              icon: Icons.military_tech_rounded,
+              color: const Color(0xFF5CF2C7),
+              title: alreadyRuler
+                  ? '${kingdom.name} (Ruled by ${child.name})'
+                  : 'Grant Throne of ${kingdom.name} (Lv.${kingdom.level})',
+              subtitle: alreadyRuler
+                  ? 'Currently ruled by $newRuler'
+                  : 'Makes ${child.name} $royalTitle of ${kingdom.name} (+20% Stability, +15 Bond, +6% Approval)',
+              enabled: !alreadyRuler,
+              onTap: () {
+                _playTap(ButtonSoundType.primary);
+                Navigator.of(context).pop();
+                setState(() {
+                  kingdom.isSelfRuled = true;
+                  kingdom.rulerTitle = newRuler;
+                  kingdom.stability = (kingdom.stability + 20).clamp(0, 100);
+                  child.bond = (child.bond + 15).clamp(0, 100);
+                });
+                _applyChanges(
+                  title: 'Crowned $royalTitle ${child.name} of ${kingdom.name}!',
+                  detail:
+                      'You passed the throne of ${kingdom.name} to your adult child, ${child.name}! Stability surged to ${kingdom.stability}% and yearly tribute is ${_formatCash(kingdom.yearlyTribute)}/yr. (+15 Bond, +6% Approval)',
+                  accentColor: const Color(0xFFFFD166),
+                );
+                _adjustRoyalApproval(6, reason: 'crowning a royal heir');
+              },
+            );
+          }),
+      ],
+    );
+  }
+
   void _openRoyalGovernmentSheet() {
     final bool hasActions = _actionsLeftThisYear > 0;
     _showActionSheet(
@@ -4680,6 +5862,18 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       accentColor: const Color(0xFFFFD166),
       onBack: _openActivitiesSheet,
       children: [
+        _SheetActionTile(
+          icon: Icons.shield_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Kingdom Defense System ($_kingdomDefense/100)',
+          subtitle:
+              'Fortify walls, train garrisons & build Arcane Barriers against enemy invasions!',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openKingdomDefenseSheet();
+          },
+        ),
         _SheetActionTile(
           icon: Icons.favorite_rounded,
           color: const Color(0xFFFF85C0),
@@ -5049,6 +6243,110 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     );
   }
 
+  void _openKingdomDefenseSheet() {
+    final bool hasActions = _actionsLeftThisYear > 0;
+    final int defendChance =
+        (20 + (_kingdomDefense * 0.72)).round().clamp(20, 92);
+
+    _showActionSheet(
+      title: 'Kingdom Defense System ($_kingdomDefense/100)',
+      subtitle:
+          'Auto-defend chance vs enemy invasions: $defendChance% • Actions left: $_actionsLeftThisYear/$_maxActionsPerYear',
+      icon: Icons.shield_rounded,
+      accentColor: AppTheme.accentCyan,
+      onBack: _openRoyalGovernmentSheet,
+      children: [
+        _SheetActionTile(
+          icon: Icons.fort_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Fortify Castle Walls  •  \$1,200',
+          subtitle: !hasActions
+              ? 'No actions left this year — tap + Age'
+              : _cash < 1200
+                  ? 'Need \$1,200 (+12 Defense • +3% Approval)'
+                  : '+12 Kingdom Defense • +3% Royal Approval',
+          enabled: hasActions && _cash >= 1200 && _kingdomDefense < 100,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() {
+              _actionsLeftThisYear--;
+              _kingdomDefense = (_kingdomDefense + 12).clamp(0, 100);
+            });
+            _applyChanges(
+              cash: -1200,
+              title: 'Fortified Castle Walls',
+              detail:
+                  'Spent \$1,200 reinforcing the kingdom\'s outer walls! Kingdom Defense is now $_kingdomDefense/100. (+3% Approval)',
+              accentColor: AppTheme.accentCyan,
+            );
+            _adjustRoyalApproval(3, reason: 'strengthening kingdom walls');
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.military_tech_rounded,
+          color: const Color(0xFF5CF2C7),
+          title: 'Train Royal Garrison  •  \$2,000',
+          subtitle: !hasActions
+              ? 'No actions left this year — tap + Age'
+              : _cash < 2000
+                  ? 'Need \$2,000 (+18 Defense • +3 Skills)'
+                  : '+18 Kingdom Defense • +3 Skills',
+          enabled: hasActions && _cash >= 2000 && _kingdomDefense < 100,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() {
+              _actionsLeftThisYear--;
+              _kingdomDefense = (_kingdomDefense + 18).clamp(0, 100);
+            });
+            _applyChanges(
+              cash: -2000,
+              skills: 3,
+              title: 'Trained Royal Garrison',
+              detail:
+                  'Invested \$2,000 in elite garrison soldiers! Kingdom Defense rose to $_kingdomDefense/100. (+3 Skills)',
+              accentColor: const Color(0xFF5CF2C7),
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.bolt_rounded,
+          color: AppTheme.accentLavender,
+          title: 'Arcane Defense Barrier  •  \$3,200 + 15 Mana',
+          subtitle: !hasActions
+              ? 'No actions left this year — tap + Age'
+              : _cash < 3200
+                  ? 'Need \$3,200 (+25 Defense • +5% Approval)'
+                  : _stats.powers < 15
+                      ? 'Need 15 Mana (You have ${_stats.powers})'
+                      : '+25 Kingdom Defense • +5% Royal Approval',
+          enabled: hasActions &&
+              _cash >= 3200 &&
+              _stats.powers >= 15 &&
+              _kingdomDefense < 100,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() {
+              _actionsLeftThisYear--;
+              _kingdomDefense = (_kingdomDefense + 25).clamp(0, 100);
+            });
+            _applyChanges(
+              cash: -3200,
+              powers: -15,
+              title: 'Raised Arcane Defense Barrier',
+              detail:
+                  'Channeled 15 Mana and \$3,200 to weave an arcane shield over the kingdom! Kingdom Defense is now $_kingdomDefense/100. (+5% Approval)',
+              accentColor: AppTheme.accentLavender,
+            );
+            _adjustRoyalApproval(5, reason: 'erecting an arcane shield');
+          },
+        ),
+      ],
+    );
+  }
+
   void _openRoyalMarriageSheet() {
     final bool hasSpouse = _family.any(
       (m) =>
@@ -5309,6 +6607,65 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _adjustRoyalApproval(4, reason: 'improving conquered realms');
           },
         ),
+        if (_family.any(
+          (m) => m.isAlive && _isChildRelation(m.relation) && m.age >= 18,
+        ))
+          _SheetActionTile(
+            icon: Icons.workspace_premium_rounded,
+            color: const Color(0xFFFFD166),
+            title: 'Pass Throne of ${kingdom.name} to Adult Child',
+            subtitle:
+                'Crown one of your Age 18+ children as King/Queen of ${kingdom.name} (+20% Stability)',
+            onTap: () {
+              _playTap();
+              Navigator.of(context).pop();
+              final List<_FamilyMember> adultChildren = _family
+                  .where(
+                    (m) =>
+                        m.isAlive &&
+                        _isChildRelation(m.relation) &&
+                        m.age >= 18,
+                  )
+                  .toList();
+              _showActionSheet(
+                title: 'Crown Ruler of ${kingdom.name}',
+                subtitle: 'Choose an adult child (Age 18+) to take the throne.',
+                icon: Icons.workspace_premium_rounded,
+                accentColor: const Color(0xFFFFD166),
+                onBack: () => _openManageKingdomSheet(kingdom),
+                children: adultChildren.map((child) {
+                  final String royalTitle =
+                      child.gender == CharacterGender.boy ? 'King' : 'Queen';
+                  return _SheetActionTile(
+                    icon: child.gender.icon,
+                    color: const Color(0xFFFFD166),
+                    title: 'Crown $royalTitle ${child.name} (Age ${child.age})',
+                    subtitle: '+20% Stability • +15 Bond • Royal Heir Rule',
+                    onTap: () {
+                      _playTap(ButtonSoundType.primary);
+                      Navigator.of(context).pop();
+                      setState(() {
+                        kingdom.isSelfRuled = true;
+                        kingdom.rulerTitle =
+                            '$royalTitle ${child.name} (Royal Heir)';
+                        kingdom.stability =
+                            (kingdom.stability + 20).clamp(0, 100);
+                        child.bond = (child.bond + 15).clamp(0, 100);
+                      });
+                      _applyChanges(
+                        title:
+                            'Crowned $royalTitle ${child.name} of ${kingdom.name}!',
+                        detail:
+                            'You passed the throne of ${kingdom.name} to ${child.name}! Stability rose to ${kingdom.stability}% and tribute is ${_formatCash(kingdom.yearlyTribute)}/yr.',
+                        accentColor: const Color(0xFFFFD166),
+                      );
+                      _adjustRoyalApproval(6, reason: 'crowning a royal heir');
+                    },
+                  );
+                }).toList(),
+              );
+            },
+          ),
         _SheetActionTile(
           icon: Icons.swap_horiz_rounded,
           color: AppTheme.accentCyan,
@@ -5421,6 +6778,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   }
 
   void _openJobsSheet() {
+    if (_isActiveRoyal) return;
     final bool hasActions = _actionsLeftThisYear > 0;
     if (_currentJob != null) {
       final _JobRole job = _currentJob!;
@@ -5432,7 +6790,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       _showActionSheet(
         title: job.title,
         subtitle:
-            '${job.sector} • Salary ${_formatCash(salary)}/yr • Actions left: $_actionsLeftThisYear/$_maxActionsPerYear',
+            '${job.sector} • ${_formatCash(salary)}/yr • Resign first to apply for another job',
         icon: job.icon,
         accentColor: const Color(0xFF5CF2C7),
         onBack: _openActivitiesSheet,
@@ -5514,15 +6872,16 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           _SheetActionTile(
             icon: Icons.exit_to_app_rounded,
             color: AppTheme.exitCoral,
-            title: 'Quit Job',
-            subtitle: 'Leave ${job.title} to apply elsewhere',
+            title: 'Resign from ${job.title}',
+            subtitle: 'You must resign before applying for any other job',
             onTap: () {
               _playTap(ButtonSoundType.danger);
               Navigator.of(context).pop();
               setState(() => _currentJob = null);
               _applyChanges(
-                title: 'Quit ${job.title}',
-                detail: 'You resigned from ${job.title} to pursue a new path.',
+                title: 'Resigned from ${job.title}',
+                detail:
+                    'You officially resigned from ${job.title} and can now apply for a new career.',
                 accentColor: AppTheme.mutedText,
               );
             },
@@ -5923,7 +7282,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        title,
+                        AppStrings.t(title),
                         style: const TextStyle(
                           fontSize: 19,
                           fontWeight: FontWeight.w800,
@@ -5953,7 +7312,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  subtitle,
+                  AppStrings.t(subtitle),
                   style: const TextStyle(
                     fontSize: 13,
                     color: AppTheme.mutedText,
@@ -6064,14 +7423,17 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     );
   }
 
-  void _continueAsChild(_FamilyMember heir) {
+  void _continueAsChild(
+    _FamilyMember heir, {
+    bool parentStillAlive = false,
+  }) {
     final List<String> parts = heir.name.split(' ');
     final String heirFirst = parts.isNotEmpty ? parts.first : heir.name;
     final String heirSurname =
         parts.length > 1 ? parts.sublist(1).join(' ') : widget.destiny.surname;
-    final int inheritedCash = (_cash * 0.85).round();
+    final int inheritedCash = parentStillAlive ? _cash : (_cash * 0.85).round();
 
-    // Build heir's family: late parent goes into Morgue, plus surviving spouse & siblings
+    // Build heir's family: parent is either retired & living (abdication) or in Morgue (death)
     final List<SavedFamilyMember> heirFamily = [
       SavedFamilyMember(
         name: widget.destiny.fullName,
@@ -6080,7 +7442,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         genderName: widget.destiny.gender.name,
         age: _age,
         bond: 95,
-        isAlive: false,
+        isAlive: parentStillAlive,
         talkedThisYear: false,
       ),
     ];
@@ -6115,8 +7477,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       }
     }
 
-    final UniqueTrait heirTrait = _origin.connectedTraits[
-        _random.nextInt(_origin.connectedTraits.length)];
+    final UniqueTrait heirTrait = (heir.traitId != null
+            ? _findAnyTraitById(heir.traitId!)
+            : null) ??
+        _origin.connectedTraits[
+            _random.nextInt(_origin.connectedTraits.length)];
     final int heirMana =
         (_origin.baseStats.powers + (heir.age * 2)).clamp(10, 60);
 
@@ -6184,9 +7549,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       logs: [
         SavedLogEntry(
           age: heir.age,
-          title: 'Succeeded ${widget.destiny.fullName}!',
-          detail:
-              'You took over the ${widget.destiny.surname} legacy at Age ${heir.age}, inheriting ${_formatCash(inheritedCash)}, all Land & Castles, Treasures, and conquered realms!',
+          title: parentStillAlive
+              ? '${widget.destiny.fullName} Passed the Throne to You!'
+              : 'Succeeded ${widget.destiny.fullName}!',
+          detail: parentStillAlive
+              ? 'Your parent abdicated the throne in your favor at Age ${heir.age}! You now rule the ${widget.destiny.surname} kingdom with ${_formatCash(inheritedCash)}, all Land & Castles, Treasures, and conquered territories.'
+              : 'You took over the ${widget.destiny.surname} legacy at Age ${heir.age}, inheriting ${_formatCash(inheritedCash)}, all Land & Castles, Treasures, and conquered realms!',
           accentColorValue: const Color(0xFFFFD166).toARGB32(),
         ),
       ],
@@ -6206,6 +7574,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final AppStrings s = AppStrings(widget.settings.language);
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
@@ -6227,7 +7596,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               ),
             ),
             Text(
-              'Age $_age',
+              s.ageLabel(_age),
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
@@ -6241,7 +7610,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           if (!_isInJail)
             IconButton(
               key: const Key('appbar_inventory_button'),
-            tooltip: 'Inventory',
+              tooltip: s.inventoryTooltip,
             onPressed: _openInventorySheet,
             icon: Stack(
               clipBehavior: Clip.none,
@@ -6340,9 +7709,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  _isDethroned
-                                      ? 'Ex-Royalty (Dethroned • ${widget.destiny.gender.label}) • ${_trait.name}'
-                                      : '${_origin.name} (${widget.destiny.gender.label} • ${_origin.rarity.label}) • ${_trait.name}',
+                                  AppStrings.t(
+                                    _isDethroned
+                                        ? 'Ex-Royalty (Dethroned • ${widget.destiny.gender.label}) • ${_trait.name}'
+                                        : '${_origin.name} (${widget.destiny.gender.label} • ${_origin.rarity.label}) • ${_trait.name}',
+                                  ),
                                   style: const TextStyle(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w700,
@@ -6351,9 +7722,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  _isInJail
-                                      ? '$_jailFacilityName ($_jailYearsRemaining yr${_jailYearsRemaining == 1 ? '' : 's'} left) • $_jailCrime'
-                                      : 'Power: ${_origin.signaturePower.name}  •  Actions: $_actionsLeftThisYear/$_maxActionsPerYear',
+                                  AppStrings.t(
+                                    _isInJail
+                                        ? '$_jailFacilityName ($_jailYearsRemaining yr${_jailYearsRemaining == 1 ? '' : 's'} left) • $_jailCrime'
+                                        : 'Power: ${_origin.signaturePower.name}  •  Actions: $_actionsLeftThisYear/$_maxActionsPerYear',
+                                  ),
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
@@ -6403,7 +7776,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                                           .withValues(alpha: 0.16),
                                     ),
                                     child: Text(
-                                      'AGE ${entry.age}',
+                                      s.isZh ? '${entry.age} 岁' : 'AGE ${entry.age}',
                                       style: TextStyle(
                                         fontSize: 10,
                                         fontWeight: FontWeight.w800,
@@ -6414,7 +7787,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
-                                      entry.title,
+                                      AppStrings.t(entry.title),
                                       style: const TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w700,
@@ -6426,7 +7799,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                entry.detail,
+                                AppStrings.t(entry.detail),
                                 style: const TextStyle(
                                   fontSize: 13,
                                   color: AppTheme.mutedText,
@@ -6456,7 +7829,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                           children: [
                             Expanded(
                               child: _CompactStat(
-                                label: 'Health',
+                                label: s.statHealth,
                                 value: _stats.health,
                                 color: const Color(0xFF5CF2C7),
                               ),
@@ -6464,7 +7837,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: _CompactStat(
-                                label: 'Intelligence',
+                                label: s.statIntelligence,
                                 value: _stats.intelligence,
                                 color: AppTheme.accentCyan,
                               ),
@@ -6476,7 +7849,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                           children: [
                             Expanded(
                               child: _CompactStat(
-                                label: 'Wealth',
+                                label: s.statWealth,
                                 value: _stats.wealth,
                                 color: const Color(0xFFFFD166),
                               ),
@@ -6484,7 +7857,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: _CompactStat(
-                                label: 'Skills',
+                                label: s.statSkills,
                                 value: _stats.skills,
                                 color: AppTheme.accentLavender,
                               ),
@@ -6492,7 +7865,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: _CompactStat(
-                                label: 'Powers (Mana)',
+                                label: s.statPowers,
                                 value: _stats.powers,
                                 color: const Color(0xFFFF6EC7),
                               ),
@@ -6545,17 +7918,17 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                                       ),
                                     ],
                                   ),
-                                  child: const Column(
+                                  child: Column(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      Icon(
+                                      const Icon(
                                         Icons.add_rounded,
                                         color: AppTheme.deepNight,
                                         size: 24,
                                       ),
                                       Text(
-                                        'Age',
-                                        style: TextStyle(
+                                        s.dockAge,
+                                        style: const TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w800,
                                           color: AppTheme.deepNight,
@@ -6568,7 +7941,8 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                               _DockButton(
                                 key: const Key('dock_prison_button'),
                                 icon: Icons.gavel_rounded,
-                                label: _age < 18 ? 'Juvenile' : 'Prison',
+                                label:
+                                    _age < 18 ? s.dockJuvenile : s.dockPrison,
                                 color: AppTheme.exitCoral,
                                 onTap: () {
                                   _playTap();
@@ -6583,14 +7957,14 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                               _DockButton(
                                 key: const Key('dock_school_button'),
                                 icon: Icons.school_rounded,
-                                label: 'School',
+                                label: s.dockSchool,
                                 color: AppTheme.accentCyan,
                                 onTap: _openSchoolSheet,
                               ),
                               _DockButton(
                                 key: const Key('dock_bond_button'),
                                 icon: Icons.favorite_rounded,
-                                label: 'Bond',
+                                label: s.dockBond,
                                 color: AppTheme.exitCoral,
                                 onTap: _openBondSheet,
                               ),
@@ -6620,17 +7994,17 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                                       ),
                                     ],
                                   ),
-                                  child: const Column(
+                                  child: Column(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      Icon(
+                                      const Icon(
                                         Icons.add_rounded,
                                         color: AppTheme.deepNight,
                                         size: 24,
                                       ),
                                       Text(
-                                        'Age',
-                                        style: TextStyle(
+                                        s.dockAge,
+                                        style: const TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w800,
                                           color: AppTheme.deepNight,
@@ -6643,7 +8017,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                               _DockButton(
                                 key: const Key('dock_powers_button'),
                                 icon: _origin.signaturePower.icon,
-                                label: 'Powers',
+                                label: s.dockPowers,
                                 color: _origin.accentColor,
                                 badgeDot: _age >= 8 && !_powerUsedThisYear,
                                 onTap: _openPowersSheet,
@@ -6651,7 +8025,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                               _DockButton(
                                 key: const Key('dock_activities_button'),
                                 icon: Icons.explore_rounded,
-                                label: 'Activities',
+                                label: s.dockActivities,
                                 color: AppTheme.accentLavender,
                                 onTap: _openActivitiesSheet,
                               ),
@@ -6835,7 +8209,7 @@ class _SheetActionTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        title,
+                        AppStrings.t(title),
                         style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
@@ -6846,7 +8220,7 @@ class _SheetActionTile extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        subtitle,
+                        AppStrings.t(subtitle),
                         style: const TextStyle(
                           fontSize: 12.5,
                           color: AppTheme.mutedText,
@@ -6866,7 +8240,7 @@ class _SheetActionTile extends StatelessWidget {
                       color: Colors.white10,
                     ),
                     child: Text(
-                      lockLabel!,
+                      AppStrings.t(lockLabel!),
                       style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,

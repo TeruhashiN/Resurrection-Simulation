@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/app_settings.dart';
 import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_strings.dart';
 import '../widgets/dream_background.dart';
 import '../widgets/menu_button.dart';
 import 'simulation_screen.dart';
@@ -71,6 +72,41 @@ class _IntroStoryScreenState extends State<IntroStoryScreen> {
     ),
   ];
 
+  static const List<_StoryPage> _pagesZh = [
+    _StoryPage(
+      chapter: '序章 • 一',
+      title: '雨夜的终点',
+      narration:
+          '一切发生在刹那之间——雨夜街道上刺眼的车灯、急促的刹车声，随后陷入无尽寂静。你尚未道别，凡人的一生便戛然而止。',
+      icon: Icons.flash_on_rounded,
+      accentColor: AppTheme.exitCoral,
+    ),
+    _StoryPage(
+      chapter: '序章 • 二',
+      title: '星海彼岸',
+      narration:
+          '再次睁开双眼时，痛苦已然消散。你漂浮在一片无边无际的星光之海，停驻在逝去的尘世与未知彼岸之间。',
+      icon: Icons.nights_stay_rounded,
+      accentColor: AppTheme.accentLavender,
+    ),
+    _StoryPage(
+      chapter: '序章 • 三',
+      title: '第二次机会',
+      narration:
+          '“你的命运之线断得太早了。”平静的声音在虚空中回荡，“因意外而终结的灵魂，将获得罕见的恩赐——重活一世。”',
+      icon: Icons.auto_awesome_rounded,
+      accentColor: AppTheme.accentCyan,
+    ),
+    _StoryPage(
+      chapter: '序章 • 四',
+      title: '命运由你开启',
+      narration:
+          '“在转生之前，命运之轮已为你准备就绪。踏上新的人生旅途，去书写属于你的来生传奇吧。”',
+      icon: Icons.explore_rounded,
+      accentColor: AppTheme.accentCyan,
+    ),
+  ];
+
   int _currentIndex = 0;
 
   bool get _isLastPage => _currentIndex == _pages.length - 1;
@@ -102,14 +138,19 @@ class _IntroStoryScreenState extends State<IntroStoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final _StoryPage page = _pages[_currentIndex];
+    final AppStrings s = AppStrings(widget.settings.language);
+    final List<_StoryPage> activePages = s.isZh ? _pagesZh : _pages;
+    final _StoryPage page = activePages[_currentIndex];
 
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: const Text(
-          'Prologue',
-          style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.8),
+        title: Text(
+          s.prologue,
+          style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.8,
+          ),
         ),
         actions: [
           TextButton(
@@ -121,9 +162,9 @@ class _IntroStoryScreenState extends State<IntroStoryScreen> {
               );
               _enterSimulation();
             },
-            child: const Text(
-              'Skip',
-              style: TextStyle(
+            child: Text(
+              s.skip,
+              style: const TextStyle(
                 color: AppTheme.mutedText,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 0.6,
@@ -280,7 +321,7 @@ class _IntroStoryScreenState extends State<IntroStoryScreen> {
                     const SizedBox(height: 20),
                     MenuButton(
                       key: const Key('story_continue_button'),
-                      label: _isLastPage ? 'Choose Next Life' : 'Continue',
+                      label: _isLastPage ? s.chooseNextLife : s.next,
                       icon: _isLastPage
                           ? Icons.auto_awesome_rounded
                           : Icons.arrow_forward_rounded,

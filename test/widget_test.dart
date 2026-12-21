@@ -97,10 +97,11 @@ void main() {
     await tester.tap(find.byKey(const Key('dock_activities_button')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Black Market & Store'), findsOneWidget);
+    expect(find.text('Normal Store'), findsOneWidget);
+    expect(find.text('Black Market'), findsOneWidget);
     expect(find.textContaining('Enter Dungeon'), findsOneWidget);
     expect(find.text('Age 10+'), findsAtLeastNWidgets(2));
-    expect(find.text('Careers & Jobs'), findsOneWidget);
+    expect(find.textContaining('Careers & Jobs'), findsOneWidget);
 
     // Dismiss Activities and open Bond to verify random family members
     await tester.tapAt(const Offset(10, 10));

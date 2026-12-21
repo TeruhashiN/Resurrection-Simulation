@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_strings.dart';
 
 enum ChessWarDifficulty { easy, hard, insane, imperial }
 
@@ -497,7 +498,7 @@ class _RoyalWarChessDialogState extends State<RoyalWarChessDialog> {
             ),
             const SizedBox(height: 4),
             Text(
-              widget.difficulty.label,
+              AppStrings.t(widget.difficulty.label),
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,

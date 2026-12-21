@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/app_settings.dart';
 import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_strings.dart';
 import '../widgets/dream_background.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -17,12 +18,16 @@ class SettingsScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: settings,
       builder: (context, _) {
+        final AppStrings s = AppStrings(settings.language);
         return Scaffold(
           extendBodyBehindAppBar: true,
           appBar: AppBar(
-            title: const Text(
-              'Settings',
-              style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.8),
+            title: Text(
+              s.settings,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.8,
+              ),
             ),
           ),
           body: DreamBackground(
@@ -35,13 +40,74 @@ class SettingsScreen extends StatelessWidget {
                     padding: const EdgeInsets.all(20),
                     children: [
                       _SettingsCard(
-                        title: 'Audio',
+                        title: s.languageSection,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  s.languageSubtitle,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: AppTheme.mutedText,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _LanguageChip(
+                                        key: const Key('lang_english_button'),
+                                        label: 'English',
+                                        selected: settings.language ==
+                                            AppLanguage.english,
+                                        onTap: () {
+                                          SoundService.instance.playButton(
+                                            ButtonSoundType.click,
+                                            enabled: settings.soundEnabled,
+                                          );
+                                          settings.setLanguage(
+                                            AppLanguage.english,
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: _LanguageChip(
+                                        key: const Key('lang_chinese_button'),
+                                        label: '中文 (简体)',
+                                        selected: settings.language ==
+                                            AppLanguage.chinese,
+                                        onTap: () {
+                                          SoundService.instance.playButton(
+                                            ButtonSoundType.click,
+                                            enabled: settings.soundEnabled,
+                                          );
+                                          settings.setLanguage(
+                                            AppLanguage.chinese,
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      _SettingsCard(
+                        title: s.audioSection,
                         children: [
                           SwitchListTile.adaptive(
-                            title: const Text('Sound Effects'),
-                            subtitle: const Text('Enable ambient and UI audio'),
+                            title: Text(s.soundEffects),
+                            subtitle: Text(s.soundEffectsSub),
                             value: settings.soundEnabled,
-                            activeColor: AppTheme.accentCyan,
+                            activeThumbColor: AppTheme.accentCyan,
                             onChanged: (value) {
                               settings.setSoundEnabled(value);
                               if (value) {
@@ -61,9 +127,9 @@ class SettingsScreen extends StatelessWidget {
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
                                   children: [
-                                    const Text(
-                                      'Ambience Volume',
-                                      style: TextStyle(fontSize: 15),
+                                    Text(
+                                      s.ambienceVolume,
+                                      style: const TextStyle(fontSize: 15),
                                     ),
                                     Text(
                                       '${(settings.musicVolume * 100).round()}%',
@@ -88,15 +154,13 @@ class SettingsScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 16),
                       _SettingsCard(
-                        title: 'Experience',
+                        title: s.experienceSection,
                         children: [
                           SwitchListTile.adaptive(
-                            title: const Text('Haptic Feedback'),
-                            subtitle: const Text(
-                              'Subtle tactile response on button taps',
-                            ),
+                            title: Text(s.haptics),
+                            subtitle: Text(s.hapticsSub),
                             value: settings.hapticsEnabled,
-                            activeColor: AppTheme.accentCyan,
+                            activeThumbColor: AppTheme.accentCyan,
                             onChanged: (value) {
                               SoundService.instance.playButton(
                                 ButtonSoundType.click,
@@ -107,12 +171,10 @@ class SettingsScreen extends StatelessWidget {
                           ),
                           const Divider(height: 1, color: Colors.white12),
                           SwitchListTile.adaptive(
-                            title: const Text('Ambient Particles'),
-                            subtitle: const Text(
-                              'Animated floating light orbs in the background',
-                            ),
+                            title: Text(s.ambientParticles),
+                            subtitle: Text(s.ambientParticlesSub),
                             value: settings.ambientParticlesEnabled,
-                            activeColor: AppTheme.accentCyan,
+                            activeThumbColor: AppTheme.accentCyan,
                             onChanged: (value) {
                               SoundService.instance.playButton(
                                 ButtonSoundType.click,
@@ -131,6 +193,67 @@ class SettingsScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _LanguageChip extends StatelessWidget {
+  const _LanguageChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            color: selected
+                ? AppTheme.accentCyan.withValues(alpha: 0.18)
+                : AppTheme.deepNight.withValues(alpha: 0.6),
+            border: Border.all(
+              color: selected
+                  ? AppTheme.accentCyan
+                  : AppTheme.accentLavender.withValues(alpha: 0.3),
+              width: selected ? 1.6 : 1.0,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (selected) ...[
+                const Icon(
+                  Icons.check_circle_rounded,
+                  size: 16,
+                  color: AppTheme.accentCyan,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? AppTheme.accentCyan : AppTheme.softWhite,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -154,23 +277,26 @@ class _SettingsCard extends StatelessWidget {
           color: AppTheme.accentLavender.withValues(alpha: 0.3),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
-            child: Text(
-              title.toUpperCase(),
-              style: const TextStyle(
-                color: AppTheme.accentLavender,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.4,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+              child: Text(
+                title.toUpperCase(),
+                style: const TextStyle(
+                  color: AppTheme.accentLavender,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.4,
+                ),
               ),
             ),
-          ),
-          ...children,
-        ],
+            ...children,
+          ],
+        ),
       ),
     );
   }

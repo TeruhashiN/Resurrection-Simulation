@@ -11,6 +11,7 @@ class SavedFamilyMember {
     required this.bond,
     required this.isAlive,
     required this.talkedThisYear,
+    this.traitId,
   });
 
   final String name;
@@ -20,6 +21,7 @@ class SavedFamilyMember {
   final int bond;
   final bool isAlive;
   final bool talkedThisYear;
+  final String? traitId;
 
   Map<String, dynamic> toJson() => {
         'name': name,
@@ -29,6 +31,7 @@ class SavedFamilyMember {
         'bond': bond,
         'isAlive': isAlive,
         'talkedThisYear': talkedThisYear,
+        'traitId': traitId,
       };
 
   factory SavedFamilyMember.fromJson(Map<String, dynamic> json) {
@@ -40,6 +43,7 @@ class SavedFamilyMember {
       bond: json['bond'] as int? ?? 50,
       isAlive: json['isAlive'] as bool? ?? true,
       talkedThisYear: json['talkedThisYear'] as bool? ?? false,
+      traitId: json['traitId'] as String?,
     );
   }
 }
@@ -217,6 +221,7 @@ class GameSaveData {
     this.isGuildMember = false,
     this.guildRank = 'F-Rank',
     this.guildParty = const [],
+    this.kingdomDefense = 25,
   });
 
   final String firstName;
@@ -252,6 +257,7 @@ class GameSaveData {
   final bool isGuildMember;
   final String guildRank;
   final List<String> guildParty;
+  final int kingdomDefense;
 
   String get fullName => '$firstName $surname';
 
@@ -311,6 +317,7 @@ class GameSaveData {
         'isGuildMember': isGuildMember,
         'guildRank': guildRank,
         'guildParty': guildParty,
+        'kingdomDefense': kingdomDefense,
       };
 
   factory GameSaveData.fromJson(Map<String, dynamic> json) {
@@ -366,6 +373,7 @@ class GameSaveData {
       guildParty: (json['guildParty'] as List<dynamic>? ?? const [])
           .whereType<String>()
           .toList(),
+      kingdomDefense: json['kingdomDefense'] as int? ?? 25,
     );
   }
 }
