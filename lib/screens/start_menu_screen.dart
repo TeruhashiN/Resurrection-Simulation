@@ -132,32 +132,41 @@ class _StartMenuScreenState extends State<StartMenuScreen> {
                     ),
                     child: Column(
                       children: [
-                        const Spacer(flex: 2),
-                        // Emblem
+                        const Spacer(flex: 1),
+                        // Game Logo
                         Container(
-                          width: 84,
-                          height: 84,
+                          width: 152,
+                          height: 152,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            gradient: RadialGradient(
-                              colors: [
-                                AppTheme.accentCyan.withValues(alpha: 0.32),
-                                AppTheme.accentLavender.withValues(alpha: 0.14),
-                                Colors.transparent,
-                              ],
-                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFFFFD166)
+                                    .withValues(alpha: 0.35),
+                                blurRadius: 24,
+                                spreadRadius: 2,
+                              ),
+                              BoxShadow(
+                                color: AppTheme.accentCyan
+                                    .withValues(alpha: 0.22),
+                                blurRadius: 32,
+                                spreadRadius: 4,
+                              ),
+                            ],
                             border: Border.all(
-                              color: AppTheme.accentCyan.withValues(alpha: 0.5),
-                              width: 1.5,
+                              color: const Color(0xFFFFD166)
+                                  .withValues(alpha: 0.75),
+                              width: 2.2,
                             ),
                           ),
-                          child: const Icon(
-                            Icons.nights_stay_rounded,
-                            size: 40,
-                            color: AppTheme.accentCyan,
+                          child: ClipOval(
+                            child: Image.asset(
+                              'assets/images/game_logo.jpg',
+                              fit: BoxFit.cover,
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 18),
                         // Title
                         ShaderMask(
                           shaderCallback: (bounds) => const LinearGradient(

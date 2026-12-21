@@ -8,6 +8,7 @@ import '../services/save_service.dart';
 import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_strings.dart';
+import '../widgets/casino_games_dialog.dart';
 import '../widgets/character_avatar.dart';
 import '../widgets/dream_background.dart';
 import '../widgets/dungeon_raid_dialog.dart';
@@ -307,6 +308,22 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   int _cityCount = 1;
   int _cityProsperity = 55;
   int _taxRate = 2; // 1: Low, 2: Normal, 3: Heavy, 4: Ruthless
+  String? _lastActivityTitle;
+  IconData? _lastActivityIcon;
+  Color? _lastActivityColor;
+  VoidCallback? _lastActivityAction;
+
+  void _rememberActivity({
+    required String title,
+    required IconData icon,
+    required Color color,
+    required VoidCallback action,
+  }) {
+    _lastActivityTitle = title;
+    _lastActivityIcon = icon;
+    _lastActivityColor = color;
+    _lastActivityAction = action;
+  }
 
   String get _cityStatusLabel {
     if (_cityProsperity >= 75) return 'Blooming';
@@ -503,6 +520,20 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 accentColor: _origin.accentColor,
               ),
             ];
+      // Jump straight to the latest log entry after resuming a saved game
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_logScrollController.hasClients) return;
+        _logScrollController.jumpTo(
+          _logScrollController.position.maxScrollExtent,
+        );
+        // Second pass for lazy ListView.builder height settlement
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_logScrollController.hasClients) return;
+          _logScrollController.jumpTo(
+            _logScrollController.position.maxScrollExtent,
+          );
+        });
+      });
     } else {
       _age = 0;
       _stats = widget.destiny.finalStats;
@@ -4862,6 +4893,20 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       icon: Icons.explore_rounded,
       accentColor: AppTheme.accentLavender,
       children: [
+        if (_lastActivityTitle != null && _lastActivityAction != null) ...[
+          sectionLabel('RECENT', _lastActivityColor ?? AppTheme.accentCyan),
+          _SheetActionTile(
+            icon: _lastActivityIcon ?? Icons.history_rounded,
+            color: _lastActivityColor ?? AppTheme.accentCyan,
+            title: 'Return to ${_lastActivityTitle!}',
+            subtitle: 'Jump straight back to your last visited activity',
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              _lastActivityAction?.call();
+            },
+          ),
+        ],
         if (_isActiveRoyal) ...[
           sectionLabel('ROYALTY', const Color(0xFFFFD166)),
           _SheetActionTile(
@@ -4876,6 +4921,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             lockLabel: _age < 14 ? 'Age 14+' : null,
             onTap: () {
               _playTap(ButtonSoundType.primary);
+              _rememberActivity(
+                title: 'Royal Government',
+                icon: Icons.account_balance_rounded,
+                color: const Color(0xFFFFD166),
+                action: _openRoyalGovernmentSheet,
+              );
               Navigator.of(context).pop();
               _openRoyalGovernmentSheet();
             },
@@ -4892,6 +4943,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               : 'Use or sell your Land, bought, stolen, and looted items',
           onTap: () {
             _playTap();
+            _rememberActivity(
+              title: 'Inventory',
+              icon: Icons.inventory_2_rounded,
+              color: AppTheme.accentCyan,
+              action: () => _openInventorySheet(fromActivities: true),
+            );
             Navigator.of(context).pop();
             _openInventorySheet(fromActivities: true);
           },
@@ -4905,6 +4962,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               : 'Everyday supplies, potions, books & gear (Bulk Buy) • ${_formatCash(_cash)}',
           onTap: () {
             _playTap();
+            _rememberActivity(
+              title: 'Normal Store',
+              icon: Icons.storefront_rounded,
+              color: const Color(0xFFFFD166),
+              action: _openStoreSheet,
+            );
             Navigator.of(context).pop();
             _openStoreSheet();
           },
@@ -4920,6 +4983,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           lockLabel: _age < 12 ? 'Age 12+' : null,
           onTap: () {
             _playTap();
+            _rememberActivity(
+              title: 'Black Market',
+              icon: Icons.visibility_off_rounded,
+              color: const Color(0xFFC084FC),
+              action: _openBlackMarketSheet,
+            );
             Navigator.of(context).pop();
             _openBlackMarketSheet();
           },
@@ -4935,6 +5004,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           lockLabel: _age < 18 ? 'Age 18+' : null,
           onTap: () {
             _playTap();
+            _rememberActivity(
+              title: 'Real Estate & Houses',
+              icon: Icons.home_work_rounded,
+              color: const Color(0xFF5CF2C7),
+              action: _openRealEstateSheet,
+            );
             Navigator.of(context).pop();
             _openRealEstateSheet();
           },
@@ -4950,6 +5025,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           lockLabel: _age < 16 ? 'Age 16+' : null,
           onTap: () {
             _playTap();
+            _rememberActivity(
+              title: 'Dealership & Transport',
+              icon: Icons.directions_car_rounded,
+              color: AppTheme.accentCyan,
+              action: _openTransportSheet,
+            );
             Navigator.of(context).pop();
             _openTransportSheet();
           },
@@ -4975,6 +5056,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           lockLabel: _age < 10 ? 'Age 10+' : null,
           onTap: () {
             _playTap();
+            _rememberActivity(
+              title: _isActiveRoyal ? 'Royal Vanguard Squad' : 'Adventurers Guild',
+              icon: Icons.shield_rounded,
+              color: const Color(0xFF5CF2C7),
+              action: _openAdventurersGuildSheet,
+            );
             Navigator.of(context).pop();
             _openAdventurersGuildSheet();
           },
@@ -4992,6 +5079,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           lockLabel: _age < 10 ? 'Age 10+' : null,
           onTap: () {
             _playTap(ButtonSoundType.primary);
+            _rememberActivity(
+              title: 'Enter Dungeon (Multi-Stage Raid)',
+              icon: Icons.local_fire_department_rounded,
+              color: AppTheme.exitCoral,
+              action: _openDungeonPickerSheet,
+            );
             Navigator.of(context).pop();
             _openDungeonPickerSheet();
           },
@@ -5019,6 +5112,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   : null,
           onTap: () {
             _playTap();
+            _rememberActivity(
+              title: 'Careers & Jobs',
+              icon: Icons.work_rounded,
+              color: const Color(0xFF5CF2C7),
+              action: _openJobsSheet,
+            );
             Navigator.of(context).pop();
             _openJobsSheet();
           },
@@ -5113,6 +5212,27 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           },
         ),
         _SheetActionTile(
+          icon: Icons.casino_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Starlight Casino',
+          subtitle: _age < 18
+              ? 'Unlocks at Age 18 — Slot Machine, Blackjack 21, Neon Roulette & Dice'
+              : 'Play Slot Machine, Blackjack 21, Neon Roulette & High-Low Dice • ${_formatCash(_cash)}',
+          enabled: _age >= 18,
+          lockLabel: _age < 18 ? 'Age 18+' : null,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            _rememberActivity(
+              title: 'Starlight Casino',
+              icon: Icons.casino_rounded,
+              color: const Color(0xFFFFD166),
+              action: _openCasinoSheet,
+            );
+            Navigator.of(context).pop();
+            _openCasinoSheet();
+          },
+        ),
+        _SheetActionTile(
           icon: Icons.church_rounded,
           color: AppTheme.mutedText,
           title:
@@ -5120,6 +5240,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           subtitle: 'Visit departed family members & pay respects',
           onTap: () {
             _playTap();
+            _rememberActivity(
+              title: 'Morgue & Memorial',
+              icon: Icons.church_rounded,
+              color: AppTheme.mutedText,
+              action: () => _openMorgueSheet(fromBond: false),
+            );
             Navigator.of(context).pop();
             _openMorgueSheet(fromBond: false);
           },
@@ -5134,6 +5260,104 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             Navigator.of(context).pop();
             _confirmSurrenderDialog();
           },
+        ),
+      ],
+    );
+  }
+
+  void _openCasinoSheet() {
+    _playTap();
+    final bool hasLuckTrait = const {
+      'Phantom Luck',
+      'Glitch in Reality',
+    }.contains(_trait.name);
+
+    Future<void> launchGame(CasinoGameType type) async {
+      _playTap(ButtonSoundType.primary);
+      Navigator.of(context).pop();
+      final CasinoSessionResult? result =
+          await showDialog<CasinoSessionResult>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => CasinoGameDialog(
+          gameType: type,
+          startingCash: _cash,
+          hasLuckTrait: hasLuckTrait,
+          onCashChanged: (int newCash) {
+            if (!mounted) return;
+            setState(() => _cash = newCash.clamp(0, 999999999));
+          },
+        ),
+      );
+      if (!mounted || result == null) return;
+      setState(() => _cash = result.finalCash.clamp(0, 999999999));
+      if (result.roundsPlayed > 0) {
+        final int net = result.netDelta;
+        _applyChanges(
+          wealth: net >= 5000 ? 2 : (net > 0 ? 1 : 0),
+          title: net >= 0
+              ? 'Casino Win: ${result.gameName}'
+              : 'Casino Loss: ${result.gameName}',
+          detail: net > 0
+              ? 'Played ${result.roundsPlayed} round${result.roundsPlayed == 1 ? '' : 's'} of ${result.gameName} and walked away with +${_formatCash(net)} profit!'
+              : net == 0
+                  ? 'Played ${result.roundsPlayed} round${result.roundsPlayed == 1 ? '' : 's'} of ${result.gameName} and broke even.'
+                  : 'Played ${result.roundsPlayed} round${result.roundsPlayed == 1 ? '' : 's'} of ${result.gameName} and lost ${_formatCash(net.abs())}.',
+          accentColor: net >= 0 ? const Color(0xFF5CF2C7) : AppTheme.exitCoral,
+        );
+      } else {
+        _persistSave();
+      }
+    }
+
+    _showActionSheet(
+      title: 'Starlight Casino',
+      subtitle: hasLuckTrait
+          ? 'Balance: ${_formatCash(_cash)} • ${_trait.name} Luck Bonus Active!'
+          : 'Balance: ${_formatCash(_cash)} • Minimum bet \$100 — Gamble wisely!',
+      icon: Icons.casino_rounded,
+      accentColor: const Color(0xFFFFD166),
+      onBack: _openActivitiesSheet,
+      children: [
+        _SheetActionTile(
+          icon: Icons.casino_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Starlight Slot Machine',
+          costText: '\$100 – \$10,000 per spin',
+          effectText: 'Up to 20× Royal Crown Jackpot (👑×3)',
+          subtitle: _cash < 100 ? 'Not enough cash (Need \$100)' : '',
+          enabled: _cash >= 100,
+          onTap: () => launchGame(CasinoGameType.slots),
+        ),
+        _SheetActionTile(
+          icon: Icons.style_rounded,
+          color: const Color(0xFF5CF2C7),
+          title: 'Blackjack 21',
+          costText: '\$100 – \$10,000 per hand',
+          effectText: 'Hit, Stand & Double Down • 2.5× Natural Blackjack',
+          subtitle: _cash < 100 ? 'Not enough cash (Need \$100)' : '',
+          enabled: _cash >= 100,
+          onTap: () => launchGame(CasinoGameType.blackjack),
+        ),
+        _SheetActionTile(
+          icon: Icons.donut_large_rounded,
+          color: AppTheme.exitCoral,
+          title: 'Neon Roulette',
+          costText: '\$100 – \$10,000 per spin',
+          effectText: 'Red/Black/Even/Odd (2×) • Green 0 Jackpot (14×)',
+          subtitle: _cash < 100 ? 'Not enough cash (Need \$100)' : '',
+          enabled: _cash >= 100,
+          onTap: () => launchGame(CasinoGameType.roulette),
+        ),
+        _SheetActionTile(
+          icon: Icons.grid_view_rounded,
+          color: AppTheme.accentCyan,
+          title: 'High-Low Dice',
+          costText: '\$100 – \$10,000 per roll',
+          effectText: 'Low 2–6 (2×) • High 8–12 (2×) • Lucky 7 (5×)',
+          subtitle: _cash < 100 ? 'Not enough cash (Need \$100)' : '',
+          enabled: _cash >= 100,
+          onTap: () => launchGame(CasinoGameType.highLowDice),
         ),
       ],
     );
@@ -5877,6 +6101,21 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
         // SECTION 4: MORGUE & MEMORIAL
         const SizedBox(height: 8),
+        _SheetActionTile(
+          icon: Icons.casino_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Starlight Casino',
+          subtitle: _age < 18
+              ? 'Unlocks at Age 18 — Slot Machine, Blackjack 21, Neon Roulette & Dice'
+              : 'Play Slot Machine, Blackjack 21, Neon Roulette & High-Low Dice • ${_formatCash(_cash)}',
+          enabled: _age >= 18,
+          lockLabel: _age < 18 ? 'Age 18+' : null,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            _openCasinoSheet();
+          },
+        ),
         _SheetActionTile(
           icon: Icons.church_rounded,
           color: AppTheme.mutedText,
