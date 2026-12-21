@@ -17,7 +17,8 @@ void main() {
     expect(find.text('Exit'), findsOneWidget);
   });
 
-  testWidgets('Tapping Start plays the intro story before entering Another Life',
+  testWidgets(
+      'Tapping Start plays the intro story before entering Another Life',
       (WidgetTester tester) async {
     await tester.pumpWidget(const ResurrectionSimulationApp());
 
@@ -43,23 +44,29 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    // Fate roll screen shows rarity pool and Roll Fate button
-    expect(find.text('Roll Your Fate'), findsOneWidget);
-    expect(find.textContaining('Alien • MYTHIC'), findsOneWidget);
-    expect(find.textContaining('Hacker • EPIC'), findsOneWidget);
-    expect(find.textContaining('Priest • RARE'), findsOneWidget);
-    expect(find.textContaining('Royalty • COMMON'), findsOneWidget);
-    expect(find.textContaining('Poor • COMMON'), findsOneWidget);
+    // Role selection screen shows Royalty & Poor unlocked, other roles locked
+    expect(find.text('Choose Your Character'), findsOneWidget);
+    expect(find.byKey(const Key('select_origin_royalty')), findsOneWidget);
+    expect(find.byKey(const Key('select_origin_poor')), findsOneWidget);
+    expect(find.text('LOCKED'), findsNWidgets(3));
 
-    // Tap Roll Fate and let the roll animation finish
-    await tester.tap(find.byKey(const Key('roll_fate_button')));
-    await tester.pump(const Duration(seconds: 2));
+    // Select Royalty to preview identity & stats
+    await tester.tap(find.byKey(const Key('select_origin_royalty')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Scroll slightly so full identity & stats card is visible in 800x600 viewport
+    await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('NEW IDENTITY'), findsOneWidget);
     expect(find.byKey(const Key('first_name_field')), findsOneWidget);
     expect(find.byKey(const Key('surname_field')), findsOneWidget);
     expect(find.text('SIGNATURE POWER'), findsOneWidget);
     expect(find.text('CONNECTED UNIQUE TRAIT'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+    await tester.pump();
     expect(find.text('STARTING LIFE STATS'), findsOneWidget);
     expect(find.text('Intelligence'), findsOneWidget);
     expect(find.text('Skills'), findsOneWidget);
@@ -84,24 +91,32 @@ void main() {
 
     expect(find.text('Turned Age 1'), findsOneWidget);
 
-    // At Age 1, School items should show Age 5+ lock badge
+    // At Age 1, School hub shows Education & Campus and Classes & Training (Age 5+ lock)
     await tester.tap(find.byKey(const Key('dock_school_button')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Age 5+'), findsOneWidget);
+    expect(find.text('Education & Campus'), findsOneWidget);
+    expect(find.text('Classes & Training'), findsOneWidget);
+    expect(find.text('Age 5+'), findsNWidgets(2));
 
-    // Dismiss School sheet and open Activities to verify Dungeon (Age 10+)
+    // Dismiss School sheet and open Activities Category Hub
     await tester.tapAt(const Offset(10, 10));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byKey(const Key('dock_activities_button')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Royalty'), findsOneWidget);
+    expect(find.text('Gear & Market'), findsOneWidget);
+    expect(find.text('Adventure & Combat'), findsOneWidget);
+    expect(find.text('Career & Lifestyle'), findsOneWidget);
+
+    // Open Gear & Market category to verify Normal Store & Black Market
+    await tester.tap(find.text('Gear & Market'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Normal Store'), findsOneWidget);
     expect(find.text('Black Market'), findsOneWidget);
-    expect(find.textContaining('Enter Dungeon'), findsOneWidget);
-    expect(find.text('Age 10+'), findsAtLeastNWidgets(2));
-    expect(find.textContaining('Careers & Jobs'), findsOneWidget);
 
     // Dismiss Activities and open Bond to verify random family members
     await tester.tapAt(const Offset(10, 10));

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/app_settings.dart';
+import '../models/isekai_combat.dart';
 import '../models/life_choice.dart';
 import '../services/save_service.dart';
 import '../services/sound_service.dart';
@@ -312,6 +313,36 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   int? _hairColorIndex;
   int? _outfitStyle;
   int? _accessoryStyle;
+  List<String> _ownedSkillIds = [];
+  List<String> _equippedSkillIds = [];
+  List<String> _ownedEquipmentIds = [];
+  String? _equippedWeaponId;
+  String? _equippedArmorId;
+  String? _equippedRelicId;
+
+  List<CombatSkill> get _resolvedEquippedSkills {
+    final List<CombatSkill> defaults = defaultSkillsForOrigin(_origin.id);
+    if (_equippedSkillIds.isEmpty) return defaults;
+    final List<CombatSkill> resolved = [];
+    for (final id in _equippedSkillIds) {
+      final CombatSkill? s = findCombatSkillById(id, _origin.id);
+      if (s != null) resolved.add(s);
+    }
+    return resolved.isNotEmpty ? resolved : defaults;
+  }
+
+  List<CombatSkill> get _allOwnedSkills {
+    final List<CombatSkill> defaults = defaultSkillsForOrigin(_origin.id);
+    final Set<String> seen = {for (final s in defaults) s.id};
+    final List<CombatSkill> list = List<CombatSkill>.of(defaults);
+    for (final id in _ownedSkillIds) {
+      if (seen.add(id)) {
+        final CombatSkill? s = findCombatSkillById(id, _origin.id);
+        if (s != null) list.add(s);
+      }
+    }
+    return list;
+  }
   String? _lastActivityTitle;
   IconData? _lastActivityIcon;
   Color? _lastActivityColor;
@@ -430,6 +461,14 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       _hairColorIndex = save.hairColorIndex;
       _outfitStyle = save.outfitStyle;
       _accessoryStyle = save.accessoryStyle;
+      _ownedSkillIds = List<String>.of(save.ownedSkillIds);
+      _equippedSkillIds = save.equippedSkillIds.isNotEmpty
+          ? List<String>.of(save.equippedSkillIds)
+          : defaultSkillsForOrigin(_origin.id).map((s) => s.id).toList();
+      _ownedEquipmentIds = List<String>.of(save.ownedEquipmentIds);
+      _equippedWeaponId = save.equippedWeaponId;
+      _equippedArmorId = save.equippedArmorId;
+      _equippedRelicId = save.equippedRelicId;
       _isGuildMember = save.isGuildMember;
       _guildRank = save.guildRank;
       _guildParty = List<String>.of(save.guildParty);
@@ -550,6 +589,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       _schoolPeople = [];
       _inventory = [_startingLandForOrigin(_origin.id)];
       _conqueredKingdoms = [];
+      _equippedSkillIds =
+          defaultSkillsForOrigin(_origin.id).map((s) => s.id).toList();
+      _ownedSkillIds = List<String>.of(_equippedSkillIds);
+      _ownedEquipmentIds = [];
       final String familySummary =
           _family.map((m) => '${m.relation} (${m.name})').join(', ');
       _logs = [
@@ -681,6 +724,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           hairColorIndex: _hairColorIndex,
           outfitStyle: _outfitStyle,
           accessoryStyle: _accessoryStyle,
+          ownedSkillIds: _ownedSkillIds,
+          equippedSkillIds: _equippedSkillIds,
+          ownedEquipmentIds: _ownedEquipmentIds,
+          equippedWeaponId: _equippedWeaponId,
+          equippedArmorId: _equippedArmorId,
+          equippedRelicId: _equippedRelicId,
         ),
       ),
     );
@@ -3357,34 +3406,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       _showLockedByJailNotice('School');
       return;
     }
-    final bool hasActions = _actionsLeftThisYear > 0;
-    final bool canStudy = _age >= 5 && hasActions && _cash >= 50;
-    final bool canClub = _age >= 10 && hasActions && _cash >= 120;
-    final bool canTrainPower = _age >= 12 && hasActions && _cash >= 250;
     final _AcademyOption? academy = _currentAcademy;
-
-    final int intGain = academy?.studyIntBonus ?? 3;
-    final int skillGain = academy?.studySkillBonus ?? 2;
-    final int manaGain = academy?.studyManaBonus ?? 0;
-    final String studyEffectText = manaGain > 0
-        ? '+$intGain Intelligence • +$skillGain Skills • +$manaGain Mana'
-        : '+$intGain Intelligence • +$skillGain Skills';
-    final String studyBonusText = '-3 Health • $studyEffectText';
-
-    Widget sectionLabel(String text, Color color) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 6, bottom: 8),
-        child: Text(
-          AppStrings.t(text),
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            color: color,
-            letterSpacing: 1.4,
-          ),
-        ),
-      );
-    }
 
     Widget stageChip({
       required String label,
@@ -3455,7 +3477,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       children: [
         // 3-Stage Academic Progress Bar
         Padding(
-          padding: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.only(bottom: 12),
           child: Row(
             children: [
               stageChip(
@@ -3481,8 +3503,49 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             ],
           ),
         ),
+        _SheetActionTile(
+          icon: Icons.school_rounded,
+          color: AppTheme.accentLavender,
+          title: 'Education & Campus',
+          subtitle: _age < 5
+              ? 'Unlocks at Age 5 • School Bonds & Final Academy selection'
+              : 'School Bonds (${_schoolPeople.length}) & Choose Final Academy',
+          enabled: _age >= 5,
+          lockLabel: _age < 5 ? 'Age 5+' : null,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openSchoolCampusCategorySheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.menu_book_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Classes & Training',
+          subtitle: _age < 5
+              ? 'Unlocks at Age 5 • Study Hard, Tactics Club & Secret Mana Training'
+              : 'Study Hard, Tactics & Debate Club, and Secret Mana Training',
+          enabled: _age >= 5,
+          lockLabel: _age < 5 ? 'Age 5+' : null,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openSchoolClassesCategorySheet();
+          },
+        ),
+      ],
+    );
+  }
 
-        sectionLabel('EDUCATION & CAMPUS', AppTheme.accentLavender),
+  void _openSchoolCampusCategorySheet() {
+    final _AcademyOption? academy = _currentAcademy;
+    _showActionSheet(
+      title: 'Education & Campus',
+      subtitle: academy?.name ?? 'School & Academy',
+      icon: Icons.school_rounded,
+      accentColor: AppTheme.accentLavender,
+      onBack: _openSchoolSheet,
+      children: [
         if (_age >= 5 && _schoolPeople.isNotEmpty)
           _SheetActionTile(
             icon: Icons.groups_2_rounded,
@@ -3519,8 +3582,33 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _openAcademyPickerSheet();
           },
         ),
+      ],
+    );
+  }
 
-        sectionLabel('CLASSES & TRAINING', AppTheme.accentCyan),
+  void _openSchoolClassesCategorySheet() {
+    final bool hasActions = _actionsLeftThisYear > 0;
+    final bool canStudy = _age >= 5 && hasActions && _cash >= 50;
+    final bool canClub = _age >= 10 && hasActions && _cash >= 120;
+    final bool canTrainPower = _age >= 12 && hasActions && _cash >= 250;
+    final _AcademyOption? academy = _currentAcademy;
+
+    final int intGain = academy?.studyIntBonus ?? 3;
+    final int skillGain = academy?.studySkillBonus ?? 2;
+    final int manaGain = academy?.studyManaBonus ?? 0;
+    final String studyEffectText = manaGain > 0
+        ? '+$intGain Intelligence • +$skillGain Skills • +$manaGain Mana'
+        : '+$intGain Intelligence • +$skillGain Skills';
+    final String studyBonusText = '-3 Health • $studyEffectText';
+
+    _showActionSheet(
+      title: 'Classes & Training',
+      subtitle:
+          '${academy?.name ?? 'School'} • Actions left: $_actionsLeftThisYear/$_maxActionsPerYear',
+      icon: Icons.menu_book_rounded,
+      accentColor: AppTheme.accentCyan,
+      onBack: _openSchoolSheet,
+      children: [
         _SheetActionTile(
           icon: Icons.menu_book_rounded,
           color: AppTheme.accentCyan,
@@ -4695,16 +4783,79 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
   void _openPowersSheet() {
     _playTap();
+    _showActionSheet(
+      title: 'Powers & Grimoires (${_stats.powers}/100 Mana)',
+      subtitle: _age < 8
+          ? 'Your signature power awakens at Age 8 — Mana grows as you age up!'
+          : _origin.signaturePower.description,
+      icon: _origin.signaturePower.icon,
+      accentColor: _origin.accentColor,
+      children: [
+        _SheetActionTile(
+          icon: _origin.signaturePower.icon,
+          color: _origin.accentColor,
+          title: '${_origin.signaturePower.name} Abilities',
+          subtitle: _age < 8
+              ? 'Unlocks at Age 8 • Use your signature role abilities once per year'
+              : _powerUsedThisYear
+                  ? 'Recharging — tap + Age to use again next year'
+                  : 'Cast your signature ${_origin.name} powers using Mana',
+          enabled: _age >= 8,
+          lockLabel: _age < 8 ? 'Age 8+' : null,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            _openSignaturePowerActionsSheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.military_tech_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Skill Set & Equipment Loadout',
+          subtitle: _age < 10
+              ? 'Unlocks at Age 10 • Equip your 4 Dungeon Skills & Sword/Armor/Relic'
+              : 'Skills: ${_resolvedEquippedSkills.length}/4 • Gear: ${[
+                  _equippedWeaponId,
+                  _equippedArmorId,
+                  _equippedRelicId,
+                ].where((e) => e != null).length}/3 equipped',
+          enabled: _age >= 10,
+          lockLabel: _age < 10 ? 'Age 10+' : null,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openLoadoutSheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.auto_stories_rounded,
+          color: AppTheme.accentLavender,
+          title: 'Grimoire & Armory Store',
+          subtitle: _age < 10
+              ? 'Unlocks at Age 10 • Learn new Isekai Grimoire fighting skills & gear'
+              : 'Buy new Grimoire spells, swords, armor & relics • ${_formatCash(_cash)}',
+          enabled: _age >= 10,
+          lockLabel: _age < 10 ? 'Age 10+' : null,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openGrimoireArmorySheet();
+          },
+        ),
+      ],
+    );
+  }
+
+  void _openSignaturePowerActionsSheet() {
     final List<_PowerAction> actions = _powerActionsForOrigin();
     _showActionSheet(
       title: '${_origin.signaturePower.name} (${_stats.powers}/100 Mana)',
-      subtitle: _age < 8
-          ? 'Your power awakens at Age 8 — Mana grows as you age up!'
-          : _powerUsedThisYear
-              ? 'Power recharging — tap + Age to use again next year.'
-              : _origin.signaturePower.description,
+      subtitle: _powerUsedThisYear
+          ? 'Power recharging — tap + Age to use again next year.'
+          : _origin.signaturePower.description,
       icon: _origin.signaturePower.icon,
       accentColor: _origin.accentColor,
+      onBack: _openPowersSheet,
       children: actions.map((action) {
         final bool meetsAge = _age >= action.minAge;
         final bool hasMana = _stats.powers >= action.manaCost;
@@ -4884,25 +5035,6 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       _showLockedByJailNotice('Activities');
       return;
     }
-    final bool hasActions = _actionsLeftThisYear > 0;
-    final bool canRest = !_restedThisYear && hasActions && _cash >= 40;
-    final bool canTrain = _age >= 6 && hasActions && _cash >= 80;
-    final bool canContract = _age >= 18 && hasActions && _cash >= 200;
-
-    Widget sectionLabel(String text, Color color) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 6, bottom: 8),
-        child: Text(
-          AppStrings.t(text),
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            color: color,
-            letterSpacing: 1.4,
-          ),
-        ),
-      );
-    }
 
     _showActionSheet(
       title: 'Activities & Life',
@@ -4911,8 +5043,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       icon: Icons.explore_rounded,
       accentColor: AppTheme.accentLavender,
       children: [
-        if (_lastActivityTitle != null && _lastActivityAction != null) ...[
-          sectionLabel('RECENT', _lastActivityColor ?? AppTheme.accentCyan),
+        if (_lastActivityTitle != null && _lastActivityAction != null)
           _SheetActionTile(
             icon: _lastActivityIcon ?? Icons.history_rounded,
             color: _lastActivityColor ?? AppTheme.accentCyan,
@@ -4924,17 +5055,14 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               _lastActivityAction?.call();
             },
           ),
-        ],
-        if (_isActiveRoyal) ...[
-          sectionLabel('ROYALTY', const Color(0xFFFFD166)),
+        if (_isActiveRoyal)
           _SheetActionTile(
             icon: Icons.account_balance_rounded,
             color: const Color(0xFFFFD166),
-            title:
-                'Royal Government (Approval $_royalApproval% • Defense $_kingdomDefense)',
+            title: 'Royalty',
             subtitle: _age < 14
-                ? 'Rule the kingdom starting at Age 14 (Defense, Taxes, Marriage, Chess War)'
-                : 'Manage Defense, Taxes, Marriage, Conquered Kingdoms & Chess War',
+                ? 'Unlocks at Age 14 • Kingdom Defense, Cities, Taxes, Marriage & Chess War'
+                : 'Approval $_royalApproval% • Defense $_kingdomDefense • $_cityCount ${_cityCount == 1 ? 'City' : 'Cities'}',
             enabled: _age >= 14,
             lockLabel: _age < 14 ? 'Age 14+' : null,
             onTap: () {
@@ -4949,16 +5077,62 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               _openRoyalGovernmentSheet();
             },
           ),
-        ],
+        _SheetActionTile(
+          icon: Icons.storefront_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Gear & Market',
+          subtitle:
+              'Inventory ($_totalInventoryCount), Normal Store, Black Market, Real Estate & Transport',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openGearMarketCategorySheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.local_fire_department_rounded,
+          color: AppTheme.exitCoral,
+          title: 'Adventure & Combat',
+          subtitle: _age < 10
+              ? 'Unlocks at Age 10 • Grimoire Store, Equipment Loadout, Guild & Dungeons'
+              : 'Grimoire & Armory, Skill Loadout, Guild ($_guildRank) & Isekai Dungeons',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openAdventureCombatCategorySheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.explore_rounded,
+          color: AppTheme.accentLavender,
+          title: 'Career & Lifestyle',
+          subtitle:
+              'Jobs, Training, Rest, Dress Up Salon, Neon Club, Casino, Morgue & Surrender',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openCareerLifestyleCategorySheet();
+          },
+        ),
+      ],
+    );
+  }
 
-        sectionLabel('GEAR & MARKET', AppTheme.accentCyan),
+  void _openGearMarketCategorySheet() {
+    _showActionSheet(
+      title: 'Gear & Market',
+      subtitle: 'Balance: ${_formatCash(_cash)} • Age $_age',
+      icon: Icons.storefront_rounded,
+      accentColor: AppTheme.accentCyan,
+      onBack: _openActivitiesSheet,
+      children: [
         _SheetActionTile(
           icon: Icons.inventory_2_rounded,
           color: AppTheme.accentCyan,
           title: 'Inventory ($_totalInventoryCount)',
           subtitle: _inventory.isEmpty
               ? 'No items yet — buy from Store, loot Dungeons, or steal!'
-              : 'Use or sell your Land, bought, stolen, and looted items',
+              : 'Use or sell your Land, Vehicles, bought, stolen, and looted items',
           onTap: () {
             _playTap();
             _rememberActivity(
@@ -5053,8 +5227,66 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _openTransportSheet();
           },
         ),
+      ],
+    );
+  }
 
-        sectionLabel('ADVENTURE & COMBAT', AppTheme.exitCoral),
+  void _openAdventureCombatCategorySheet() {
+    final bool hasActions = _actionsLeftThisYear > 0;
+    _showActionSheet(
+      title: 'Adventure & Combat',
+      subtitle:
+          'Rank: $_guildRank • Actions left: $_actionsLeftThisYear/$_maxActionsPerYear',
+      icon: Icons.local_fire_department_rounded,
+      accentColor: AppTheme.exitCoral,
+      onBack: _openActivitiesSheet,
+      children: [
+        _SheetActionTile(
+          icon: Icons.auto_stories_rounded,
+          color: AppTheme.accentLavender,
+          title: 'Grimoire & Armory Store',
+          subtitle: _age < 10
+              ? 'Unlocks at Age 10 — buy Grimoire Fighting Skills, Swords, Armor & Relics!'
+              : 'Buy Isekai Grimoire Skills, Weapons, Armor & Relics • ${_formatCash(_cash)}',
+          enabled: _age >= 10,
+          lockLabel: _age < 10 ? 'Age 10+' : null,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            _rememberActivity(
+              title: 'Grimoire & Armory Store',
+              icon: Icons.auto_stories_rounded,
+              color: AppTheme.accentLavender,
+              action: _openGrimoireArmorySheet,
+            );
+            Navigator.of(context).pop();
+            _openGrimoireArmorySheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.military_tech_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Skill Set & Equipment Loadout',
+          subtitle: _age < 10
+              ? 'Unlocks at Age 10 — customize your 4 Dungeon Skills & Sword/Armor/Relic'
+              : 'Skills: ${_resolvedEquippedSkills.length}/4 • Gear: ${[
+                  _equippedWeaponId,
+                  _equippedArmorId,
+                  _equippedRelicId,
+                ].where((e) => e != null).length}/3 equipped',
+          enabled: _age >= 10,
+          lockLabel: _age < 10 ? 'Age 10+' : null,
+          onTap: () {
+            _playTap();
+            _rememberActivity(
+              title: 'Skill Set & Equipment Loadout',
+              icon: Icons.military_tech_rounded,
+              color: const Color(0xFFFFD166),
+              action: _openLoadoutSheet,
+            );
+            Navigator.of(context).pop();
+            _openLoadoutSheet();
+          },
+        ),
         _SheetActionTile(
           icon: Icons.shield_rounded,
           color: const Color(0xFF5CF2C7),
@@ -5092,7 +5324,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               ? 'No actions left this year — tap + Age'
               : _age < 10
                   ? 'Unlocks at Age 10 — battle through 3 stages & Bosses!'
-                  : 'Fight monsters with Normal Attack, ${_origin.signaturePower.name} & your Team!',
+                  : 'Fight monsters with your Grimoire Skill Set, Equipment & Overdrive!',
           enabled: _age >= 10 && hasActions,
           lockLabel: _age < 10 ? 'Age 10+' : null,
           onTap: () {
@@ -5107,8 +5339,24 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _openDungeonPickerSheet();
           },
         ),
+      ],
+    );
+  }
 
-        sectionLabel('CAREER & LIFESTYLE', AppTheme.accentLavender),
+  void _openCareerLifestyleCategorySheet() {
+    final bool hasActions = _actionsLeftThisYear > 0;
+    final bool canRest = !_restedThisYear && hasActions && _cash >= 40;
+    final bool canTrain = _age >= 6 && hasActions && _cash >= 80;
+    final bool canContract = _age >= 18 && hasActions && _cash >= 200;
+
+    _showActionSheet(
+      title: 'Career & Lifestyle',
+      subtitle:
+          'Age $_age • Actions left: $_actionsLeftThisYear/$_maxActionsPerYear',
+      icon: Icons.explore_rounded,
+      accentColor: AppTheme.accentLavender,
+      onBack: _openActivitiesSheet,
+      children: [
         _SheetActionTile(
           icon: Icons.work_rounded,
           color: _isActiveRoyal ? AppTheme.mutedText : const Color(0xFF5CF2C7),
@@ -5321,6 +5569,332 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _confirmSurrenderDialog();
           },
         ),
+      ],
+    );
+  }
+
+  void _openGrimoireArmorySheet() {
+    _playTap();
+    Widget sectionLabel(String text, Color color) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 8),
+        child: Text(
+          AppStrings.t(text),
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            color: color,
+            letterSpacing: 1.4,
+          ),
+        ),
+      );
+    }
+
+    _showActionSheet(
+      title: 'Grimoire & Armory Store',
+      subtitle:
+          'Learn Isekai fighting skills & forge swords, armor & relics • Balance: ${_formatCash(_cash)}',
+      icon: Icons.auto_stories_rounded,
+      accentColor: AppTheme.accentLavender,
+      onBack: _openActivitiesSheet,
+      children: [
+        sectionLabel('GRIMOIRE FIGHTING SKILLS', AppTheme.accentLavender),
+        ...kGrimoireStoreSkills.map((skill) {
+          final bool owned = _ownedSkillIds.contains(skill.id);
+          final bool canAfford = _cash >= skill.price;
+          return _SheetActionTile(
+            icon: Icons.auto_stories_rounded,
+            color: owned ? const Color(0xFF5CF2C7) : skill.element.color,
+            title: owned
+                ? '${skill.name} (Owned)'
+                : '${skill.name}  [${skill.rarityLabel}]',
+            costText: owned ? 'Learned' : _formatCash(skill.price),
+            effectText:
+                '${skill.element.label} • ${skill.manaCost} MP • PWR ${skill.power} • ${skill.description}',
+            subtitle: owned
+                ? 'Equip in Skill Set & Equipment Loadout'
+                : !canAfford
+                    ? 'Not enough cash'
+                    : '',
+            enabled: !owned && canAfford,
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              setState(() {
+                _ownedSkillIds.add(skill.id);
+                if (_equippedSkillIds.length < 4 &&
+                    !_equippedSkillIds.contains(skill.id)) {
+                  _equippedSkillIds.add(skill.id);
+                }
+              });
+              _applyChanges(
+                cash: -skill.price,
+                intelligence: 1,
+                title: 'Learned Grimoire: ${skill.name}!',
+                detail:
+                    'Purchased ${skill.name} (${skill.element.label}) for ${_formatCash(skill.price)}! Open Skill Set & Equipment Loadout to equip or swap it into your 4 Dungeon slots.',
+                accentColor: skill.element.color,
+              );
+            },
+          );
+        }),
+        sectionLabel('ARMORY: WEAPONS, ARMOR & RELICS', const Color(0xFFFFD166)),
+        ...kArmoryEquipment.map((eq) {
+          final bool owned = _ownedEquipmentIds.contains(eq.id);
+          final bool canAfford = _cash >= eq.price;
+          return _SheetActionTile(
+            icon: eq.slot.icon,
+            color: owned ? const Color(0xFF5CF2C7) : eq.color,
+            title: owned
+                ? '${eq.name} (Owned)'
+                : '${eq.name}  [${eq.slot.label} • ${eq.rarityLabel}]',
+            costText: owned ? 'Owned' : _formatCash(eq.price),
+            effectText: eq.statsSummary,
+            subtitle: owned
+                ? 'Equip in Skill Set & Equipment Loadout'
+                : !canAfford
+                    ? 'Not enough cash'
+                    : '',
+            enabled: !owned && canAfford,
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              setState(() {
+                _ownedEquipmentIds.add(eq.id);
+                // Auto-equip if that slot is currently empty!
+                if (eq.slot == EquipmentSlot.weapon &&
+                    _equippedWeaponId == null) {
+                  _equippedWeaponId = eq.id;
+                } else if (eq.slot == EquipmentSlot.armor &&
+                    _equippedArmorId == null) {
+                  _equippedArmorId = eq.id;
+                } else if (eq.slot == EquipmentSlot.relic &&
+                    _equippedRelicId == null) {
+                  _equippedRelicId = eq.id;
+                }
+              });
+              _applyChanges(
+                cash: -eq.price,
+                wealth: eq.price >= 5000 ? 2 : 1,
+                title: 'Forged ${eq.name}!',
+                detail:
+                    'Bought ${eq.name} (${eq.slot.label}) for ${_formatCash(eq.price)}! (${eq.statsSummary})',
+                accentColor: eq.color,
+              );
+            },
+          );
+        }),
+      ],
+    );
+  }
+
+  void _openLoadoutSheet() {
+    _playTap();
+    final EquipmentItem? weapon = findEquipmentById(_equippedWeaponId);
+    final EquipmentItem? armor = findEquipmentById(_equippedArmorId);
+    final EquipmentItem? relic = findEquipmentById(_equippedRelicId);
+    final int totalAtk = (weapon?.atkBonus ?? 0) + (relic?.atkBonus ?? 0);
+    final int totalDef = (armor?.defBonus ?? 0) + (relic?.defBonus ?? 0);
+    final int totalHp = (armor?.hpBonus ?? 0) + (relic?.hpBonus ?? 0);
+    final int totalMp = (weapon?.mpBonus ?? 0) + (relic?.mpBonus ?? 0);
+    final List<CombatSkill> activeSkills = _resolvedEquippedSkills;
+
+    Widget sectionLabel(String text, Color color) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 8),
+        child: Text(
+          AppStrings.t(text),
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            color: color,
+            letterSpacing: 1.4,
+          ),
+        ),
+      );
+    }
+
+    _showActionSheet(
+      title: 'Skill Set & Equipment Loadout',
+      subtitle:
+          'Gear Bonus: +$totalAtk ATK • +$totalDef DEF • +$totalHp HP • +$totalMp MP',
+      icon: Icons.military_tech_rounded,
+      accentColor: const Color(0xFFFFD166),
+      onBack: _openActivitiesSheet,
+      children: [
+        sectionLabel('EQUIPPED GEAR (TAP TO CHANGE)', const Color(0xFFFFD166)),
+        for (final EquipmentSlot slot in EquipmentSlot.values) ...[
+          Builder(
+            builder: (_) {
+              final EquipmentItem? current = switch (slot) {
+                EquipmentSlot.weapon => weapon,
+                EquipmentSlot.armor => armor,
+                EquipmentSlot.relic => relic,
+              };
+              return _SheetActionTile(
+                icon: slot.icon,
+                color: current?.color ?? AppTheme.mutedText,
+                title: '${slot.label}: ${current?.name ?? 'Empty'}',
+                subtitle: current != null
+                    ? '${current.statsSummary} • Tap to swap or unequip'
+                    : 'Tap to equip owned ${slot.label} (Buy in Grimoire & Armory Store)',
+                onTap: () {
+                  _playTap();
+                  Navigator.of(context).pop();
+                  _openEquipmentSlotPicker(slot);
+                },
+              );
+            },
+          ),
+        ],
+        sectionLabel(
+          'ACTIVE DUNGEON SKILL SET (${activeSkills.length}/4)',
+          AppTheme.accentLavender,
+        ),
+        ...List.generate(4, (slotIdx) {
+          final CombatSkill? skill =
+              slotIdx < activeSkills.length ? activeSkills[slotIdx] : null;
+          return _SheetActionTile(
+            icon: Icons.auto_stories_rounded,
+            color: skill?.element.color ?? AppTheme.mutedText,
+            title: skill != null
+                ? 'Slot ${slotIdx + 1}: ${skill.name}'
+                : 'Slot ${slotIdx + 1}: Empty',
+            subtitle: skill != null
+                ? '${skill.element.label} • ${skill.manaCost} MP • PWR ${skill.power} • Tap to replace or remove'
+                : 'Tap to equip a learned Grimoire skill',
+            onTap: () {
+              _playTap();
+              Navigator.of(context).pop();
+              _openSkillSlotPicker(slotIdx);
+            },
+          );
+        }),
+      ],
+    );
+  }
+
+  void _openEquipmentSlotPicker(EquipmentSlot slot) {
+    final List<EquipmentItem> ownedForSlot = kArmoryEquipment
+        .where((e) => e.slot == slot && _ownedEquipmentIds.contains(e.id))
+        .toList();
+    final String? currentId = switch (slot) {
+      EquipmentSlot.weapon => _equippedWeaponId,
+      EquipmentSlot.armor => _equippedArmorId,
+      EquipmentSlot.relic => _equippedRelicId,
+    };
+
+    _showActionSheet(
+      title: 'Select ${slot.label}',
+      subtitle: ownedForSlot.isEmpty
+          ? 'No ${slot.label.toLowerCase()} owned yet — visit Grimoire & Armory Store!'
+          : 'Tap an item to equip it for Dungeon battles',
+      icon: slot.icon,
+      accentColor: const Color(0xFFFFD166),
+      onBack: _openLoadoutSheet,
+      children: [
+        if (currentId != null)
+          _SheetActionTile(
+            icon: Icons.remove_circle_outline_rounded,
+            color: AppTheme.exitCoral,
+            title: 'Unequip ${slot.label}',
+            subtitle: 'Leave this gear slot empty',
+            onTap: () {
+              _playTap();
+              Navigator.of(context).pop();
+              setState(() {
+                if (slot == EquipmentSlot.weapon) _equippedWeaponId = null;
+                if (slot == EquipmentSlot.armor) _equippedArmorId = null;
+                if (slot == EquipmentSlot.relic) _equippedRelicId = null;
+              });
+              _persistSave();
+              _openLoadoutSheet();
+            },
+          ),
+        ...ownedForSlot.map((eq) {
+          final bool equipped = eq.id == currentId;
+          return _SheetActionTile(
+            icon: eq.slot.icon,
+            color: equipped ? const Color(0xFF5CF2C7) : eq.color,
+            title: equipped ? '${eq.name} (Equipped)' : eq.name,
+            subtitle: eq.statsSummary,
+            enabled: !equipped,
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              setState(() {
+                if (slot == EquipmentSlot.weapon) _equippedWeaponId = eq.id;
+                if (slot == EquipmentSlot.armor) _equippedArmorId = eq.id;
+                if (slot == EquipmentSlot.relic) _equippedRelicId = eq.id;
+              });
+              _persistSave();
+              _openLoadoutSheet();
+            },
+          );
+        }),
+      ],
+    );
+  }
+
+  void _openSkillSlotPicker(int slotIdx) {
+    final List<CombatSkill> owned = _allOwnedSkills;
+    final List<String> currentIds =
+        _resolvedEquippedSkills.map((s) => s.id).toList();
+    final bool hasSkillInSlot = slotIdx < currentIds.length;
+
+    _showActionSheet(
+      title: 'Edit Skill Slot ${slotIdx + 1}',
+      subtitle: 'Replace with any learned skill or remove from this slot',
+      icon: Icons.auto_stories_rounded,
+      accentColor: AppTheme.accentLavender,
+      onBack: _openLoadoutSheet,
+      children: [
+        if (hasSkillInSlot && currentIds.length > 1)
+          _SheetActionTile(
+            icon: Icons.remove_circle_outline_rounded,
+            color: AppTheme.exitCoral,
+            title: 'Remove Skill from Slot ${slotIdx + 1}',
+            subtitle: 'Free up this slot (must keep at least 1 skill equipped)',
+            onTap: () {
+              _playTap();
+              Navigator.of(context).pop();
+              setState(() {
+                final List<String> next = List<String>.of(currentIds)
+                  ..removeAt(slotIdx);
+                _equippedSkillIds = next;
+              });
+              _persistSave();
+              _openLoadoutSheet();
+            },
+          ),
+        ...owned.map((skill) {
+          final bool alreadyEquipped = currentIds.contains(skill.id);
+          return _SheetActionTile(
+            icon: Icons.auto_stories_rounded,
+            color: alreadyEquipped
+                ? const Color(0xFF5CF2C7)
+                : skill.element.color,
+            title: alreadyEquipped ? '${skill.name} (Equipped)' : skill.name,
+            subtitle:
+                '${skill.element.label} • ${skill.manaCost} MP • PWR ${skill.power} • ${skill.description}',
+            enabled: !alreadyEquipped,
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              setState(() {
+                final List<String> next = List<String>.of(currentIds);
+                if (slotIdx < next.length) {
+                  next[slotIdx] = skill.id;
+                } else {
+                  next.add(skill.id);
+                }
+                _equippedSkillIds = next;
+              });
+              _persistSave();
+              _openLoadoutSheet();
+            },
+          );
+        }),
       ],
     );
   }
@@ -6567,9 +7141,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
   void _openBondSheet() {
     _playTap();
-    final List<_FamilyMember> livingFamily =
-        _family.where((m) => m.isAlive).toList()
-          ..sort((a, b) => _bondPriority(a).compareTo(_bondPriority(b)));
+    final int livingFamilyCount = _family.where((m) => m.isAlive).length;
     final int livingSchoolCount = _schoolPeople.where((p) => p.isAlive).length;
     final int deceasedCount = _family.where((m) => !m.isAlive).length +
         _schoolPeople.where((p) => !p.isAlive).length;
@@ -6578,24 +7150,88 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         : _guildParty;
 
     _showActionSheet(
-      title: 'Bonds • Family (${livingFamily.length})',
-      subtitle: 'Connect with your Family, School, and Dungeon Party.',
+      title: 'Bonds • Family ($livingFamilyCount)',
+      subtitle: 'Choose a group to view & interact with people in your life.',
       icon: Icons.favorite_rounded,
       accentColor: AppTheme.exitCoral,
       children: [
-        // SECTION 1: FAMILY
-        const Padding(
-          padding: EdgeInsets.only(bottom: 8),
-          child: Text(
-            'FAMILY',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: AppTheme.exitCoral,
-              letterSpacing: 1.4,
-            ),
-          ),
+        _SheetActionTile(
+          icon: Icons.favorite_rounded,
+          color: AppTheme.exitCoral,
+          title: 'Family & Friends ($livingFamilyCount)',
+          subtitle:
+              'Spouse, Children, Parents, Siblings, Partners & Friends',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openFamilyBondsCategorySheet();
+          },
         ),
+        _SheetActionTile(
+          icon: _currentAcademy?.icon ?? Icons.school_rounded,
+          color: _currentAcademy?.accentColor ?? AppTheme.accentCyan,
+          title: _schoolPeople.isEmpty
+              ? 'School Bonds (Unlocks at Age 5)'
+              : 'School Bonds ($livingSchoolCount)',
+          subtitle: _schoolPeople.isEmpty
+              ? 'Not enrolled in school yet (starts at Age 5)'
+              : '${_currentAcademy?.name ?? 'School'} • Principal, Teachers & Classmates',
+          enabled: _schoolPeople.isNotEmpty,
+          lockLabel: _schoolPeople.isEmpty ? 'Age 5+' : null,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openSchoolBondsSheet(fromSchool: false);
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.shield_rounded,
+          color: const Color(0xFF5CF2C7),
+          title: _isActiveRoyal
+              ? 'Royal Vanguard Party (${partyNames.length})'
+              : 'Guild Party (${partyNames.length}/2)',
+          subtitle: _age < 10
+              ? 'Unlocks at Age 10 • Dungeon combat allies'
+              : partyNames.isEmpty
+                  ? 'No party allies yet — visit Adventurers Guild to recruit'
+                  : 'Spar & coordinate tactics with ${partyNames.join(', ')}',
+          enabled: _age >= 10,
+          lockLabel: _age < 10 ? 'Age 10+' : null,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openPartyBondsCategorySheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.church_rounded,
+          color: AppTheme.mutedText,
+          title: 'Morgue & Memorial ($deceasedCount)',
+          subtitle: deceasedCount == 0
+              ? 'No deceased family or acquaintances yet'
+              : 'View departed family members & pay respects',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openMorgueSheet(fromBond: true);
+          },
+        ),
+      ],
+    );
+  }
+
+  void _openFamilyBondsCategorySheet() {
+    final List<_FamilyMember> livingFamily =
+        _family.where((m) => m.isAlive).toList()
+          ..sort((a, b) => _bondPriority(a).compareTo(_bondPriority(b)));
+
+    _showActionSheet(
+      title: 'Family & Friends (${livingFamily.length})',
+      subtitle: 'Tap anyone to hug, talk, date, gift, propose, or fight.',
+      icon: Icons.favorite_rounded,
+      accentColor: AppTheme.exitCoral,
+      onBack: _openBondSheet,
+      children: [
         ...livingFamily.map((member) {
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -6704,78 +7340,31 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             ),
           );
         }),
+      ],
+    );
+  }
 
-        // SECTION 2: SCHOOL
-        const SizedBox(height: 8),
-        const Padding(
-          padding: EdgeInsets.only(bottom: 8),
-          child: Text(
-            'SCHOOL',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: AppTheme.accentCyan,
-              letterSpacing: 1.4,
-            ),
-          ),
-        ),
-        if (_schoolPeople.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            margin: const EdgeInsets.only(bottom: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              color: AppTheme.deepNight.withValues(alpha: 0.5),
-              border: Border.all(color: Colors.white12),
-            ),
-            child: const Text(
-              'Not enrolled in school yet (starts at Age 5).',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
-            ),
-          )
-        else
-          _SheetActionTile(
-            icon: _currentAcademy?.icon ?? Icons.school_rounded,
-            color: _currentAcademy?.accentColor ?? AppTheme.accentCyan,
-            title:
-                '${_currentAcademy?.name ?? 'School'} ($livingSchoolCount people)',
-            subtitle:
-                'Principal, Teachers & Classmates — tap to view & interact',
-            onTap: () {
-              _playTap();
-              Navigator.of(context).pop();
-              _openSchoolBondsSheet(fromSchool: false);
-            },
-          ),
+  void _openPartyBondsCategorySheet() {
+    final List<String> partyNames = _isActiveRoyal
+        ? const ['Royal Captain', 'Court Battle Mage']
+        : _guildParty;
 
-        // SECTION 3: GUILD PARTY / ROYAL VANGUARD
-        const SizedBox(height: 8),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(
-            _isActiveRoyal ? 'ROYAL VANGUARD PARTY' : 'GUILD PARTY',
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF5CF2C7),
-              letterSpacing: 1.4,
-            ),
-          ),
-        ),
+    _showActionSheet(
+      title: _isActiveRoyal ? 'Royal Vanguard Party' : 'Guild Party',
+      subtitle: partyNames.isEmpty
+          ? 'Visit Adventurers Guild to recruit dungeon allies!'
+          : 'Tap an ally to spar and improve your Skills!',
+      icon: Icons.shield_rounded,
+      accentColor: const Color(0xFF5CF2C7),
+      onBack: _openBondSheet,
+      children: [
         if (partyNames.isEmpty)
           _SheetActionTile(
             icon: Icons.shield_rounded,
             color: const Color(0xFF5CF2C7),
-            title: _age < 10
-                ? 'Guild Party (Unlocks at Age 10)'
-                : 'No Guild Party Yet — Visit Adventurers Guild',
-            subtitle: _age < 10
-                ? 'Apply to the Adventurers Guild at Age 10 to recruit party allies'
-                : 'Recruit up to 2 allies to fight beside you in Dungeons!',
-            enabled: _age >= 10,
-            lockLabel: _age < 10 ? 'Age 10+' : null,
+            title: 'Visit Adventurers Guild',
+            subtitle:
+                'Recruit up to 2 allies to fight beside you in Dungeons!',
             onTap: () {
               _playTap();
               Navigator.of(context).pop();
@@ -6860,79 +7449,6 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               ),
             );
           }),
-
-        // SECTION 4: MORGUE & MEMORIAL
-        const SizedBox(height: 8),
-        _SheetActionTile(
-          icon: Icons.checkroom_rounded,
-          color: AppTheme.accentLavender,
-          title: 'Dress Up & Hair Salon',
-          subtitle: _age < 5
-              ? 'Unlocks at Age 5 — customize Hair, Color, Dress/Outfit & Accessories!'
-              : 'Change your Hair Style, Hair Color, Outfit/Dress & Accessories!',
-          enabled: _age >= 5,
-          lockLabel: _age < 5 ? 'Age 5+' : null,
-          onTap: () {
-            _playTap();
-            _rememberActivity(
-              title: 'Dress Up & Hair Salon',
-              icon: Icons.checkroom_rounded,
-              color: AppTheme.accentLavender,
-              action: _openDressUpSheet,
-            );
-            Navigator.of(context).pop();
-            _openDressUpSheet();
-          },
-        ),
-        _SheetActionTile(
-          icon: Icons.nightlife_rounded,
-          color: const Color(0xFFFF6EC7),
-          title: 'Neon Club & Lounge',
-          subtitle: _age < 18
-              ? 'Unlocks at Age 18 — meet people, make friends, date, hook up & more!'
-              : 'Meet a lively crowd, make Friends, Date, Hook Up (Pregnancy chance) & Party!',
-          enabled: _age >= 18,
-          lockLabel: _age < 18 ? 'Age 18+' : null,
-          onTap: () {
-            _playTap(ButtonSoundType.primary);
-            _rememberActivity(
-              title: 'Neon Club & Lounge',
-              icon: Icons.nightlife_rounded,
-              color: const Color(0xFFFF6EC7),
-              action: _openNightclubSheet,
-            );
-            Navigator.of(context).pop();
-            _openNightclubSheet();
-          },
-        ),
-        _SheetActionTile(
-          icon: Icons.casino_rounded,
-          color: const Color(0xFFFFD166),
-          title: 'Starlight Casino',
-          subtitle: _age < 18
-              ? 'Unlocks at Age 18 — Slot Machine, Blackjack 21, Neon Roulette & Dice'
-              : 'Play Slot Machine, Blackjack 21, Neon Roulette & High-Low Dice • ${_formatCash(_cash)}',
-          enabled: _age >= 18,
-          lockLabel: _age < 18 ? 'Age 18+' : null,
-          onTap: () {
-            _playTap(ButtonSoundType.primary);
-            Navigator.of(context).pop();
-            _openCasinoSheet();
-          },
-        ),
-        _SheetActionTile(
-          icon: Icons.church_rounded,
-          color: AppTheme.mutedText,
-          title: 'Morgue & Memorial ($deceasedCount)',
-          subtitle: deceasedCount == 0
-              ? 'No deceased family or acquaintances yet'
-              : 'View departed family members & pay respects',
-          onTap: () {
-            _playTap();
-            Navigator.of(context).pop();
-            _openMorgueSheet(fromBond: true);
-          },
-        ),
       ],
     );
   }
@@ -9633,6 +10149,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                     _currentAcademy?.id == 'knight_academy' ? 10 : 0,
                 teamName: teamName,
                 teamMembers: teamMembers,
+                equippedSkills: _resolvedEquippedSkills,
+                equippedWeapon: findEquipmentById(_equippedWeaponId),
+                equippedArmor: findEquipmentById(_equippedArmorId),
+                equippedRelic: findEquipmentById(_equippedRelicId),
                 onStatsChanged: (liveHp, liveMana) {
                   if (!mounted) return;
                   setState(() {
@@ -9665,9 +10185,33 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
             if (result.cleared) {
               final _InventoryItem loot = _dungeonLootForRank(tier.rankCode);
+              final EquipmentItem? eqDrop = result.droppedEquipment;
               String? promotionMsg;
+              String eqDropNote = '';
+              int dupBonusCash = 0;
               setState(() {
                 _addInventoryItem(loot);
+                if (eqDrop != null) {
+                  if (_ownedEquipmentIds.contains(eqDrop.id)) {
+                    dupBonusCash = (eqDrop.price * 0.5).round();
+                    eqDropNote =
+                        ' • Rare Drop ${eqDrop.name} (Duplicate converted to +${_formatCash(dupBonusCash)}!)';
+                  } else {
+                    _ownedEquipmentIds.add(eqDrop.id);
+                    if (eqDrop.slot == EquipmentSlot.weapon &&
+                        _equippedWeaponId == null) {
+                      _equippedWeaponId = eqDrop.id;
+                    } else if (eqDrop.slot == EquipmentSlot.armor &&
+                        _equippedArmorId == null) {
+                      _equippedArmorId = eqDrop.id;
+                    } else if (eqDrop.slot == EquipmentSlot.relic &&
+                        _equippedRelicId == null) {
+                      _equippedRelicId = eqDrop.id;
+                    }
+                    eqDropNote =
+                        ' • RARE DROP: ${eqDrop.name} (${eqDrop.statsSummary})!';
+                  }
+                }
                 if (tier.index == _hunterRankIndex &&
                     _hunterRankIndex < _hunterRanks.length - 1) {
                   _guildRank = _hunterRanks[_hunterRankIndex + 1];
@@ -9675,14 +10219,14 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 }
               });
               _applyChanges(
-                cash: result.cashEarned,
+                cash: result.cashEarned + dupBonusCash,
                 skills: 4,
                 wealth: 2,
                 title: promotionMsg != null
                     ? 'Cleared ${tier.rankCode} — Promoted to $_guildRank!'
                     : 'Cleared ${tier.label}!',
                 detail:
-                    '${result.summaryLog}${promotionMsg ?? ''} Earned ${_formatCash(result.cashEarned)} + looted ${loot.name} (Inventory)! ($hpSummary, -${result.manaSpent} Mana)',
+                    '${result.summaryLog}${promotionMsg ?? ''} Earned ${_formatCash(result.cashEarned + dupBonusCash)} + looted ${loot.name} (Inventory)$eqDropNote ($hpSummary, -${result.manaSpent} Mana)',
                 accentColor: const Color(0xFF5CF2C7),
               );
             } else if (result.retreated) {
@@ -9706,6 +10250,108 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           },
         );
       }).toList(),
+    );
+  }
+
+  void _openInstructionsSheet() {
+    _playTap();
+    Widget guideCard({
+      required IconData icon,
+      required Color color,
+      required String title,
+      required String body,
+    }) {
+      return Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          color: AppTheme.deepNight.withValues(alpha: 0.72),
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: color, size: 22),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    AppStrings.t(title),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: color,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    body,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.mutedText,
+                      height: 1.42,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    _showActionSheet(
+      title: 'How to Play',
+      subtitle: 'Quick guide to Resurrection Simulation : Another Life',
+      icon: Icons.help_outline_rounded,
+      accentColor: AppTheme.accentLavender,
+      children: [
+        guideCard(
+          icon: Icons.add_circle_outline_rounded,
+          color: AppTheme.accentCyan,
+          title: '1. Aging & Yearly Actions',
+          body:
+              'You get 2 Actions each year. Tap + Age in the center dock to grow older, collect yearly income & taxes, regenerate Mana, and trigger random world events.',
+        ),
+        guideCard(
+          icon: Icons.bar_chart_rounded,
+          color: const Color(0xFF5CF2C7),
+          title: '2. Your 5 Core Stats',
+          body:
+              '• Health: Keeps you alive (0 = Death).\n• Intelligence: Boosts spell/heal power & lawyer appeal odds.\n• Wealth: Prestige & financial influence.\n• Skills: Boosts combat damage, Dungeon escape chance & job schemes.\n• Powers (Mana): Fuel for Signature Powers & Grimoire combat skills.',
+        ),
+        guideCard(
+          icon: Icons.local_fire_department_rounded,
+          color: AppTheme.exitCoral,
+          title: '3. Isekai Dungeons, Grimoires & Gear (Age 10+)',
+          body:
+              'Buy Grimoire skills & Swords/Armor/Relics in Grimoire & Armory Store, then customize your 4-skill Loadout. In Dungeons, watch elemental matchups (★), charge Overdrive to 100%, switch Party allies, and open the Boss Treasure Chest for rare equipment drops!',
+        ),
+        guideCard(
+          icon: Icons.account_balance_rounded,
+          color: const Color(0xFFFFD166),
+          title: '4. Royalty & Kingdom Rule (Age 14+)',
+          body:
+              'Royals manage Kingdom Defense against enemy invasions, adjust City Taxes with the slider (make cities Bloom or Suffer), build new cities, marry royalty, wage Chess Wars, and pass the throne to adult heirs (18+). Keep Approval above 15% or risk Dethronement!',
+        ),
+        guideCard(
+          icon: Icons.school_rounded,
+          color: AppTheme.accentLavender,
+          title: '5. School, Careers, Bonds & Lifestyle',
+          body:
+              'Progress through Elementary → High School → Final Academy (Age 18) for career & combat bonuses. Meet friends & partners at Neon Club (18+), gamble at Starlight Casino (18+), customize your look in Dress Up Salon, or buy Houses & Vehicles in Gear & Market!',
+        ),
+        guideCard(
+          icon: Icons.gavel_rounded,
+          color: const Color(0xFFFF9F68),
+          title: '6. Crime, Jail & Dynasty',
+          body:
+              'Fighting people in School or Bonds can kill them and send you to Juvenile Detention or State Prison (hire a Lawyer, use Mana Breakout, or play the Lock-Breach Escape game). If you die, you can Continue as your living Child!',
+        ),
+      ],
     );
   }
 
@@ -10099,6 +10745,16 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            key: const Key('appbar_instructions_button'),
+            tooltip: AppStrings.t('How to Play'),
+            onPressed: _openInstructionsSheet,
+            icon: const Icon(
+              Icons.help_outline_rounded,
+              color: AppTheme.accentLavender,
+              size: 22,
+            ),
+          ),
           if (!_isInJail)
             IconButton(
               key: const Key('appbar_inventory_button'),

@@ -506,6 +506,33 @@ UniqueTrait findTraitById(LifeOrigin origin, String traitId) {
   );
 }
 
+/// Generates a complete destiny for a specifically chosen [LifeOrigin].
+RolledDestiny createDestinyForOrigin(
+  LifeOrigin origin,
+  Random random, {
+  CharacterGender? preferredGender,
+}) {
+  final UniqueTrait chosenTrait = origin.connectedTraits[
+      random.nextInt(origin.connectedTraits.length)];
+  final LifeStats finalStats =
+      origin.baseStats.applyBonus(chosenTrait.statBonus);
+  final CharacterGender gender = preferredGender ??
+      (random.nextBool() ? CharacterGender.boy : CharacterGender.girl);
+  final List<String> namePool =
+      gender == CharacterGender.boy ? kBoyFirstNames : kGirlFirstNames;
+  final String firstName = namePool[random.nextInt(namePool.length)];
+  final String surname = kFamilySurnames[random.nextInt(kFamilySurnames.length)];
+
+  return RolledDestiny(
+    firstName: firstName,
+    surname: surname,
+    gender: gender,
+    origin: origin,
+    trait: chosenTrait,
+    finalStats: finalStats,
+  );
+}
+
 /// Weighted random fate roller that picks a LifeOrigin by rarity odds
 /// and automatically pairs it with one of its connected unique traits.
 RolledDestiny rollRandomDestiny(Random random) {
@@ -524,25 +551,5 @@ RolledDestiny rollRandomDestiny(Random random) {
     }
   }
 
-  final UniqueTrait chosenTrait = chosenOrigin.connectedTraits[
-      random.nextInt(chosenOrigin.connectedTraits.length)];
-
-  final LifeStats finalStats =
-      chosenOrigin.baseStats.applyBonus(chosenTrait.statBonus);
-
-  final CharacterGender gender =
-      random.nextBool() ? CharacterGender.boy : CharacterGender.girl;
-  final List<String> namePool =
-      gender == CharacterGender.boy ? kBoyFirstNames : kGirlFirstNames;
-  final String firstName = namePool[random.nextInt(namePool.length)];
-  final String surname = kFamilySurnames[random.nextInt(kFamilySurnames.length)];
-
-  return RolledDestiny(
-    firstName: firstName,
-    surname: surname,
-    gender: gender,
-    origin: chosenOrigin,
-    trait: chosenTrait,
-    finalStats: finalStats,
-  );
+  return createDestinyForOrigin(chosenOrigin, random);
 }

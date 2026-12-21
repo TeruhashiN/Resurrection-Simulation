@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 
-enum ButtonSoundType { primary, click, danger }
+enum ButtonSoundType { primary, click, danger, chest }
 
 /// Plays lightweight UI button sound effects across Web, Android, iOS, and Desktop.
 class SoundService {
@@ -10,11 +10,13 @@ class SoundService {
   static final SoundService instance = SoundService._();
 
   AudioPlayer? _player;
+  AudioPlayer? _voicePlayer;
 
   static const Map<ButtonSoundType, String> _assetPaths = {
     ButtonSoundType.primary: 'sounds/button_primary.wav',
     ButtonSoundType.click: 'sounds/button_click.wav',
     ButtonSoundType.danger: 'sounds/button_danger.wav',
+    ButtonSoundType.chest: 'sounds/chest_open.wav',
   };
 
   void playButton(
@@ -24,6 +26,34 @@ class SoundService {
   }) {
     if (!enabled) return;
     unawaited(_play(type, volume));
+  }
+
+  void playVoice(String assetPath, {required bool enabled, double volume = 0.9}) {
+    if (!enabled) return;
+    unawaited(_playVoice(assetPath, volume));
+  }
+
+  void stopVoice() {
+    unawaited(_stopVoice());
+  }
+
+  Future<void> _playVoice(String assetPath, double volume) async {
+    try {
+      _voicePlayer ??= AudioPlayer();
+      await _voicePlayer!.stop();
+      await _voicePlayer!.setVolume(volume.clamp(0.0, 1.0));
+      await _voicePlayer!.play(AssetSource(assetPath));
+    } catch (_) {
+      // Ignore audio errors in headless/test environments or before user gesture.
+    }
+  }
+
+  Future<void> _stopVoice() async {
+    try {
+      await _voicePlayer?.stop();
+    } catch (_) {
+      // Ignore errors in headless/test environments.
+    }
   }
 
   Future<void> _play(ButtonSoundType type, double volume) async {

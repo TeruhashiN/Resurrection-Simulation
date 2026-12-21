@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -27,77 +26,71 @@ class SimulationScreen extends StatefulWidget {
 }
 
 class _SimulationScreenState extends State<SimulationScreen> {
+  static const Set<String> _unlockedOriginIds = {'royalty', 'poor'};
+
   final Random _random = Random();
   final TextEditingController _firstNameController = TextEditingController();
   final TextEditingController _surnameController = TextEditingController();
 
-  Timer? _rollTimer;
-  bool _isRolling = false;
-  int _previewIndex = 0;
   RolledDestiny? _rolledDestiny;
+  CharacterGender _selectedGender = CharacterGender.boy;
   bool _confirmed = false;
 
   @override
   void dispose() {
-    _rollTimer?.cancel();
     _firstNameController.dispose();
     _surnameController.dispose();
     super.dispose();
   }
 
-  void _startRollFate() {
-    if (_isRolling) return;
-
-    _rollTimer?.cancel();
+  void _selectGender(CharacterGender gender) {
+    if (_selectedGender == gender && _rolledDestiny == null) return;
+    if (widget.settings.hapticsEnabled) {
+      HapticFeedback.selectionClick();
+    }
+    SoundService.instance.playButton(
+      ButtonSoundType.click,
+      enabled: widget.settings.soundEnabled,
+    );
     setState(() {
-      _isRolling = true;
-      _confirmed = false;
-    });
-
-    int ticks = 0;
-    const int totalTicks = 10;
-
-    _rollTimer = Timer.periodic(const Duration(milliseconds: 85), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-
-      ticks++;
-      if (ticks < totalTicks) {
-        if (widget.settings.hapticsEnabled) {
-          HapticFeedback.selectionClick();
-        }
-        SoundService.instance.playButton(
-          ButtonSoundType.click,
-          enabled: widget.settings.soundEnabled,
-          volume: 0.45,
+      _selectedGender = gender;
+      if (_rolledDestiny != null) {
+        final RolledDestiny updated = createDestinyForOrigin(
+          _rolledDestiny!.origin,
+          _random,
+          preferredGender: gender,
         );
-        setState(() {
-          _previewIndex = (_previewIndex + 1) % kLifeOrigins.length;
-        });
-      } else {
-        timer.cancel();
-        final RolledDestiny result = rollRandomDestiny(_random);
-        if (widget.settings.hapticsEnabled) {
-          HapticFeedback.mediumImpact();
-        }
-        SoundService.instance.playButton(
-          ButtonSoundType.primary,
-          enabled: widget.settings.soundEnabled,
-        );
-        setState(() {
-          _isRolling = false;
-          _rolledDestiny = result;
-          _firstNameController.text = result.firstName;
-          _surnameController.text = result.surname;
-        });
+        _rolledDestiny = updated;
+        _firstNameController.text = updated.firstName;
+        _surnameController.text = updated.surname;
       }
     });
   }
 
+  void _selectOrigin(LifeOrigin origin) {
+    if (!_unlockedOriginIds.contains(origin.id)) return;
+    if (widget.settings.hapticsEnabled) {
+      HapticFeedback.mediumImpact();
+    }
+    SoundService.instance.playButton(
+      ButtonSoundType.primary,
+      enabled: widget.settings.soundEnabled,
+    );
+    final RolledDestiny result = createDestinyForOrigin(
+      origin,
+      _random,
+      preferredGender: _selectedGender,
+    );
+    setState(() {
+      _rolledDestiny = result;
+      _confirmed = false;
+      _firstNameController.text = result.firstName;
+      _surnameController.text = result.surname;
+    });
+  }
+
   void _confirmRebirth() {
-    if (_rolledDestiny == null || _isRolling) return;
+    if (_rolledDestiny == null) return;
     final String firstName = _firstNameController.text.trim().isEmpty
         ? _rolledDestiny!.firstName
         : _firstNameController.text.trim();
@@ -125,7 +118,9 @@ class _SimulationScreenState extends State<SimulationScreen> {
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: Text(
-          _confirmed ? s.appSubtitle : s.rollYourFate,
+          _confirmed
+              ? s.appSubtitle
+              : AppStrings.t('Choose Your Character'),
           style: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.8),
         ),
       ),
@@ -141,6 +136,13 @@ class _SimulationScreenState extends State<SimulationScreen> {
   }
 
   Widget _buildFateRollerView(BuildContext context) {
+    final List<LifeOrigin> availableOrigins = kLifeOrigins
+        .where((o) => _unlockedOriginIds.contains(o.id))
+        .toList();
+    final List<LifeOrigin> lockedOrigins = kLifeOrigins
+        .where((o) => !_unlockedOriginIds.contains(o.id))
+        .toList();
+
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
@@ -150,14 +152,13 @@ class _SimulationScreenState extends State<SimulationScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
                 children: [
-                  if (_isRolling)
-                    _buildRollingCard(kLifeOrigins[_previewIndex])
-                  else if (_rolledDestiny != null)
-                    _buildRolledDestinyCard(_rolledDestiny!)
-                  else
-                    _buildUnrolledAltarCard(),
-                  const SizedBox(height: 18),
-                  _buildOddsLegendCard(),
+                  _buildAvailableRolesCard(availableOrigins),
+                  if (_rolledDestiny != null) ...[
+                    const SizedBox(height: 16),
+                    _buildRolledDestinyCard(_rolledDestiny!),
+                  ],
+                  const SizedBox(height: 16),
+                  _buildLockedRolesCard(lockedOrigins),
                 ],
               ),
             ),
@@ -173,46 +174,28 @@ class _SimulationScreenState extends State<SimulationScreen> {
                   ),
                 ),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_rolledDestiny == null)
-                    MenuButton(
-                      key: const Key('roll_fate_button'),
-                      label: _isRolling
-                          ? AppStrings(widget.settings.language).rollingFate
-                          : AppStrings(widget.settings.language).rollFate,
-                      icon: Icons.casino_rounded,
-                      variant: MenuButtonVariant.primary,
-                      hapticsEnabled: widget.settings.hapticsEnabled,
-                      soundEnabled: false,
-                      onPressed: _startRollFate,
+              child: _rolledDestiny == null
+                  ? Text(
+                      AppStrings.t(
+                        'Select Royalty or Poor above to begin your next life.',
+                      ),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.mutedText,
+                      ),
                     )
-                  else ...[
-                    MenuButton(
+                  : MenuButton(
                       key: const Key('begin_life_button'),
-                      label: AppStrings(widget.settings.language).beginAnotherLife,
+                      label: AppStrings(widget.settings.language)
+                          .beginAnotherLife,
                       icon: Icons.auto_awesome_rounded,
                       variant: MenuButtonVariant.primary,
                       hapticsEnabled: widget.settings.hapticsEnabled,
                       soundEnabled: widget.settings.soundEnabled,
                       onPressed: _confirmRebirth,
                     ),
-                    const SizedBox(height: 10),
-                    MenuButton(
-                      key: const Key('roll_fate_button'),
-                      label: _isRolling
-                          ? AppStrings(widget.settings.language).rollingFate
-                          : AppStrings(widget.settings.language).rollFateAgain,
-                      icon: Icons.casino_rounded,
-                      variant: MenuButtonVariant.secondary,
-                      hapticsEnabled: widget.settings.hapticsEnabled,
-                      soundEnabled: false,
-                      onPressed: _startRollFate,
-                    ),
-                  ],
-                ],
-              ),
             ),
           ],
         ),
@@ -220,129 +203,260 @@ class _SimulationScreenState extends State<SimulationScreen> {
     );
   }
 
-  Widget _buildUnrolledAltarCard() {
+  Widget _buildAvailableRolesCard(List<LifeOrigin> availableOrigins) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
         color: AppTheme.midnightIndigo.withValues(alpha: 0.78),
         border: Border.all(
-          color: AppTheme.accentCyan.withValues(alpha: 0.4),
-          width: 1.3,
+          color: AppTheme.accentCyan.withValues(alpha: 0.35),
+          width: 1.2,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.accentCyan.withValues(alpha: 0.14),
-            blurRadius: 26,
-            offset: const Offset(0, 10),
-          ),
-        ],
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: AppTheme.accentCyan.withValues(alpha: 0.14),
-              border: Border.all(
-                color: AppTheme.accentCyan.withValues(alpha: 0.5),
-                width: 1.4,
-              ),
-            ),
-            child: const Icon(
-              Icons.casino_rounded,
-              size: 36,
-              color: AppTheme.accentCyan,
-            ),
-          ),
-          const SizedBox(height: 18),
           Text(
-            AppStrings(widget.settings.language).wheelOfRebirth,
+            AppStrings.t('CHOOSE GENDER'),
             style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.accentCyan,
-              letterSpacing: 2.0,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.accentLavender,
+              letterSpacing: 1.5,
             ),
           ),
           const SizedBox(height: 8),
+          Row(
+            children: [
+              for (final CharacterGender g in CharacterGender.values) ...[
+                Expanded(
+                  child: Material(
+                    color: _selectedGender == g
+                        ? g.color.withValues(alpha: 0.18)
+                        : AppTheme.deepNight.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      key: Key('select_gender_${g.name}'),
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => _selectGender(g),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                          horizontal: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: _selectedGender == g
+                                ? g.color
+                                : Colors.white12,
+                            width: _selectedGender == g ? 1.8 : 1.0,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              g.icon,
+                              color: _selectedGender == g
+                                  ? g.color
+                                  : AppTheme.mutedText,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              AppStrings.t(g.label),
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: _selectedGender == g
+                                    ? AppTheme.softWhite
+                                    : AppTheme.mutedText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (g == CharacterGender.boy) const SizedBox(width: 10),
+              ],
+            ],
+          ),
+          const SizedBox(height: 14),
           Text(
-            AppStrings(widget.settings.language).rollFateTitle,
-            textAlign: TextAlign.center,
+            AppStrings.t('AVAILABLE ROLES'),
             style: const TextStyle(
-              fontSize: 23,
+              fontSize: 11,
               fontWeight: FontWeight.w800,
-              color: AppTheme.softWhite,
+              color: AppTheme.accentCyan,
+              letterSpacing: 1.5,
             ),
           ),
-          const SizedBox(height: 12),
-          Text(
-            AppStrings(widget.settings.language).rollFateDesc,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 14.5,
-              color: AppTheme.mutedText,
-              height: 1.55,
-            ),
-          ),
+          const SizedBox(height: 10),
+          ...availableOrigins.map((origin) {
+            final bool selected = _rolledDestiny?.origin.id == origin.id;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Material(
+                color: selected
+                    ? origin.accentColor.withValues(alpha: 0.16)
+                    : AppTheme.deepNight.withValues(alpha: 0.65),
+                borderRadius: BorderRadius.circular(16),
+                child: InkWell(
+                  key: Key('select_origin_${origin.id}'),
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => _selectOrigin(origin),
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: selected
+                            ? origin.accentColor
+                            : origin.accentColor.withValues(alpha: 0.35),
+                        width: selected ? 1.8 : 1.1,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: origin.accentColor.withValues(alpha: 0.18),
+                            border: Border.all(color: origin.accentColor),
+                          ),
+                          child: Icon(
+                            origin.icon,
+                            color: origin.accentColor,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${AppStrings.t(origin.name)} • ${AppStrings.t(origin.subtitle)}',
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.softWhite,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                AppStrings.t(
+                                  'Power: ${origin.signaturePower.name}',
+                                ),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: origin.accentColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          selected
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          color: selected
+                              ? origin.accentColor
+                              : AppTheme.mutedText,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
         ],
       ),
     );
   }
 
-  Widget _buildRollingCard(LifeOrigin preview) {
-    final Color rarityColor = preview.rarity.color;
+  Widget _buildLockedRolesCard(List<LifeOrigin> lockedOrigins) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 34),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        color: AppTheme.midnightIndigo.withValues(alpha: 0.85),
-        border: Border.all(
-          color: rarityColor.withValues(alpha: 0.75),
-          width: 1.8,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: rarityColor.withValues(alpha: 0.24),
-            blurRadius: 28,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(20),
+        color: AppTheme.midnightIndigo.withValues(alpha: 0.55),
+        border: Border.all(color: Colors.white12),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: rarityColor.withValues(alpha: 0.18),
-              border: Border.all(color: rarityColor, width: 1.5),
-            ),
-            child: Icon(preview.icon, size: 36, color: rarityColor),
-          ),
-          const SizedBox(height: 16),
-          _RarityPill(rarity: preview.rarity),
-          const SizedBox(height: 10),
           Text(
-            AppStrings.t(preview.name),
+            AppStrings.t('LOCKED ROLES (COMING SOON)'),
             style: const TextStyle(
-              fontSize: 26,
+              fontSize: 11,
               fontWeight: FontWeight.w800,
-              color: AppTheme.softWhite,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            AppStrings.t('Weaving your next life...'),
-            style: const TextStyle(
-              fontSize: 14,
               color: AppTheme.mutedText,
-              letterSpacing: 0.6,
+              letterSpacing: 1.4,
             ),
           ),
+          const SizedBox(height: 8),
+          ...lockedOrigins.map((origin) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  color: AppTheme.deepNight.withValues(alpha: 0.38),
+                  border: Border.all(color: Colors.white12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.lock_rounded,
+                      color: AppTheme.mutedText.withValues(alpha: 0.7),
+                      size: 18,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        '${AppStrings.t(origin.name)} • ${AppStrings.t(origin.rarity.label)}',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.mutedText.withValues(alpha: 0.75),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        color: Colors.white10,
+                      ),
+                      child: Text(
+                        AppStrings.t('LOCKED'),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.mutedText,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
         ],
       ),
     );
@@ -736,73 +850,6 @@ class _SimulationScreenState extends State<SimulationScreen> {
             label: 'Powers (Mana)',
             value: destiny.finalStats.powers,
             color: const Color(0xFFFF6EC7),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildOddsLegendCard() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        color: AppTheme.midnightIndigo.withValues(alpha: 0.55),
-        border: Border.all(
-          color: AppTheme.accentLavender.withValues(alpha: 0.25),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'FATE POOL & RARITY ODDS',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.mutedText,
-              letterSpacing: 1.4,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: kLifeOrigins.map((origin) {
-              final bool isCurrent = _rolledDestiny?.origin.id == origin.id;
-              return Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  color: isCurrent
-                      ? origin.rarity.color.withValues(alpha: 0.2)
-                      : AppTheme.deepNight.withValues(alpha: 0.55),
-                  border: Border.all(
-                    color: isCurrent
-                        ? origin.rarity.color
-                        : origin.rarity.color.withValues(alpha: 0.35),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(origin.icon, size: 15, color: origin.rarity.color),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${origin.name} • ${origin.rarity.label} (${origin.dropChancePercent}%)',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.softWhite,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }).toList(),
           ),
         ],
       ),

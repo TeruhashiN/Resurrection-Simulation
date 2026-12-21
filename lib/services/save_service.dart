@@ -229,6 +229,12 @@ class GameSaveData {
     this.hairColorIndex,
     this.outfitStyle,
     this.accessoryStyle,
+    this.ownedSkillIds = const [],
+    this.equippedSkillIds = const [],
+    this.ownedEquipmentIds = const [],
+    this.equippedWeaponId,
+    this.equippedArmorId,
+    this.equippedRelicId,
   });
 
   final String firstName;
@@ -272,6 +278,12 @@ class GameSaveData {
   final int? hairColorIndex;
   final int? outfitStyle;
   final int? accessoryStyle;
+  final List<String> ownedSkillIds;
+  final List<String> equippedSkillIds;
+  final List<String> ownedEquipmentIds;
+  final String? equippedWeaponId;
+  final String? equippedArmorId;
+  final String? equippedRelicId;
 
   String get fullName => '$firstName $surname';
 
@@ -339,6 +351,12 @@ class GameSaveData {
         'hairColorIndex': hairColorIndex,
         'outfitStyle': outfitStyle,
         'accessoryStyle': accessoryStyle,
+        'ownedSkillIds': ownedSkillIds,
+        'equippedSkillIds': equippedSkillIds,
+        'ownedEquipmentIds': ownedEquipmentIds,
+        'equippedWeaponId': equippedWeaponId,
+        'equippedArmorId': equippedArmorId,
+        'equippedRelicId': equippedRelicId,
       };
 
   factory GameSaveData.fromJson(Map<String, dynamic> json) {
@@ -402,6 +420,20 @@ class GameSaveData {
       hairColorIndex: json['hairColorIndex'] as int?,
       outfitStyle: json['outfitStyle'] as int?,
       accessoryStyle: json['accessoryStyle'] as int?,
+      ownedSkillIds: (json['ownedSkillIds'] as List<dynamic>? ?? const [])
+          .whereType<String>()
+          .toList(),
+      equippedSkillIds:
+          (json['equippedSkillIds'] as List<dynamic>? ?? const [])
+              .whereType<String>()
+              .toList(),
+      ownedEquipmentIds:
+          (json['ownedEquipmentIds'] as List<dynamic>? ?? const [])
+              .whereType<String>()
+              .toList(),
+      equippedWeaponId: json['equippedWeaponId'] as String?,
+      equippedArmorId: json['equippedArmorId'] as String?,
+      equippedRelicId: json['equippedRelicId'] as String?,
     );
   }
 }

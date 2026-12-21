@@ -1,5 +1,7 @@
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
+import '../models/isekai_combat.dart';
+import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_strings.dart';
 
@@ -88,6 +90,7 @@ class DungeonRaidResult {
     required this.healthDelta,
     required this.manaSpent,
     required this.summaryLog,
+    this.droppedEquipment,
   });
 
   final bool cleared;
@@ -99,97 +102,7 @@ class DungeonRaidResult {
   final int healthDelta;
   final int manaSpent;
   final String summaryLog;
-}
-
-enum _BattleType {
-  psychic,
-  cyber,
-  holy,
-  royal,
-  brawl,
-  steel,
-  arcane,
-  shadow,
-  beast,
-  undead,
-  voidType,
-}
-
-extension _BattleTypeMeta on _BattleType {
-  String get label => switch (this) {
-        _BattleType.psychic => 'PSYCHIC',
-        _BattleType.cyber => 'CYBER',
-        _BattleType.holy => 'HOLY',
-        _BattleType.royal => 'ROYAL',
-        _BattleType.brawl => 'BRAWL',
-        _BattleType.steel => 'STEEL',
-        _BattleType.arcane => 'ARCANE',
-        _BattleType.shadow => 'SHADOW',
-        _BattleType.beast => 'BEAST',
-        _BattleType.undead => 'UNDEAD',
-        _BattleType.voidType => 'VOID',
-      };
-
-  Color get color => switch (this) {
-        _BattleType.psychic => const Color(0xFFFF6EC7),
-        _BattleType.cyber => AppTheme.accentCyan,
-        _BattleType.holy => const Color(0xFFFFE57F),
-        _BattleType.royal => const Color(0xFFFFD166),
-        _BattleType.brawl => const Color(0xFFFF9F68),
-        _BattleType.steel => const Color(0xFF94A3B8),
-        _BattleType.arcane => AppTheme.accentLavender,
-        _BattleType.shadow => const Color(0xFFC084FC),
-        _BattleType.beast => const Color(0xFF5CF2C7),
-        _BattleType.undead => const Color(0xFF818CF8),
-        _BattleType.voidType => const Color(0xFFFF3B6B),
-      };
-
-  bool isSuperEffectiveAgainst(_BattleType defender) {
-    return switch (this) {
-      _BattleType.holy => defender == _BattleType.undead ||
-          defender == _BattleType.shadow ||
-          defender == _BattleType.voidType,
-      _BattleType.psychic || _BattleType.arcane =>
-        defender == _BattleType.beast || defender == _BattleType.steel,
-      _BattleType.cyber =>
-        defender == _BattleType.arcane || defender == _BattleType.voidType,
-      _BattleType.royal || _BattleType.steel =>
-        defender == _BattleType.shadow || defender == _BattleType.beast,
-      _BattleType.brawl || _BattleType.shadow =>
-        defender == _BattleType.psychic || defender == _BattleType.undead,
-      _ => false,
-    };
-  }
-}
-
-enum _MoveEffect {
-  none,
-  stun,
-  weaken,
-  healSelf,
-  healParty,
-  shield,
-  evade,
-  desperate,
-  pierce,
-}
-
-class _BattleMove {
-  const _BattleMove({
-    required this.name,
-    required this.type,
-    required this.power,
-    required this.manaCost,
-    required this.description,
-    this.effect = _MoveEffect.none,
-  });
-
-  final String name;
-  final _BattleType type;
-  final int power;
-  final int manaCost;
-  final String description;
-  final _MoveEffect effect;
+  final EquipmentItem? droppedEquipment;
 }
 
 class _BattleFighter {
@@ -209,14 +122,14 @@ class _BattleFighter {
 
   final String name;
   final String roleLabel;
-  final _BattleType type;
+  final CombatElement type;
   final IconData icon;
   final Color accentColor;
   final int maxHp;
   int hp;
   final int maxMana;
   int mana;
-  final List<_BattleMove> moves;
+  final List<CombatSkill> moves;
   final bool isPlayer;
   bool shielded = false;
   bool evading = false;
@@ -236,7 +149,7 @@ class _StageEnemy {
   });
 
   final String name;
-  final _BattleType type;
+  final CombatElement type;
   final IconData icon;
   final int maxHp;
   final int attack;
@@ -258,9 +171,9 @@ class _StageEnemy {
 
 enum _CommandView { root, fight, party }
 
-/// Pokémon-style animated turn-based Dungeon Raid dialog with Role-based
-/// 4-move skill sets, Unique Trait passives, Elemental Type advantages,
-/// switchable Party Members, 10% MEGA Evolution encounters, and risky Run.
+/// Full Isekai RPG turn-based Dungeon Raid dialog with custom Grimoire Skill Sets,
+/// Equipment (Weapon/Armor/Relic) bonuses, Overdrive Limit Break gauge,
+/// Elemental Type advantages, switchable Party Members, 10% MEGA Evolutions, and risky Run.
 class DungeonRaidDialog extends StatefulWidget {
   const DungeonRaidDialog({
     super.key,
@@ -279,6 +192,10 @@ class DungeonRaidDialog extends StatefulWidget {
     required this.academyCombatBonus,
     required this.teamName,
     required this.teamMembers,
+    required this.equippedSkills,
+    this.equippedWeapon,
+    this.equippedArmor,
+    this.equippedRelic,
     this.onStatsChanged,
   });
 
@@ -297,6 +214,10 @@ class DungeonRaidDialog extends StatefulWidget {
   final int academyCombatBonus;
   final String? teamName;
   final List<String> teamMembers;
+  final List<CombatSkill> equippedSkills;
+  final EquipmentItem? equippedWeapon;
+  final EquipmentItem? equippedArmor;
+  final EquipmentItem? equippedRelic;
   final void Function(int currentHp, int currentMana)? onStatsChanged;
 
   @override
@@ -317,6 +238,11 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
   bool _enemyWeakened = false;
   int _manaSpent = 0;
   int _megaDefeatedCount = 0;
+  int _overdrive = 0; // 0..100 Isekai Limit Break Gauge
+  bool _victoryChestMode = false;
+  bool _chestOpened = false;
+  int _pendingCashEarned = 0;
+  EquipmentItem? _droppedEquipment;
   _CommandView _commandView = _CommandView.root;
   late String _battleLog;
 
@@ -335,6 +261,22 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
   _BattleFighter get _playerFighter => _party.first;
   _StageEnemy get _currentEnemy => _stages[_stageIndex];
   bool get _hasTeam => _party.length > 1;
+
+  int get _gearAtk =>
+      (widget.equippedWeapon?.atkBonus ?? 0) +
+      (widget.equippedRelic?.atkBonus ?? 0);
+  int get _gearDef =>
+      (widget.equippedArmor?.defBonus ?? 0) +
+      (widget.equippedRelic?.defBonus ?? 0);
+  int get _gearHpBonus =>
+      (widget.equippedArmor?.hpBonus ?? 0) +
+      (widget.equippedRelic?.hpBonus ?? 0);
+  int get _gearMpBonus =>
+      (widget.equippedWeapon?.mpBonus ?? 0) +
+      (widget.equippedRelic?.mpBonus ?? 0);
+  int get _gearCritBonus =>
+      (widget.equippedWeapon?.critBonusPercent ?? 0) +
+      (widget.equippedRelic?.critBonusPercent ?? 0);
 
   bool get _isCritTrait => const {
         'Phantom Luck',
@@ -367,10 +309,10 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     _enemyHp = _stages.first.maxHp;
     _party = _buildParty();
     _battleLog = _currentEnemy.isMega
-        ? '⚡ MEGA EVOLUTION! A ferocious ${_currentEnemy.name} blocks your path! Go, ${_activeFighter.name}!'
+        ? '⚡ MEGA EVOLUTION! A ferocious ${_currentEnemy.name} surges with abyssal mana! Ready your blade, ${_activeFighter.name}!'
         : _hasTeam
-            ? 'A wild ${_currentEnemy.name} appeared! Go, ${_activeFighter.name}! (${widget.teamName})'
-            : 'A wild ${_currentEnemy.name} appeared! What will ${_activeFighter.name} do?';
+            ? 'Gate Entered! ${_currentEnemy.name} blocks the chamber! (${widget.teamName} standing by)'
+            : 'Gate Entered! A wild ${_currentEnemy.name} emerges from the shadows!';
   }
 
   @override
@@ -380,13 +322,24 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
   }
 
   List<_BattleFighter> _buildParty() {
-    final _BattleType playerType = switch (widget.originId) {
-      'alien' => _BattleType.psychic,
-      'hacker' => _BattleType.cyber,
-      'priest' => _BattleType.holy,
-      'royalty' => _BattleType.royal,
-      _ => _BattleType.brawl,
+    final CombatElement playerType = switch (widget.originId) {
+      'alien' => CombatElement.psychic,
+      'hacker' => CombatElement.cyber,
+      'priest' => CombatElement.holy,
+      'royalty' => CombatElement.royal,
+      _ => CombatElement.brawl,
     };
+
+    final List<CombatSkill> activeSkills = widget.equippedSkills.isNotEmpty
+        ? widget.equippedSkills
+        : defaultSkillsForOrigin(widget.originId);
+
+    final int playerMaxHp = 100 + _gearHpBonus;
+    final int playerStartHp =
+        (widget.playerHealth + _gearHpBonus).clamp(10, playerMaxHp);
+    final int playerMaxMp = 100 + _gearMpBonus;
+    final int playerStartMp =
+        (widget.playerMana + _gearMpBonus).clamp(0, playerMaxMp);
 
     final List<_BattleFighter> roster = [
       _BattleFighter(
@@ -395,11 +348,11 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         type: playerType,
         icon: widget.powerIcon,
         accentColor: widget.accentColor,
-        maxHp: 100,
-        hp: widget.playerHealth.clamp(10, 100),
-        maxMana: 100,
-        mana: widget.playerMana.clamp(0, 100),
-        moves: _movesForOrigin(widget.originId),
+        maxHp: playerMaxHp,
+        hp: playerStartHp,
+        maxMana: playerMaxMp,
+        mana: playerStartMp,
+        moves: activeSkills,
         isPlayer: true,
       ),
     ];
@@ -408,176 +361,6 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       roster.add(_buildAllyFighter(member));
     }
     return roster;
-  }
-
-  List<_BattleMove> _movesForOrigin(String originId) {
-    return switch (originId) {
-      'alien' => const [
-          _BattleMove(
-            name: 'Cosmic Strike',
-            type: _BattleType.psychic,
-            power: 18,
-            manaCost: 0,
-            description: '0 Mana • Basic hit',
-          ),
-          _BattleMove(
-            name: 'Mind Control',
-            type: _BattleType.psychic,
-            power: 30,
-            manaCost: 12,
-            description: '12 Mana • 65% Stun',
-            effect: _MoveEffect.stun,
-          ),
-          _BattleMove(
-            name: 'Gravity Crush',
-            type: _BattleType.voidType,
-            power: 40,
-            manaCost: 18,
-            description: '18 Mana • Weakens foe',
-            effect: _MoveEffect.weaken,
-          ),
-          _BattleMove(
-            name: 'Starlight Mend',
-            type: _BattleType.psychic,
-            power: 24,
-            manaCost: 10,
-            description: '10 Mana • Heal + Shield',
-            effect: _MoveEffect.healSelf,
-          ),
-        ],
-      'hacker' => const [
-          _BattleMove(
-            name: 'Pulse Slash',
-            type: _BattleType.cyber,
-            power: 18,
-            manaCost: 0,
-            description: '0 Mana • Basic hit',
-          ),
-          _BattleMove(
-            name: 'Zero-Day Exploit',
-            type: _BattleType.cyber,
-            power: 34,
-            manaCost: 12,
-            description: '12 Mana • Armor Pierce',
-            effect: _MoveEffect.pierce,
-          ),
-          _BattleMove(
-            name: 'System Lockdown',
-            type: _BattleType.cyber,
-            power: 28,
-            manaCost: 16,
-            description: '16 Mana • Stuns foe',
-            effect: _MoveEffect.stun,
-          ),
-          _BattleMove(
-            name: 'Firewall Patch',
-            type: _BattleType.cyber,
-            power: 20,
-            manaCost: 10,
-            description: '10 Mana • Heal + Shield',
-            effect: _MoveEffect.shield,
-          ),
-        ],
-      'priest' => const [
-          _BattleMove(
-            name: 'Sacred Smite',
-            type: _BattleType.holy,
-            power: 18,
-            manaCost: 0,
-            description: '0 Mana • Holy hit',
-          ),
-          _BattleMove(
-            name: 'Divine Judgment',
-            type: _BattleType.holy,
-            power: 38,
-            manaCost: 14,
-            description: '14 Mana • Super vs Evil',
-            effect: _MoveEffect.pierce,
-          ),
-          _BattleMove(
-            name: 'Sanctuary Heal',
-            type: _BattleType.holy,
-            power: 28,
-            manaCost: 12,
-            description: '12 Mana • Party Heal',
-            effect: _MoveEffect.healParty,
-          ),
-          _BattleMove(
-            name: 'Purifying Seal',
-            type: _BattleType.holy,
-            power: 28,
-            manaCost: 14,
-            description: '14 Mana • Weakens foe',
-            effect: _MoveEffect.weaken,
-          ),
-        ],
-      'royalty' => const [
-          _BattleMove(
-            name: 'Sovereign Slash',
-            type: _BattleType.royal,
-            power: 19,
-            manaCost: 0,
-            description: '0 Mana • Royal blade',
-          ),
-          _BattleMove(
-            name: 'Royal Command',
-            type: _BattleType.royal,
-            power: 32,
-            manaCost: 12,
-            description: '12 Mana • Weakens foe',
-            effect: _MoveEffect.weaken,
-          ),
-          _BattleMove(
-            name: 'Imperial Decree',
-            type: _BattleType.royal,
-            power: 42,
-            manaCost: 18,
-            description: '18 Mana • Heavy + Shield',
-            effect: _MoveEffect.shield,
-          ),
-          _BattleMove(
-            name: 'Noble Rally',
-            type: _BattleType.royal,
-            power: 20,
-            manaCost: 10,
-            description: '10 Mana • Heals Party',
-            effect: _MoveEffect.healParty,
-          ),
-        ],
-      _ => const [
-          _BattleMove(
-            name: 'Street Combo',
-            type: _BattleType.brawl,
-            power: 19,
-            manaCost: 0,
-            description: '0 Mana • Fast strike',
-          ),
-          _BattleMove(
-            name: 'Survival Instinct',
-            type: _BattleType.brawl,
-            power: 26,
-            manaCost: 10,
-            description: '10 Mana • Evade next',
-            effect: _MoveEffect.evade,
-          ),
-          _BattleMove(
-            name: 'Desperate Finisher',
-            type: _BattleType.brawl,
-            power: 36,
-            manaCost: 16,
-            description: '16 Mana • Huge low-HP DMG',
-            effect: _MoveEffect.desperate,
-          ),
-          _BattleMove(
-            name: 'Second Wind',
-            type: _BattleType.brawl,
-            power: 22,
-            manaCost: 8,
-            description: '8 Mana • Heal +22 HP',
-            effect: _MoveEffect.healSelf,
-          ),
-        ],
-    };
   }
 
   _BattleFighter _buildAllyFighter(String memberName) {
@@ -592,7 +375,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       return _BattleFighter(
         name: memberName,
         roleLabel: 'Arcane Support',
-        type: _BattleType.arcane,
+        type: CombatElement.arcane,
         icon: Icons.auto_fix_high_rounded,
         accentColor: AppTheme.accentLavender,
         maxHp: 85 + tierBonus,
@@ -601,35 +384,39 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         mana: 80,
         isPlayer: false,
         moves: const [
-          _BattleMove(
+          CombatSkill(
+            id: 'ally_mage_1',
             name: 'Mana Bolt',
-            type: _BattleType.arcane,
+            element: CombatElement.arcane,
             power: 18,
             manaCost: 0,
-            description: '0 Mana • Basic spell',
+            description: 'Basic spell',
           ),
-          _BattleMove(
+          CombatSkill(
+            id: 'ally_mage_2',
             name: 'Arcane Nova',
-            type: _BattleType.arcane,
+            element: CombatElement.arcane,
             power: 36,
             manaCost: 15,
-            description: '15 Mana • Heavy blast',
+            description: 'Heavy blast',
           ),
-          _BattleMove(
+          CombatSkill(
+            id: 'ally_mage_3',
             name: 'Frost Bind',
-            type: _BattleType.arcane,
+            element: CombatElement.arcane,
             power: 24,
             manaCost: 14,
-            description: '14 Mana • Stuns foe',
-            effect: _MoveEffect.stun,
+            description: 'Stuns foe',
+            effect: CombatSkillEffect.stun,
           ),
-          _BattleMove(
+          CombatSkill(
+            id: 'ally_mage_4',
             name: 'Aether Mend',
-            type: _BattleType.holy,
+            element: CombatElement.holy,
             power: 22,
             manaCost: 12,
-            description: '12 Mana • Heals Party',
-            effect: _MoveEffect.healParty,
+            description: 'Heals Party',
+            effect: CombatSkillEffect.healParty,
           ),
         ],
       );
@@ -644,7 +431,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       return _BattleFighter(
         name: memberName,
         roleLabel: 'Vanguard Tank',
-        type: _BattleType.steel,
+        type: CombatElement.steel,
         icon: Icons.shield_rounded,
         accentColor: const Color(0xFFFFD166),
         maxHp: 115 + tierBonus,
@@ -653,35 +440,39 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         mana: 60,
         isPlayer: false,
         moves: const [
-          _BattleMove(
+          CombatSkill(
+            id: 'ally_tank_1',
             name: 'Shield Bash',
-            type: _BattleType.steel,
+            element: CombatElement.steel,
             power: 18,
             manaCost: 0,
-            description: '0 Mana • Solid hit',
+            description: 'Solid hit',
           ),
-          _BattleMove(
+          CombatSkill(
+            id: 'ally_tank_2',
             name: 'Valor Cleave',
-            type: _BattleType.royal,
+            element: CombatElement.royal,
             power: 32,
             manaCost: 12,
-            description: '12 Mana • Strong slash',
+            description: 'Strong slash',
           ),
-          _BattleMove(
+          CombatSkill(
+            id: 'ally_tank_3',
             name: 'Iron Taunt',
-            type: _BattleType.steel,
+            element: CombatElement.steel,
             power: 22,
             manaCost: 10,
-            description: '10 Mana • Weakens foe',
-            effect: _MoveEffect.weaken,
+            description: 'Weakens foe',
+            effect: CombatSkillEffect.weaken,
           ),
-          _BattleMove(
+          CombatSkill(
+            id: 'ally_tank_4',
             name: 'Aegis Guard',
-            type: _BattleType.steel,
+            element: CombatElement.steel,
             power: 20,
             manaCost: 10,
-            description: '10 Mana • Heal + Shield',
-            effect: _MoveEffect.shield,
+            description: 'Heal + Shield',
+            effect: CombatSkillEffect.shield,
           ),
         ],
       );
@@ -690,7 +481,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     return _BattleFighter(
       name: memberName,
       roleLabel: 'Shadow Striker',
-      type: _BattleType.shadow,
+      type: CombatElement.shadow,
       icon: Icons.sports_martial_arts_rounded,
       accentColor: const Color(0xFF5CF2C7),
       maxHp: 95 + tierBonus,
@@ -699,57 +490,53 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       mana: 70,
       isPlayer: false,
       moves: const [
-        _BattleMove(
+        CombatSkill(
+          id: 'ally_rogue_1',
           name: 'Shadow Strike',
-          type: _BattleType.shadow,
+          element: CombatElement.shadow,
           power: 20,
           manaCost: 0,
-          description: '0 Mana • Swift hit',
+          description: 'Swift hit',
         ),
-        _BattleMove(
+        CombatSkill(
+          id: 'ally_rogue_2',
           name: 'Venom Fang',
-          type: _BattleType.shadow,
+          element: CombatElement.shadow,
           power: 26,
           manaCost: 10,
-          description: '10 Mana • Weakens foe',
-          effect: _MoveEffect.weaken,
+          description: 'Weakens foe',
+          effect: CombatSkillEffect.weaken,
         ),
-        _BattleMove(
+        CombatSkill(
+          id: 'ally_rogue_3',
           name: 'Smoke Veil',
-          type: _BattleType.shadow,
+          element: CombatElement.shadow,
           power: 22,
           manaCost: 10,
-          description: '10 Mana • Evade next',
-          effect: _MoveEffect.evade,
+          description: 'Evade next',
+          effect: CombatSkillEffect.evade,
         ),
-        _BattleMove(
+        CombatSkill(
+          id: 'ally_rogue_4',
           name: 'Assassinate',
-          type: _BattleType.shadow,
+          element: CombatElement.shadow,
           power: 38,
           manaCost: 16,
-          description: '16 Mana • Armor Pierce',
-          effect: _MoveEffect.pierce,
+          description: 'Armor Pierce',
+          effect: CombatSkillEffect.pierce,
         ),
       ],
     );
   }
 
-  /// Picks 2 distinct monsters from the tier's pool + the tier's Boss,
-  /// with a 10% chance per stage for a MEGA Evolution encounter!
   List<_StageEnemy> _generateStagesForTier(DungeonTier tier) {
     final List<_StageEnemy> pool = _monsterPoolForTier(tier);
     final _StageEnemy boss = _bossForTier(tier);
     final List<_StageEnemy> shuffled = List<_StageEnemy>.of(pool)
       ..shuffle(_random);
 
-    final List<_StageEnemy> chosen = [
-      shuffled[0],
-      shuffled[1],
-      boss,
-    ];
-
+    final List<_StageEnemy> chosen = [shuffled[0], shuffled[1], boss];
     return chosen.map((enemy) {
-      // 10% chance to encounter a MEGA Evolution enemy!
       if (_random.nextDouble() < 0.10) {
         return enemy.toMegaEvolution();
       }
@@ -762,7 +549,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       DungeonTier.fRank => const [
           _StageEnemy(
             name: 'Cave Slime',
-            type: _BattleType.beast,
+            type: CombatElement.beast,
             icon: Icons.water_drop_rounded,
             maxHp: 40,
             attack: 7,
@@ -770,7 +557,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Sewer Rat',
-            type: _BattleType.beast,
+            type: CombatElement.beast,
             icon: Icons.pest_control_rodent_rounded,
             maxHp: 50,
             attack: 9,
@@ -778,7 +565,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Spore Bat',
-            type: _BattleType.shadow,
+            type: CombatElement.shadow,
             icon: Icons.flutter_dash_rounded,
             maxHp: 46,
             attack: 8,
@@ -786,7 +573,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Moss Beetle',
-            type: _BattleType.steel,
+            type: CombatElement.steel,
             icon: Icons.bug_report_rounded,
             maxHp: 54,
             attack: 8,
@@ -796,7 +583,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       DungeonTier.eRank => const [
           _StageEnemy(
             name: 'Shadow Goblin',
-            type: _BattleType.shadow,
+            type: CombatElement.shadow,
             icon: Icons.dark_mode_rounded,
             maxHp: 58,
             attack: 10,
@@ -804,7 +591,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Bone Archer',
-            type: _BattleType.undead,
+            type: CombatElement.undead,
             icon: Icons.gps_fixed_rounded,
             maxHp: 68,
             attack: 12,
@@ -812,7 +599,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Crypt Wisp',
-            type: _BattleType.arcane,
+            type: CombatElement.arcane,
             icon: Icons.flare_rounded,
             maxHp: 62,
             attack: 11,
@@ -820,7 +607,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Ghoul Stalker',
-            type: _BattleType.undead,
+            type: CombatElement.undead,
             icon: Icons.coronavirus_rounded,
             maxHp: 72,
             attack: 12,
@@ -830,7 +617,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       DungeonTier.dRank => const [
           _StageEnemy(
             name: 'Goblin Raider',
-            type: _BattleType.beast,
+            type: CombatElement.beast,
             icon: Icons.sports_kabaddi_rounded,
             maxHp: 72,
             attack: 12,
@@ -838,7 +625,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Goblin Shaman',
-            type: _BattleType.arcane,
+            type: CombatElement.arcane,
             icon: Icons.auto_awesome_rounded,
             maxHp: 84,
             attack: 14,
@@ -846,7 +633,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Iron Warg',
-            type: _BattleType.steel,
+            type: CombatElement.steel,
             icon: Icons.pets_rounded,
             maxHp: 88,
             attack: 14,
@@ -854,7 +641,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Trap Sapper',
-            type: _BattleType.shadow,
+            type: CombatElement.shadow,
             icon: Icons.local_fire_department_rounded,
             maxHp: 78,
             attack: 15,
@@ -864,7 +651,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       DungeonTier.cRank => const [
           _StageEnemy(
             name: 'Cursed Hound',
-            type: _BattleType.shadow,
+            type: CombatElement.shadow,
             icon: Icons.pets_rounded,
             maxHp: 88,
             attack: 14,
@@ -872,7 +659,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Phantom Knight',
-            type: _BattleType.undead,
+            type: CombatElement.undead,
             icon: Icons.shield_rounded,
             maxHp: 108,
             attack: 17,
@@ -880,7 +667,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Hex Warlock',
-            type: _BattleType.psychic,
+            type: CombatElement.psychic,
             icon: Icons.visibility_rounded,
             maxHp: 96,
             attack: 17,
@@ -888,7 +675,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Abyssal Mimic',
-            type: _BattleType.voidType,
+            type: CombatElement.voidType,
             icon: Icons.inventory_2_rounded,
             maxHp: 104,
             attack: 16,
@@ -898,7 +685,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       DungeonTier.bRank => const [
           _StageEnemy(
             name: 'Crimson Gargoyle',
-            type: _BattleType.steel,
+            type: CombatElement.steel,
             icon: Icons.air_rounded,
             maxHp: 112,
             attack: 17,
@@ -906,7 +693,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Vampire Duelist',
-            type: _BattleType.shadow,
+            type: CombatElement.shadow,
             icon: Icons.bloodtype_rounded,
             maxHp: 130,
             attack: 20,
@@ -914,7 +701,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Scarlet Mage',
-            type: _BattleType.arcane,
+            type: CombatElement.arcane,
             icon: Icons.whatshot_rounded,
             maxHp: 120,
             attack: 21,
@@ -922,7 +709,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Blood Chimera',
-            type: _BattleType.beast,
+            type: CombatElement.beast,
             icon: Icons.cruelty_free_rounded,
             maxHp: 138,
             attack: 19,
@@ -932,7 +719,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       DungeonTier.aRank => const [
           _StageEnemy(
             name: 'Obsidian Sentinel',
-            type: _BattleType.steel,
+            type: CombatElement.steel,
             icon: Icons.fort_rounded,
             maxHp: 138,
             attack: 20,
@@ -940,7 +727,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Soul Weaver',
-            type: _BattleType.psychic,
+            type: CombatElement.psychic,
             icon: Icons.visibility_rounded,
             maxHp: 158,
             attack: 23,
@@ -948,7 +735,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Dread Paladin',
-            type: _BattleType.undead,
+            type: CombatElement.undead,
             icon: Icons.gavel_rounded,
             maxHp: 165,
             attack: 22,
@@ -956,7 +743,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Rift Serpent',
-            type: _BattleType.voidType,
+            type: CombatElement.voidType,
             icon: Icons.waves_rounded,
             maxHp: 150,
             attack: 24,
@@ -966,7 +753,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       DungeonTier.sRank => const [
           _StageEnemy(
             name: 'Void Stalker',
-            type: _BattleType.voidType,
+            type: CombatElement.voidType,
             icon: Icons.blur_on_rounded,
             maxHp: 165,
             attack: 23,
@@ -974,7 +761,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Astral Golem',
-            type: _BattleType.arcane,
+            type: CombatElement.arcane,
             icon: Icons.hub_rounded,
             maxHp: 195,
             attack: 26,
@@ -982,7 +769,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Chaos Valkyrie',
-            type: _BattleType.shadow,
+            type: CombatElement.shadow,
             icon: Icons.flash_on_rounded,
             maxHp: 180,
             attack: 27,
@@ -992,7 +779,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       DungeonTier.ssRank => const [
           _StageEnemy(
             name: 'Starfall Titan',
-            type: _BattleType.steel,
+            type: CombatElement.steel,
             icon: Icons.public_rounded,
             maxHp: 205,
             attack: 27,
@@ -1000,7 +787,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Nebula Reaper',
-            type: _BattleType.shadow,
+            type: CombatElement.shadow,
             icon: Icons.cyclone_rounded,
             maxHp: 235,
             attack: 30,
@@ -1008,7 +795,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Supernova Djinn',
-            type: _BattleType.arcane,
+            type: CombatElement.arcane,
             icon: Icons.wb_sunny_rounded,
             maxHp: 220,
             attack: 31,
@@ -1018,7 +805,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       DungeonTier.sssRank => const [
           _StageEnemy(
             name: 'Sovereign Vanguard',
-            type: _BattleType.steel,
+            type: CombatElement.steel,
             icon: Icons.military_tech_rounded,
             maxHp: 245,
             attack: 31,
@@ -1026,7 +813,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Celestial Executioner',
-            type: _BattleType.arcane,
+            type: CombatElement.arcane,
             icon: Icons.flash_on_rounded,
             maxHp: 285,
             attack: 34,
@@ -1034,7 +821,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ),
           _StageEnemy(
             name: 'Chronos Behemoth',
-            type: _BattleType.psychic,
+            type: CombatElement.psychic,
             icon: Icons.hourglass_bottom_rounded,
             maxHp: 275,
             attack: 35,
@@ -1048,7 +835,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     return switch (tier) {
       DungeonTier.fRank => const _StageEnemy(
           name: 'King Slime (BOSS)',
-          type: _BattleType.beast,
+          type: CombatElement.beast,
           icon: Icons.workspace_premium_rounded,
           maxHp: 75,
           attack: 12,
@@ -1056,7 +843,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         ),
       DungeonTier.eRank => const _StageEnemy(
           name: 'Crypt Lord (BOSS)',
-          type: _BattleType.undead,
+          type: CombatElement.undead,
           icon: Icons.dangerous_rounded,
           maxHp: 100,
           attack: 15,
@@ -1064,7 +851,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         ),
       DungeonTier.dRank => const _StageEnemy(
           name: 'Hobgoblin Chief (BOSS)',
-          type: _BattleType.steel,
+          type: CombatElement.steel,
           icon: Icons.gavel_rounded,
           maxHp: 120,
           attack: 17,
@@ -1072,7 +859,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         ),
       DungeonTier.cRank => const _StageEnemy(
           name: 'Abyssal Warden (BOSS)',
-          type: _BattleType.voidType,
+          type: CombatElement.voidType,
           icon: Icons.security_rounded,
           maxHp: 145,
           attack: 20,
@@ -1080,7 +867,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         ),
       DungeonTier.bRank => const _StageEnemy(
           name: 'Blood Knight (BOSS)',
-          type: _BattleType.undead,
+          type: CombatElement.undead,
           icon: Icons.whatshot_rounded,
           maxHp: 175,
           attack: 24,
@@ -1088,7 +875,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         ),
       DungeonTier.aRank => const _StageEnemy(
           name: 'Dread Lich (BOSS)',
-          type: _BattleType.undead,
+          type: CombatElement.undead,
           icon: Icons.psychology_rounded,
           maxHp: 215,
           attack: 27,
@@ -1096,7 +883,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         ),
       DungeonTier.sRank => const _StageEnemy(
           name: 'Void Wyrm (BOSS)',
-          type: _BattleType.voidType,
+          type: CombatElement.voidType,
           icon: Icons.local_fire_department_rounded,
           maxHp: 255,
           attack: 31,
@@ -1104,7 +891,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         ),
       DungeonTier.ssRank => const _StageEnemy(
           name: 'Eclipse Leviathan (BOSS)',
-          type: _BattleType.voidType,
+          type: CombatElement.voidType,
           icon: Icons.tsunami_rounded,
           maxHp: 310,
           attack: 35,
@@ -1112,7 +899,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         ),
       DungeonTier.sssRank => const _StageEnemy(
           name: 'Abyss Monarch (FINAL BOSS)',
-          type: _BattleType.voidType,
+          type: CombatElement.voidType,
           icon: Icons.workspace_premium_rounded,
           maxHp: 380,
           attack: 39,
@@ -1121,8 +908,55 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     };
   }
 
+  int get _mappedMainHp =>
+      ((_playerFighter.hp / _playerFighter.maxHp) * 100).round().clamp(0, 100);
+  int get _mappedMainMana =>
+      ((_playerFighter.mana / _playerFighter.maxMana) * 100)
+          .round()
+          .clamp(0, 100);
+
   void _syncMainStats() {
-    widget.onStatsChanged?.call(_playerFighter.hp, _playerFighter.mana);
+    widget.onStatsChanged?.call(_mappedMainHp, _mappedMainMana);
+  }
+
+  EquipmentItem? _rollRareEquipmentDrop() {
+    // Low drop chance: 12% F-D, 18% C-A, 25% S-SSS (+10% if MEGA defeated)
+    final int baseChance = widget.tier.index <= 2
+        ? 12
+        : widget.tier.index <= 5
+            ? 18
+            : 25;
+    final int totalChance =
+        baseChance + (_megaDefeatedCount > 0 ? 10 : 0);
+    if (_random.nextInt(100) >= totalChance) return null;
+
+    final Set<String> allowedRarities = widget.tier.index <= 2
+        ? const {'COMMON', 'RARE'}
+        : widget.tier.index <= 5
+            ? const {'RARE', 'EPIC'}
+            : const {'EPIC', 'LEGENDARY', 'MYTHIC'};
+
+    final List<EquipmentItem> pool = kArmoryEquipment
+        .where((e) => allowedRarities.contains(e.rarityLabel))
+        .toList();
+    if (pool.isEmpty) return null;
+    return pool[_random.nextInt(pool.length)];
+  }
+
+  void _enterVictoryChest() {
+    final int baseReward = widget.tier.totalReward;
+    final int megaBonus = _megaDefeatedCount > 0
+        ? (baseReward * 0.5 * _megaDefeatedCount).round()
+        : 0;
+    final EquipmentItem? drop = _rollRareEquipmentDrop();
+
+    setState(() {
+      _isAnimating = false;
+      _victoryChestMode = true;
+      _chestOpened = false;
+      _pendingCashEarned = baseReward + megaBonus;
+      _droppedEquipment = drop;
+    });
   }
 
   void _finishRaid({required bool cleared, required bool retreated}) {
@@ -1135,9 +969,9 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     final int megaBonus = (cleared && _megaDefeatedCount > 0)
         ? (baseReward * 0.5 * _megaDefeatedCount).round()
         : 0;
-    final int cashEarned = baseReward + megaBonus;
-    final int finalHp = _playerFighter.hp.clamp(0, 100);
-    final int finalMana = _playerFighter.mana.clamp(0, 100);
+    final int cashEarned = cleared ? _pendingCashEarned : (baseReward + megaBonus);
+    final int finalHp = _mappedMainHp;
+    final int finalMana = _mappedMainMana;
     final int healthDelta = finalHp - widget.playerHealth;
 
     final String megaText =
@@ -1160,11 +994,12 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         healthDelta: healthDelta,
         manaSpent: _manaSpent,
         summaryLog: log,
+        droppedEquipment: cleared ? _droppedEquipment : null,
       ),
     );
   }
 
-  int _effectiveManaCost(_BattleMove move, _BattleFighter fighter) {
+  int _effectiveManaCost(CombatSkill move, _BattleFighter fighter) {
     if (move.manaCost <= 0) return 0;
     if (fighter.isPlayer && _isArcaneTrait) {
       return (move.manaCost - 2).clamp(1, 99);
@@ -1227,29 +1062,71 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     });
   }
 
-  Future<void> _useMove(_BattleMove move) async {
+  Future<void> _unleashOverdrive() async {
+    if (_isAnimating || _overdrive < 100) return;
+    SoundService.instance.playButton(ButtonSoundType.chest, enabled: true);
+    final _BattleFighter fighter = _activeFighter;
+    final int ultDmg = (58 +
+            _gearAtk * 1.4 +
+            (widget.playerSkills * 0.4) +
+            (widget.playerIntelligence * 0.25) +
+            _random.nextInt(18))
+        .round()
+        .clamp(45, 360);
+
+    setState(() {
+      _isAnimating = true;
+      _commandView = _CommandView.root;
+      _overdrive = 0;
+      _enemyHp = (_enemyHp - ultDmg).clamp(0, _currentEnemy.maxHp);
+      _enemyStunned = true;
+      fighter.hp = (fighter.hp + 20).clamp(1, fighter.maxHp);
+      _battleLog =
+          '⚡ ISEKAI OVERDRIVE! ${fighter.name} unleashed ${widget.powerName} Awakening for $ultDmg DMG! (+20 HP, Enemy STUNNED!)';
+    });
+    _syncMainStats();
+
+    await _playPlayerAttackAnim(
+      popup: '-$ultDmg OVERDRIVE!',
+      popupColor: const Color(0xFFFFD166),
+      isHeal: false,
+    );
+
+    if (!mounted) return;
+    if (_enemyHp <= 0) {
+      _onEnemyDefeated(_battleLog);
+    } else {
+      await _enemyTurn(_battleLog);
+    }
+  }
+
+  Future<void> _useMove(CombatSkill move) async {
     if (_isAnimating) return;
     final _BattleFighter fighter = _activeFighter;
     final int cost = _effectiveManaCost(move, fighter);
     if (fighter.mana < cost) return;
+    SoundService.instance.playButton(
+      cost > 0 ? ButtonSoundType.primary : ButtonSoundType.click,
+      enabled: true,
+    );
 
     setState(() {
       _isAnimating = true;
       _commandView = _CommandView.root;
       fighter.mana = (fighter.mana - cost).clamp(0, fighter.maxMana);
       if (fighter.isPlayer) _manaSpent += cost;
+      _overdrive = (_overdrive + 22).clamp(0, 100);
     });
 
     final List<String> logLines = [];
 
-    // Pure heal / support moves
-    if (move.effect == _MoveEffect.healSelf) {
+    if (move.effect == CombatSkillEffect.healSelf) {
       final int heal = move.power + (widget.playerIntelligence ~/ 10);
       setState(() {
         fighter.hp = (fighter.hp + heal).clamp(1, fighter.maxHp);
         fighter.shielded = true;
         _battleLog =
-            '${fighter.name} used ${move.name}! Recovered +$heal HP & raised a Shield!';
+            '${fighter.name} cast ${move.name}! Recovered +$heal HP & raised a Shield!';
       });
       _syncMainStats();
       await _playPlayerAttackAnim(
@@ -1261,7 +1138,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       return;
     }
 
-    if (move.effect == _MoveEffect.healParty) {
+    if (move.effect == CombatSkillEffect.healParty) {
       final int heal = move.power;
       setState(() {
         for (final _BattleFighter ally in _party) {
@@ -1270,7 +1147,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           }
         }
         _battleLog =
-            '${fighter.name} used ${move.name}! Active party recovered +$heal HP!';
+            '${fighter.name} cast ${move.name}! Active party recovered +$heal HP!';
       });
       _syncMainStats();
       await _playPlayerAttackAnim(
@@ -1282,16 +1159,16 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       return;
     }
 
-    // Offensive move calculation
     double dmg = move.power.toDouble() +
         (fighter.isPlayer
-            ? (widget.playerSkills * 0.22) +
+            ? _gearAtk +
+                (widget.playerSkills * 0.22) +
                 (widget.playerIntelligence * 0.12) +
                 widget.academyCombatBonus
             : (widget.tier.index * 3.5) + 8) +
         _random.nextInt(8);
 
-    if (move.effect == _MoveEffect.desperate &&
+    if (move.effect == CombatSkillEffect.desperate &&
         fighter.hp < fighter.maxHp * 0.5) {
       dmg *= 1.5;
       logLines.add('Desperate power surges!');
@@ -1302,19 +1179,21 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     }
 
     final bool superEffective =
-        move.type.isSuperEffectiveAgainst(_currentEnemy.type);
+        move.element.isSuperEffectiveAgainst(_currentEnemy.type);
     if (superEffective) {
       dmg *= 1.4;
     }
 
+    final double baseCrit = (fighter.isPlayer && _isCritTrait) ? 0.30 : 0.12;
     final double critChance =
-        (fighter.isPlayer && _isCritTrait) ? 0.30 : 0.12;
+        (baseCrit + (fighter.isPlayer ? _gearCritBonus / 100.0 : 0.0))
+            .clamp(0.05, 0.75);
     final bool isCrit = _random.nextDouble() < critChance;
     if (isCrit) {
       dmg *= 1.45;
     }
 
-    final int finalDmg = dmg.round().clamp(8, 240);
+    final int finalDmg = dmg.round().clamp(8, 340);
 
     final StringBuffer msg = StringBuffer(
       '${fighter.name} used ${move.name} for $finalDmg DMG!',
@@ -1330,24 +1209,25 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
 
     setState(() {
       _enemyHp = (_enemyHp - finalDmg).clamp(0, _currentEnemy.maxHp);
-      if (move.effect == _MoveEffect.stun && _random.nextDouble() < 0.65) {
+      if (move.effect == CombatSkillEffect.stun &&
+          _random.nextDouble() < 0.65) {
         _enemyStunned = true;
       }
-      if (move.effect == _MoveEffect.weaken) {
+      if (move.effect == CombatSkillEffect.weaken) {
         _enemyWeakened = true;
       }
-      if (move.effect == _MoveEffect.shield) {
+      if (move.effect == CombatSkillEffect.shield) {
         fighter.shielded = true;
         fighter.hp = (fighter.hp + 10).clamp(1, fighter.maxHp);
       }
-      if (move.effect == _MoveEffect.evade) {
+      if (move.effect == CombatSkillEffect.evade) {
         fighter.evading = true;
       }
-      if (move.effect == _MoveEffect.stun && _enemyStunned) {
+      if (move.effect == CombatSkillEffect.stun && _enemyStunned) {
         msg.write(' ${_currentEnemy.name} is STUNNED!');
-      } else if (move.effect == _MoveEffect.weaken) {
+      } else if (move.effect == CombatSkillEffect.weaken) {
         msg.write(' Enemy ATK lowered!');
-      } else if (move.effect == _MoveEffect.evade) {
+      } else if (move.effect == CombatSkillEffect.evade) {
         msg.write(' Ready to dodge!');
       }
       logLines.add(msg.toString());
@@ -1362,7 +1242,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
               ? '-$finalDmg SUPER!'
               : '-$finalDmg',
       popupColor:
-          isCrit || superEffective ? const Color(0xFFFFD166) : move.type.color,
+          isCrit || superEffective ? const Color(0xFFFFD166) : move.element.color,
       isHeal: false,
     );
 
@@ -1376,17 +1256,19 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
 
   Future<void> _guardAndFocus() async {
     if (_isAnimating) return;
+    SoundService.instance.playButton(ButtonSoundType.click, enabled: true);
     final _BattleFighter fighter = _activeFighter;
     const int manaGain = 14;
-    final int hpGain = fighter.isPlayer && _isResilienceTrait ? 10 : 6;
+    final int hpGain = fighter.isPlayer && _isResilienceTrait ? 12 : 8;
     setState(() {
       _isAnimating = true;
       _commandView = _CommandView.root;
       fighter.shielded = true;
       fighter.mana = (fighter.mana + manaGain).clamp(0, fighter.maxMana);
       fighter.hp = (fighter.hp + hpGain).clamp(1, fighter.maxHp);
+      _overdrive = (_overdrive + 18).clamp(0, 100);
       _battleLog =
-          '${fighter.name} focused & guarded! (+$hpGain HP, +$manaGain Mana, 50% DMG reduction)';
+          '${fighter.name} channeled mana & guarded! (+$hpGain HP, +$manaGain MP, +18% Overdrive)';
     });
     _syncMainStats();
     await _playPlayerAttackAnim(
@@ -1399,12 +1281,12 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
 
   Future<void> _attemptRun() async {
     if (_isAnimating) return;
+    SoundService.instance.playButton(ButtonSoundType.danger, enabled: true);
     setState(() {
       _isAnimating = true;
       _commandView = _CommandView.root;
     });
 
-    // Escape chance: harder against Bosses and MEGA Evolutions
     final double baseChance = _currentEnemy.isMega
         ? 0.30
         : _currentEnemy.isBoss
@@ -1415,14 +1297,14 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
 
     if (_random.nextDouble() < escapeChance) {
       setState(() {
-        _battleLog = 'Got away safely from ${_currentEnemy.name}!';
+        _battleLog = 'Escaped safely from ${_currentEnemy.name}!';
       });
       await Future<void>.delayed(const Duration(milliseconds: 420));
       if (!mounted) return;
       _finishRaid(cleared: false, retreated: true);
     } else {
       final String failMsg =
-          'Couldn\'t escape! ${_currentEnemy.name} blocked your path and strikes instantly!';
+          'Couldn\'t escape! ${_currentEnemy.name} blocked the gate and strikes instantly!';
       setState(() {
         _battleLog = failMsg;
       });
@@ -1443,7 +1325,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     if (freeSwitch) {
       setState(() {
         _isAnimating = false;
-        _battleLog = 'Go, $incomingName! Enter the battle!';
+        _battleLog = 'Tag in, $incomingName! Enter the battle!';
       });
     } else {
       setState(() {
@@ -1467,21 +1349,22 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         _enemyWeakened = false;
         _commandView = _CommandView.root;
         _isAnimating = false;
-        final int stageHeal = _isResilienceTrait ? 10 : 6;
+        final int stageHeal = _isResilienceTrait ? 12 : 8;
         for (final _BattleFighter ally in _party) {
           if (!ally.isFainted) {
             ally.hp = (ally.hp + stageHeal).clamp(1, ally.maxHp);
-            ally.mana = (ally.mana + 8).clamp(0, ally.maxMana);
+            ally.mana = (ally.mana + 10).clamp(0, ally.maxMana);
           }
         }
         final String intro = _currentEnemy.isMega
             ? '⚡ MEGA EVOLUTION! A ferocious ${_currentEnemy.name} appeared!'
-            : 'A wild ${_currentEnemy.name} appeared!';
-        _battleLog = '$hitText\nStage cleared! (+$stageHeal HP, +8 Mana)\n$intro';
+            : 'Next Chamber: ${_currentEnemy.name} blocks the path!';
+        _battleLog =
+            '$hitText\nChamber cleared! (+$stageHeal HP, +10 MP)\n$intro';
       });
       _syncMainStats();
     } else {
-      _finishRaid(cleared: true, retreated: false);
+      _enterVictoryChest();
     }
   }
 
@@ -1500,9 +1383,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     }
 
     if (target.evading) {
-      setState(() {
-        target.evading = false;
-      });
+      setState(() => target.evading = false);
       if (_random.nextDouble() < 0.70) {
         await _playEnemyAttackAnim(
           popup: 'DODGED!',
@@ -1523,6 +1404,9 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       rawAtk *= 0.72;
       _enemyWeakened = false;
     }
+    if (target.isPlayer && _gearDef > 0) {
+      rawAtk = (rawAtk - (_gearDef * 0.55)).clamp(3, 60);
+    }
     if (target.shielded) {
       rawAtk *= 0.5;
       target.shielded = false;
@@ -1534,6 +1418,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
 
     setState(() {
       target.hp = (target.hp - damage).clamp(0, target.maxHp);
+      _overdrive = (_overdrive + 15).clamp(0, 100);
     });
     _syncMainStats();
 
@@ -1552,7 +1437,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       setState(() {
         _isAnimating = false;
         _battleLog =
-            '$playerActionLog\n${_currentEnemy.name} dealt $damage DMG — ${target.name} fainted! Choose your next fighter!';
+            '$playerActionLog\n${_currentEnemy.name} dealt $damage DMG — ${target.name} fell! Choose your next party member!';
         _commandView = _CommandView.party;
       });
       return;
@@ -1572,7 +1457,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     return AppTheme.exitCoral;
   }
 
-  Widget _typeBadge(_BattleType type) {
+  Widget _typeBadge(CombatElement type) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
@@ -1613,6 +1498,49 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     );
   }
 
+  String _movePreviewText(CombatSkill move, _BattleFighter fighter) {
+    if (move.effect == CombatSkillEffect.healSelf) {
+      final int heal = move.power + (widget.playerIntelligence ~/ 10);
+      return 'Heal +$heal HP • Shield';
+    }
+    if (move.effect == CombatSkillEffect.healParty) {
+      return 'Party +${move.power} HP';
+    }
+
+    double base = move.power.toDouble() +
+        (fighter.isPlayer
+            ? _gearAtk +
+                (widget.playerSkills * 0.22) +
+                (widget.playerIntelligence * 0.12) +
+                widget.academyCombatBonus
+            : (widget.tier.index * 3.5) + 8);
+    if (move.effect == CombatSkillEffect.desperate &&
+        fighter.hp < fighter.maxHp * 0.5) {
+      base *= 1.5;
+    }
+    if (fighter.isPlayer && _isArcaneTrait && move.manaCost > 0) {
+      base *= 1.2;
+    }
+    final bool superEff =
+        move.element.isSuperEffectiveAgainst(_currentEnemy.type);
+    if (superEff) {
+      base *= 1.4;
+    }
+    final int minDmg = base.round().clamp(8, 340);
+    final int maxDmg = (base + (superEff ? 10 : 7)).round().clamp(minDmg, 340);
+
+    final String effectTag = switch (move.effect) {
+      CombatSkillEffect.stun => ' • Stun',
+      CombatSkillEffect.weaken => ' • Weaken',
+      CombatSkillEffect.shield => ' • +10 HP & Shield',
+      CombatSkillEffect.evade => ' • Evade',
+      CombatSkillEffect.desperate => ' • Low-HP ×1.5',
+      CombatSkillEffect.pierce => ' • Pierce',
+      _ => superEff ? ' • 1.4×' : '',
+    };
+    return '$minDmg–$maxDmg DMG$effectTag';
+  }
+
   Widget _buildCommandArea() {
     if (_commandView == _CommandView.fight) {
       final _BattleFighter fighter = _activeFighter;
@@ -1625,31 +1553,32 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
             physics: const NeverScrollableScrollPhysics(),
             mainAxisSpacing: 8,
             crossAxisSpacing: 8,
-            childAspectRatio: 2.15,
+            childAspectRatio: 1.65,
             children: fighter.moves.map((move) {
               final int cost = _effectiveManaCost(move, fighter);
               final bool canUse =
                   !_isAnimating && !fighter.isFainted && fighter.mana >= cost;
               final bool superEff =
-                  move.type.isSuperEffectiveAgainst(_currentEnemy.type) &&
-                      move.effect != _MoveEffect.healSelf &&
-                      move.effect != _MoveEffect.healParty;
+                  move.element.isSuperEffectiveAgainst(_currentEnemy.type) &&
+                      move.effect != CombatSkillEffect.healSelf &&
+                      move.effect != CombatSkillEffect.healParty;
+              final String preview = _movePreviewText(move, fighter);
               return InkWell(
                 borderRadius: BorderRadius.circular(12),
                 onTap: canUse ? () => _useMove(move) : null,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 9,
-                    vertical: 6,
+                    vertical: 7,
                   ),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(12),
                     color: canUse
-                        ? move.type.color.withValues(alpha: 0.14)
+                        ? move.element.color.withValues(alpha: 0.14)
                         : AppTheme.deepNight.withValues(alpha: 0.45),
                     border: Border.all(
                       color: canUse
-                          ? move.type.color.withValues(alpha: 0.65)
+                          ? move.element.color.withValues(alpha: 0.65)
                           : Colors.white12,
                     ),
                   ),
@@ -1685,15 +1614,28 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${move.type.label} • ${cost == 0 ? '0 MP' : '$cost MP'}',
+                        '${move.element.label} • ${cost == 0 ? '0 MP' : '$cost MP'}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w700,
                           color: canUse
-                              ? move.type.color
+                              ? move.element.color
                               : AppTheme.mutedText.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        preview,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: canUse
+                              ? const Color(0xFF5CF2C7)
+                              : AppTheme.mutedText.withValues(alpha: 0.55),
                         ),
                       ),
                     ],
@@ -1846,65 +1788,348 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       );
     }
 
-    // Classic Pokémon 2x2 Root Command Menu
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: 2.5,
+    // Root Isekai Command Menu + Overdrive Burst when 100%
+    return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        _PokemonMenuButton(
-          label: AppStrings.t('FIGHT'),
-          icon: Icons.flash_on_rounded,
-          color: AppTheme.exitCoral,
-          enabled: !_isAnimating,
-          onTap: () => setState(() => _commandView = _CommandView.fight),
-        ),
-        _PokemonMenuButton(
-          label: AppStrings.t(
-            'PARTY (${_party.where((f) => !f.isFainted).length}/${_party.length})',
+        if (_overdrive >= 100) ...[
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFFFD166),
+                foregroundColor: const Color(0xFF0B0A1A),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+              ),
+              onPressed: _isAnimating ? null : _unleashOverdrive,
+              icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+              label: const Text(
+                '⚡ UNLEASH OVERDRIVE BURST (FREE!)',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
+              ),
+            ),
           ),
-          icon: Icons.groups_rounded,
-          color: const Color(0xFF5CF2C7),
-          enabled: !_isAnimating,
-          onTap: () => setState(() => _commandView = _CommandView.party),
+          const SizedBox(height: 8),
+        ],
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          childAspectRatio: 2.5,
+          children: [
+            _PokemonMenuButton(
+              label: AppStrings.t('FIGHT'),
+              icon: Icons.flash_on_rounded,
+              color: AppTheme.exitCoral,
+              enabled: !_isAnimating,
+              onTap: () => setState(() => _commandView = _CommandView.fight),
+            ),
+            _PokemonMenuButton(
+              label: AppStrings.t(
+                'PARTY (${_party.where((f) => !f.isFainted).length}/${_party.length})',
+              ),
+              icon: Icons.groups_rounded,
+              color: const Color(0xFF5CF2C7),
+              enabled: !_isAnimating,
+              onTap: () => setState(() => _commandView = _CommandView.party),
+            ),
+            _PokemonMenuButton(
+              label: AppStrings.t('GUARD / FOCUS'),
+              icon: Icons.shield_rounded,
+              color: const Color(0xFFFFD166),
+              enabled: !_isAnimating,
+              onTap: _guardAndFocus,
+            ),
+            _PokemonMenuButton(
+              label: AppStrings.t('RUN'),
+              icon: Icons.directions_run_rounded,
+              color: AppTheme.mutedText,
+              enabled: !_isAnimating,
+              onTap: _attemptRun,
+            ),
+          ],
         ),
-        _PokemonMenuButton(
-          label: AppStrings.t('GUARD / FOCUS'),
-          icon: Icons.shield_rounded,
-          color: const Color(0xFFFFD166),
-          enabled: !_isAnimating,
-          onTap: _guardAndFocus,
+      ],
+    );
+  }
+
+  Widget _buildVictoryChestView() {
+    final EquipmentItem? drop = _droppedEquipment;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 6),
+        Center(
+          child: AnimatedBuilder(
+            animation: _idleController,
+            builder: (context, child) {
+              final double bounce = _chestOpened
+                  ? 0.0
+                  : sin(_idleController.value * pi) * -8.0;
+              return Transform.translate(
+                offset: Offset(0, bounce),
+                child: child,
+              );
+            },
+            child: AnimatedScale(
+              scale: _chestOpened ? 1.12 : 1.0,
+              duration: const Duration(milliseconds: 350),
+              curve: Curves.elasticOut,
+              child: Container(
+                width: 96,
+                height: 96,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      const Color(0xFFFFD166)
+                          .withValues(alpha: _chestOpened ? 0.45 : 0.25),
+                      AppTheme.deepNight,
+                    ],
+                  ),
+                  border: Border.all(
+                    color: const Color(0xFFFFD166),
+                    width: _chestOpened ? 2.6 : 1.8,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFFFFD166)
+                          .withValues(alpha: _chestOpened ? 0.6 : 0.3),
+                      blurRadius: _chestOpened ? 28 : 14,
+                      spreadRadius: _chestOpened ? 4 : 1,
+                    ),
+                  ],
+                ),
+                child: Icon(
+                  _chestOpened
+                      ? Icons.auto_awesome_rounded
+                      : Icons.card_giftcard_rounded,
+                  size: 46,
+                  color: const Color(0xFFFFD166),
+                ),
+              ),
+            ),
+          ),
         ),
-        _PokemonMenuButton(
-          label: AppStrings.t('RUN'),
-          icon: Icons.directions_run_rounded,
-          color: AppTheme.mutedText,
-          enabled: !_isAnimating,
-          onTap: _attemptRun,
+        const SizedBox(height: 14),
+        Text(
+          _chestOpened
+              ? AppStrings.t('BOSS CHEST OPENED!')
+              : AppStrings.t('DUNGEON CLEARED!'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w900,
+            color: Color(0xFFFFD166),
+            letterSpacing: 1.1,
+          ),
         ),
+        const SizedBox(height: 6),
+        if (!_chestOpened) ...[
+          Text(
+            AppStrings.t(
+              'All 3 stages of ${widget.tier.label} defeated! Open the golden boss chest to reveal your loot!',
+            ),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: AppTheme.mutedText,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFFFD166),
+              foregroundColor: const Color(0xFF0B0A1A),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+            ),
+            onPressed: () {
+              SoundService.instance
+                  .playButton(ButtonSoundType.chest, enabled: true);
+              setState(() => _chestOpened = true);
+            },
+            icon: const Icon(Icons.lock_open_rounded),
+            label: Text(
+              AppStrings.t('OPEN TREASURE CHEST'),
+              style: const TextStyle(fontWeight: FontWeight.w900),
+            ),
+          ),
+        ] else ...[
+          // Animated Loot Reveal Cards
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0.0, end: 1.0),
+            duration: const Duration(milliseconds: 420),
+            curve: Curves.easeOutBack,
+            builder: (context, val, child) => Opacity(
+              opacity: val.clamp(0.0, 1.0),
+              child: Transform.scale(scale: 0.85 + 0.15 * val, child: child),
+            ),
+            child: Column(
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(11),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: AppTheme.deepNight.withValues(alpha: 0.8),
+                    border: Border.all(
+                      color: const Color(0xFFFFD166).withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.monetization_on_rounded,
+                          color: Color(0xFFFFD166), size: 22),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Bounty Reward: +\$$_pendingCashEarned${_megaDefeatedCount > 0 ? ' (MEGA Bonus!)' : ''}',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFFFFD166),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(11),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: AppTheme.deepNight.withValues(alpha: 0.8),
+                    border: Border.all(
+                      color: AppTheme.accentCyan.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.diamond_rounded,
+                          color: AppTheme.accentCyan, size: 22),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          '${widget.tier.rankCode} Dungeon Monster Relic (Inventory)',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.softWhite,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (drop != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      gradient: LinearGradient(
+                        colors: [
+                          drop.color.withValues(alpha: 0.25),
+                          AppTheme.deepNight,
+                        ],
+                      ),
+                      border: Border.all(color: drop.color, width: 1.6),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(drop.slot.icon, color: drop.color, size: 26),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '✨ RARE ${drop.rarityLabel} ${drop.slot.label.toUpperCase()} DROP!',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                  color: drop.color,
+                                  letterSpacing: 0.8,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                drop.name,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.softWhite,
+                                ),
+                              ),
+                              Text(
+                                drop.statsSummary,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF5CF2C7),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF5CF2C7),
+              foregroundColor: const Color(0xFF0B0A1A),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+            ),
+            onPressed: () {
+              SoundService.instance
+                  .playButton(ButtonSoundType.primary, enabled: true);
+              _finishRaid(cleared: true, retreated: false);
+            },
+            icon: const Icon(Icons.check_circle_rounded),
+            label: Text(
+              AppStrings.t('CLAIM REWARDS'),
+              style: const TextStyle(fontWeight: FontWeight.w900),
+            ),
+          ),
+        ],
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final Color tierColor =
-        _currentEnemy.isMega ? const Color(0xFFFF6EC7) : widget.tier.color;
+    final Color tierColor = _victoryChestMode
+        ? const Color(0xFFFFD166)
+        : _currentEnemy.isMega
+            ? const Color(0xFFFF6EC7)
+            : widget.tier.color;
     final _BattleFighter active = _activeFighter;
 
     return PopScope(
       canPop: false,
       child: AlertDialog(
         backgroundColor: AppTheme.midnightIndigo,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(22),
           side: BorderSide(
-            color: tierColor.withValues(alpha: _currentEnemy.isMega ? 0.9 : 0.65),
-            width: _currentEnemy.isMega ? 1.8 : 1.0,
+            color: tierColor.withValues(
+              alpha: (_currentEnemy.isMega || _victoryChestMode) ? 0.9 : 0.65,
+            ),
+            width: (_currentEnemy.isMega || _victoryChestMode) ? 1.8 : 1.0,
           ),
         ),
         titlePadding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
@@ -1912,18 +2137,22 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         title: Row(
           children: [
             Icon(
-              _currentEnemy.isMega
-                  ? Icons.auto_awesome_rounded
-                  : Icons.local_fire_department_rounded,
+              _victoryChestMode
+                  ? Icons.workspace_premium_rounded
+                  : _currentEnemy.isMega
+                      ? Icons.auto_awesome_rounded
+                      : Icons.local_fire_department_rounded,
               color: tierColor,
               size: 20,
             ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                AppStrings.t(
-                  '${widget.tier.label} • Stage ${_stageIndex + 1}/${_stages.length}',
-                ),
+                _victoryChestMode
+                    ? AppStrings.t('${widget.tier.label} • Victory!')
+                    : AppStrings.t(
+                        '${widget.tier.label} • Stage ${_stageIndex + 1}/${_stages.length}',
+                      ),
                 style: const TextStyle(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w800,
@@ -1934,13 +2163,75 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           ],
         ),
         content: SizedBox(
-          width: 340,
+          width: 345,
           child: SingleChildScrollView(
-            child: Column(
+            child: _victoryChestMode
+                ? _buildVictoryChestView()
+                : Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Pokémon-style Animated Battle Arena
+                // Isekai Equipment & Overdrive Status Strip
+                Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: AppTheme.deepNight.withValues(alpha: 0.72),
+                    border: Border.all(
+                      color: _overdrive >= 100
+                          ? const Color(0xFFFFD166)
+                          : Colors.white12,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'ATK +$_gearAtk • DEF +$_gearDef • CRIT +$_gearCritBonus%',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.accentCyan,
+                            ),
+                          ),
+                          Text(
+                            'OVERDRIVE $_overdrive%',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              color: _overdrive >= 100
+                                  ? const Color(0xFFFFD166)
+                                  : AppTheme.mutedText,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: (_overdrive / 100.0).clamp(0.0, 1.0),
+                          minHeight: 5,
+                          backgroundColor: Colors.white10,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            _overdrive >= 100
+                                ? const Color(0xFFFFD166)
+                                : const Color(0xFFFF6EC7),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Animated Battle Arena
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
@@ -1961,7 +2252,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                   ),
                   child: Column(
                     children: [
-                      // Enemy Row (Top-Right)
+                      // Enemy Row
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
@@ -2043,7 +2334,6 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                             ),
                           ),
                           const SizedBox(width: 12),
-                          // Animated Enemy Sprite + Floating Damage Popup
                           Stack(
                             clipBehavior: Clip.none,
                             alignment: Alignment.center,
@@ -2106,6 +2396,26 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                                   ),
                                 ),
                               ),
+                              if (_enemyHitFlash)
+                                Container(
+                                  width: 68,
+                                  height: 68,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: _enemyPopupColor,
+                                      width: 2.5,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: _enemyPopupColor
+                                            .withValues(alpha: 0.65),
+                                        blurRadius: 18,
+                                        spreadRadius: 3,
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               if (_enemyPopupText != null)
                                 Positioned(
                                   top: -16,
@@ -2142,11 +2452,10 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                         child: Divider(color: Colors.white12, height: 1),
                       ),
 
-                      // Active Fighter Row (Bottom-Left)
+                      // Active Hero / Party Fighter Row
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          // Animated Player / Ally Sprite + Floating Popup
                           Stack(
                             clipBehavior: Clip.none,
                             alignment: Alignment.center,
@@ -2313,7 +2622,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
 
                 const SizedBox(height: 10),
 
-                // Classic Battle Dialogue Box
+                // Battle Dialogue Box
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(10),
@@ -2334,7 +2643,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
 
                 const SizedBox(height: 10),
 
-                // Command Menu (FIGHT / PARTY / GUARD / RUN)
+                // Command Menu
                 _buildCommandArea(),
               ],
             ),
@@ -2365,7 +2674,13 @@ class _PokemonMenuButton extends StatelessWidget {
     final Color effectiveColor = enabled ? color : AppTheme.mutedText;
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: enabled ? onTap : null,
+      onTap: enabled
+          ? () {
+              SoundService.instance
+                  .playButton(ButtonSoundType.click, enabled: true);
+              onTap();
+            }
+          : null,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(

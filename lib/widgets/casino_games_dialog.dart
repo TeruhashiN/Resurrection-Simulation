@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
+import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_strings.dart';
 
@@ -120,6 +121,7 @@ class _CasinoGameDialogState extends State<CasinoGameDialog> {
   }
 
   void _closeTable() {
+    SoundService.instance.playButton(ButtonSoundType.click, enabled: true);
     Navigator.of(context).pop(
       CasinoSessionResult(
         gameName: _gameTitle,
@@ -133,6 +135,7 @@ class _CasinoGameDialogState extends State<CasinoGameDialog> {
   // ==================== SLOT MACHINE ====================
   Future<void> _spinSlots() async {
     if (_busy || _cash < _bet) return;
+    SoundService.instance.playButton(ButtonSoundType.primary, enabled: true);
     setState(() {
       _busy = true;
       _cash -= _bet;
@@ -204,6 +207,10 @@ class _CasinoGameDialogState extends State<CasinoGameDialog> {
       _statusColor = col;
       _busy = false;
     });
+    SoundService.instance.playButton(
+      payout > 0 ? ButtonSoundType.chest : ButtonSoundType.danger,
+      enabled: true,
+    );
     _syncCash();
   }
 
@@ -253,6 +260,7 @@ class _CasinoGameDialogState extends State<CasinoGameDialog> {
 
   void _dealBlackjack() {
     if (_bjInRound || _cash < _bet) return;
+    SoundService.instance.playButton(ButtonSoundType.primary, enabled: true);
     final List<_PlayingCard> pHand = [_drawCard(), _drawCard()];
     final List<_PlayingCard> dHand = [_drawCard(), _drawCard()];
     final int pVal = _handValue(pHand);
@@ -285,6 +293,7 @@ class _CasinoGameDialogState extends State<CasinoGameDialog> {
 
   void _hitBlackjack() {
     if (!_bjInRound) return;
+    SoundService.instance.playButton(ButtonSoundType.click, enabled: true);
     setState(() {
       _playerHand.add(_drawCard());
       final int val = _handValue(_playerHand);
@@ -356,6 +365,14 @@ class _CasinoGameDialogState extends State<CasinoGameDialog> {
       _statusMessage = msg;
       _statusColor = col;
     });
+    SoundService.instance.playButton(
+      payout > _bjActiveBet
+          ? ButtonSoundType.chest
+          : payout == _bjActiveBet
+              ? ButtonSoundType.click
+              : ButtonSoundType.danger,
+      enabled: true,
+    );
     _syncCash();
   }
 
@@ -366,6 +383,7 @@ class _CasinoGameDialogState extends State<CasinoGameDialog> {
 
   Future<void> _spinRoulette() async {
     if (_busy || _cash < _bet) return;
+    SoundService.instance.playButton(ButtonSoundType.primary, enabled: true);
     setState(() {
       _busy = true;
       _cash -= _bet;
@@ -416,12 +434,17 @@ class _CasinoGameDialogState extends State<CasinoGameDialog> {
       _statusColor = won ? const Color(0xFF5CF2C7) : AppTheme.exitCoral;
       _busy = false;
     });
+    SoundService.instance.playButton(
+      won ? ButtonSoundType.chest : ButtonSoundType.danger,
+      enabled: true,
+    );
     _syncCash();
   }
 
   // ==================== HIGH-LOW DICE ====================
   Future<void> _rollDice() async {
     if (_busy || _cash < _bet) return;
+    SoundService.instance.playButton(ButtonSoundType.primary, enabled: true);
     setState(() {
       _busy = true;
       _cash -= _bet;
@@ -465,6 +488,10 @@ class _CasinoGameDialogState extends State<CasinoGameDialog> {
       _statusColor = won ? const Color(0xFF5CF2C7) : AppTheme.exitCoral;
       _busy = false;
     });
+    SoundService.instance.playButton(
+      won ? ButtonSoundType.chest : ButtonSoundType.danger,
+      enabled: true,
+    );
     _syncCash();
   }
 

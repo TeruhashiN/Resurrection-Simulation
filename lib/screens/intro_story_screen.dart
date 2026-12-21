@@ -108,8 +108,40 @@ class _IntroStoryScreenState extends State<IntroStoryScreen> {
   ];
 
   int _currentIndex = 0;
+  bool _voiceMuted = false;
 
   bool get _isLastPage => _currentIndex == _pages.length - 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _playSceneVoice(0);
+  }
+
+  @override
+  void dispose() {
+    SoundService.instance.stopVoice();
+    super.dispose();
+  }
+
+  void _playSceneVoice(int index) {
+    if (_voiceMuted || !widget.settings.soundEnabled) return;
+    final bool isZh = AppStrings(widget.settings.language).isZh;
+    final String prefix = isZh ? 'prologue_zh' : 'prologue_en';
+    SoundService.instance.playVoice(
+      'sounds/${prefix}_${index + 1}.mp3',
+      enabled: widget.settings.soundEnabled,
+    );
+  }
+
+  void _toggleVoice() {
+    setState(() => _voiceMuted = !_voiceMuted);
+    if (_voiceMuted) {
+      SoundService.instance.stopVoice();
+    } else {
+      _playSceneVoice(_currentIndex);
+    }
+  }
 
   void _advance({bool playSound = false}) {
     if (widget.settings.hapticsEnabled) {
@@ -124,11 +156,14 @@ class _IntroStoryScreenState extends State<IntroStoryScreen> {
     if (_isLastPage) {
       _enterSimulation();
     } else {
-      setState(() => _currentIndex++);
+      final int next = _currentIndex + 1;
+      setState(() => _currentIndex = next);
+      _playSceneVoice(next);
     }
   }
 
   void _enterSimulation() {
+    SoundService.instance.stopVoice();
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => SimulationScreen(settings: widget.settings),
@@ -153,6 +188,18 @@ class _IntroStoryScreenState extends State<IntroStoryScreen> {
           ),
         ),
         actions: [
+          IconButton(
+            key: const Key('story_voice_toggle_button'),
+            tooltip: _voiceMuted ? 'Unmute Narration' : 'Mute Narration',
+            onPressed: _toggleVoice,
+            icon: Icon(
+              _voiceMuted
+                  ? Icons.volume_off_rounded
+                  : Icons.record_voice_over_rounded,
+              color: _voiceMuted ? AppTheme.mutedText : AppTheme.accentCyan,
+              size: 21,
+            ),
+          ),
           TextButton(
             key: const Key('story_skip_button'),
             onPressed: () {
