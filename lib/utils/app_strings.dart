@@ -660,5 +660,68 @@ class AppStrings {
     'BOSS CHEST OPENED!': '首领宝箱已开启！',
     'OPEN TREASURE CHEST': '开启首领宝箱',
     'CLAIM REWARDS': '领取战利品',
+
+    // Royal Government, Cities & Defense Subtitles
+    'Kingdom Approval:': '王国支持率:',
+    '(≤15% triggers Dethronement!)': '(≤15% 将触发废黜！)',
+    'Blooming': '繁荣昌盛',
+    'Stable': '平稳发展',
+    'Suffering': '民不聊生',
+    'Tax:': '税率:',
+    'Low (10%)': '低税 (10%)',
+    'Normal (20%)': '正常 (20%)',
+    'Heavy (35%)': '重税 (35%)',
+    'Ruthless (50%)': '苛税 (50%)',
+    'Yearly Tax:': '年税收:',
+    'Est. Yearly Tax:': '预计年税收:',
+    'Make cities bloom, suffer, or add new cities!': '发展繁荣城市、压榨税收或建立新城市！',
+    'Balanced upgrades scaled by Morality': '根据仁德/暴政与征服领土动态调整防御升级',
+    'Benevolent -20% cost': '仁君减免20%费用',
+    'Tyrant Conscription': '暴君铁血征兵',
+    'Neutral': '中立',
+    'Conquered Realms!': '已征服领土！',
+    'Marry royalty from another kingdom, take concubines & have royal heirs!':
+        '与他国王室联姻、纳妃并诞下皇室继承人！',
+    'Govern realms, appoint/replace Kings, collect taxes & upgrade kingdoms':
+        '治理征服领地、任免国王、征收贡赋并升级王国',
+    'Scandal Risk (-16% Approval if caught)': '丑闻风险（被发现则支持率 -16%）',
+    'No Approval loss if undetected': '未被发现则不扣支持率',
+    'Defense': '防御',
+    'Cities': '城市',
+    'City': '城市',
+    'Prosperity:': '繁荣度:',
+    'Kingdom Defense': '王国防御',
+
+    // Hub Subtitles & Common Labels
+    'Jump straight back to your last visited activity': '一键返回你上次访问的活动',
+    'Choose a group to view & interact with people in your life.':
+        '选择一个分类来查看并与身边的人互动。',
+    'Spouse, Children, Parents, Siblings, Partners & Friends':
+        '配偶、子女、父母、兄弟姐妹、恋人及朋友',
+    'Principal, Teachers & Classmates': '校长、老师与同学们',
+    'Dungeon combat allies': '地下城并肩作战的伙伴',
+    'Unlocks at Age': '解锁年龄:',
+    'Free': '免费',
+    'Select Royalty or Poor above to begin your next life.':
+        '请在上方选择「皇室」或「寒门」来开启你的下一段人生。',
+    'Customize your look — updates your portrait live!':
+        '自由搭配你的造型——头像实时更新！',
+    'Equip in Skill Set & Equipment Loadout': '请在「技能配置与装备栏」中装备',
+    'Tap to swap or unequip': '点击更换或卸下',
+    'Tap to replace or remove': '点击替换或移除',
+    'Tap to equip a learned Grimoire skill': '点击装备已学习的魔导书技能',
+    'Everyday supplies, potions, books & gear (Bulk Buy)':
+        '日常补给、药水、书籍与装备（支持批量购买）',
+    'Rare, unique & forbidden contraband (Bulk Buy)':
+        '稀有、独特与禁忌黑市珍品（支持批量购买）',
+    'Buy houses, penthouses, villas & fortresses': '购置公寓、豪宅、海滨别墅与私人堡垒',
+    'Buy Cars, Motorcycles, Boats, Helicopters & Jets':
+        '购买跑车、摩托、游艇、直升机与私人飞机',
+    'Play Slot Machine, Blackjack 21, Neon Roulette & High-Low Dice':
+        '畅玩老虎机、二十一点、霓虹轮盘与大小骰子',
+    'Meet a lively crowd, make Friends, Date, Hook Up (Pregnancy chance) & Party!':
+        '结识夜店宾客、交友、约会、激情一夜（有怀孕几率）与狂欢！',
+    'End this life early and start anew (or continue as your heir)':
+        '提前结束此生并重新开始（或以子女身份继续）',
   };
 }

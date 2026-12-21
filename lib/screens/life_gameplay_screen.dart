@@ -10255,6 +10255,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
   void _openInstructionsSheet() {
     _playTap();
+    final bool isZh = AppStrings(widget.settings.language).isZh;
     Widget guideCard({
       required IconData icon,
       required Color color,
@@ -10279,7 +10280,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    AppStrings.t(title),
+                    title,
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w800,
@@ -10304,54 +10305,101 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     }
 
     _showActionSheet(
-      title: 'How to Play',
-      subtitle: 'Quick guide to Resurrection Simulation : Another Life',
+      title: isZh ? '游戏玩法说明' : 'How to Play',
+      subtitle: isZh
+          ? '《重生模拟：另一段人生》快速上手指南'
+          : 'Quick guide to Resurrection Simulation : Another Life',
       icon: Icons.help_outline_rounded,
       accentColor: AppTheme.accentLavender,
-      children: [
-        guideCard(
-          icon: Icons.add_circle_outline_rounded,
-          color: AppTheme.accentCyan,
-          title: '1. Aging & Yearly Actions',
-          body:
-              'You get 2 Actions each year. Tap + Age in the center dock to grow older, collect yearly income & taxes, regenerate Mana, and trigger random world events.',
-        ),
-        guideCard(
-          icon: Icons.bar_chart_rounded,
-          color: const Color(0xFF5CF2C7),
-          title: '2. Your 5 Core Stats',
-          body:
-              '• Health: Keeps you alive (0 = Death).\n• Intelligence: Boosts spell/heal power & lawyer appeal odds.\n• Wealth: Prestige & financial influence.\n• Skills: Boosts combat damage, Dungeon escape chance & job schemes.\n• Powers (Mana): Fuel for Signature Powers & Grimoire combat skills.',
-        ),
-        guideCard(
-          icon: Icons.local_fire_department_rounded,
-          color: AppTheme.exitCoral,
-          title: '3. Isekai Dungeons, Grimoires & Gear (Age 10+)',
-          body:
-              'Buy Grimoire skills & Swords/Armor/Relics in Grimoire & Armory Store, then customize your 4-skill Loadout. In Dungeons, watch elemental matchups (★), charge Overdrive to 100%, switch Party allies, and open the Boss Treasure Chest for rare equipment drops!',
-        ),
-        guideCard(
-          icon: Icons.account_balance_rounded,
-          color: const Color(0xFFFFD166),
-          title: '4. Royalty & Kingdom Rule (Age 14+)',
-          body:
-              'Royals manage Kingdom Defense against enemy invasions, adjust City Taxes with the slider (make cities Bloom or Suffer), build new cities, marry royalty, wage Chess Wars, and pass the throne to adult heirs (18+). Keep Approval above 15% or risk Dethronement!',
-        ),
-        guideCard(
-          icon: Icons.school_rounded,
-          color: AppTheme.accentLavender,
-          title: '5. School, Careers, Bonds & Lifestyle',
-          body:
-              'Progress through Elementary → High School → Final Academy (Age 18) for career & combat bonuses. Meet friends & partners at Neon Club (18+), gamble at Starlight Casino (18+), customize your look in Dress Up Salon, or buy Houses & Vehicles in Gear & Market!',
-        ),
-        guideCard(
-          icon: Icons.gavel_rounded,
-          color: const Color(0xFFFF9F68),
-          title: '6. Crime, Jail & Dynasty',
-          body:
-              'Fighting people in School or Bonds can kill them and send you to Juvenile Detention or State Prison (hire a Lawyer, use Mana Breakout, or play the Lock-Breach Escape game). If you die, you can Continue as your living Child!',
-        ),
-      ],
+      children: isZh
+          ? [
+              guideCard(
+                icon: Icons.add_circle_outline_rounded,
+                color: AppTheme.accentCyan,
+                title: '1. 成长与每年行动 (+ 成长)',
+                body:
+                    '你每年拥有 2 次行动机会。点击底部中央的「+ 成长」进入下一年，领取年薪与税收、恢复魔力，并触发随机世界新闻与人生事件。',
+              ),
+              guideCard(
+                icon: Icons.bar_chart_rounded,
+                color: const Color(0xFF5CF2C7),
+                title: '2. 五大核心属性',
+                body:
+                    '• 生命 (Health)：归零则死亡。\n• 智力 (Intelligence)：提升法术/治疗威力与监狱律师胜诉率。\n• 财富 (Wealth)：社会地位与经济影响力。\n• 技能 (Skills)：提升战斗伤害、地下城逃跑几率与工作暗箱操作成功率。\n• 魔力 (Mana)：释放专属异能与魔导书战斗技能的能量来源。',
+              ),
+              guideCard(
+                icon: Icons.local_fire_department_rounded,
+                color: AppTheme.exitCoral,
+                title: '3. 异世界地下城、魔导书与装备 (10岁解锁)',
+                body:
+                    '在「魔导书与武器装备店」购买战斗技能与剑、防具、圣遗物，在「技能配置与装备栏」自由替换 4 个技能。地下城中注意属性克制 (★)、蓄满 100% 爆发技、切换小队成员，通关开启首领宝箱有几率掉落稀有装备！',
+              ),
+              guideCard(
+                icon: Icons.account_balance_rounded,
+                color: const Color(0xFFFFD166),
+                title: '4. 皇室治理与王国战争 (14岁解锁)',
+                body:
+                    '皇室成员可建设王国防御抵御外敌入侵、滑动税率决定城市繁荣或凋敝、建立新城市、皇室联姻并传位给成年子嗣 (18岁+)，还能发动象棋国战！注意保持民心支持率高于 15%，否则可能被废黜！',
+              ),
+              guideCard(
+                icon: Icons.school_rounded,
+                color: AppTheme.accentLavender,
+                title: '5. 校园、职业、社交与生活',
+                body:
+                    '经历小学 → 高中 → 终极学院 (18岁) 获得职业与战斗加成。18岁后可前往霓虹夜店结交朋友/恋爱/怀孕、星光赌场博弈，也可在换装沙龙自定义发型与服饰，或在市场购置豪宅、跑车、游艇与私人飞机！',
+              ),
+              guideCard(
+                icon: Icons.gavel_rounded,
+                color: const Color(0xFFFF9F68),
+                title: '6. 犯罪、监狱与家族延续',
+                body:
+                    '在校园或羁绊中攻击他人可能导致致死并被关进少年管教所或州立监狱（可聘请律师、魔力越狱或挑战破锁小游戏）。角色去世后，若育有在世子女，可选择以子女身份继续延续传奇！',
+              ),
+            ]
+          : [
+              guideCard(
+                icon: Icons.add_circle_outline_rounded,
+                color: AppTheme.accentCyan,
+                title: '1. Aging & Yearly Actions',
+                body:
+                    'You get 2 Actions each year. Tap + Age in the center dock to grow older, collect yearly income & taxes, regenerate Mana, and trigger random world events.',
+              ),
+              guideCard(
+                icon: Icons.bar_chart_rounded,
+                color: const Color(0xFF5CF2C7),
+                title: '2. Your 5 Core Stats',
+                body:
+                    '• Health: Keeps you alive (0 = Death).\n• Intelligence: Boosts spell/heal power & lawyer appeal odds.\n• Wealth: Prestige & financial influence.\n• Skills: Boosts combat damage, Dungeon escape chance & job schemes.\n• Powers (Mana): Fuel for Signature Powers & Grimoire combat skills.',
+              ),
+              guideCard(
+                icon: Icons.local_fire_department_rounded,
+                color: AppTheme.exitCoral,
+                title: '3. Isekai Dungeons, Grimoires & Gear (Age 10+)',
+                body:
+                    'Buy Grimoire skills & Swords/Armor/Relics in Grimoire & Armory Store, then customize your 4-skill Loadout. In Dungeons, watch elemental matchups (★), charge Overdrive to 100%, switch Party allies, and open the Boss Treasure Chest for rare equipment drops!',
+              ),
+              guideCard(
+                icon: Icons.account_balance_rounded,
+                color: const Color(0xFFFFD166),
+                title: '4. Royalty & Kingdom Rule (Age 14+)',
+                body:
+                    'Royals manage Kingdom Defense against enemy invasions, adjust City Taxes with the slider (make cities Bloom or Suffer), build new cities, marry royalty, wage Chess Wars, and pass the throne to adult heirs (18+). Keep Approval above 15% or risk Dethronement!',
+              ),
+              guideCard(
+                icon: Icons.school_rounded,
+                color: AppTheme.accentLavender,
+                title: '5. School, Careers, Bonds & Lifestyle',
+                body:
+                    'Progress through Elementary → High School → Final Academy (Age 18) for career & combat bonuses. Meet friends & partners at Neon Club (18+), gamble at Starlight Casino (18+), customize your look in Dress Up Salon, or buy Houses & Vehicles in Gear & Market!',
+              ),
+              guideCard(
+                icon: Icons.gavel_rounded,
+                color: const Color(0xFFFF9F68),
+                title: '6. Crime, Jail & Dynasty',
+                body:
+                    'Fighting people in School or Bonds can kill them and send you to Juvenile Detention or State Prison (hire a Lawyer, use Mana Breakout, or play the Lock-Breach Escape game). If you die, you can Continue as your living Child!',
+              ),
+            ],
     );
   }
 
@@ -10797,21 +10845,35 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           Padding(
             padding: const EdgeInsets.only(right: 14),
             child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  color: const Color(0xFFFFD166).withValues(alpha: 0.16),
-                  border: Border.all(
-                    color: const Color(0xFFFFD166).withValues(alpha: 0.5),
-                  ),
-                ),
-                child: Text(
-                  _formatCash(_cash),
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFFFFD166),
+              child: Tooltip(
+                message: AppStrings.t('Normal Store'),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: const Key('appbar_cash_button'),
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: _isInJail ? null : _openStoreSheet,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        color: const Color(0xFFFFD166).withValues(alpha: 0.16),
+                        border: Border.all(
+                          color: const Color(0xFFFFD166).withValues(alpha: 0.5),
+                        ),
+                      ),
+                      child: Text(
+                        _formatCash(_cash),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFFFFD166),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -10844,16 +10906,26 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                       ),
                       child: Row(
                         children: [
-                          CharacterAvatar(
-                            gender: widget.destiny.gender,
-                            age: _age,
-                            size: 48,
-                            hasCrown: _isActiveRoyal,
-                            seed: widget.destiny.fullName.hashCode,
-                            hairStyle: _hairStyle,
-                            hairColorIndex: _hairColorIndex,
-                            outfitStyle: _outfitStyle,
-                            accessoryStyle: _accessoryStyle,
+                          Tooltip(
+                            message: AppStrings.t('Dress Up & Hair Salon'),
+                            child: InkWell(
+                              key: const Key('banner_profile_button'),
+                              customBorder: const CircleBorder(),
+                              onTap: (_isInJail || _age < 5)
+                                  ? null
+                                  : _openDressUpSheet,
+                              child: CharacterAvatar(
+                                gender: widget.destiny.gender,
+                                age: _age,
+                                size: 48,
+                                hasCrown: _isActiveRoyal,
+                                seed: widget.destiny.fullName.hashCode,
+                                hairStyle: _hairStyle,
+                                hairColorIndex: _hairColorIndex,
+                                outfitStyle: _outfitStyle,
+                                accessoryStyle: _accessoryStyle,
+                              ),
+                            ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
