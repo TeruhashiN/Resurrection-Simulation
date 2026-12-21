@@ -225,6 +225,10 @@ class GameSaveData {
     this.cityCount = 1,
     this.cityProsperity = 55,
     this.taxRate = 2,
+    this.hairStyle,
+    this.hairColorIndex,
+    this.outfitStyle,
+    this.accessoryStyle,
   });
 
   final String firstName;
@@ -264,6 +268,10 @@ class GameSaveData {
   final int cityCount;
   final int cityProsperity;
   final int taxRate;
+  final int? hairStyle;
+  final int? hairColorIndex;
+  final int? outfitStyle;
+  final int? accessoryStyle;
 
   String get fullName => '$firstName $surname';
 
@@ -327,6 +335,10 @@ class GameSaveData {
         'cityCount': cityCount,
         'cityProsperity': cityProsperity,
         'taxRate': taxRate,
+        'hairStyle': hairStyle,
+        'hairColorIndex': hairColorIndex,
+        'outfitStyle': outfitStyle,
+        'accessoryStyle': accessoryStyle,
       };
 
   factory GameSaveData.fromJson(Map<String, dynamic> json) {
@@ -386,6 +398,10 @@ class GameSaveData {
       cityCount: json['cityCount'] as int? ?? 1,
       cityProsperity: json['cityProsperity'] as int? ?? 55,
       taxRate: json['taxRate'] as int? ?? 2,
+      hairStyle: json['hairStyle'] as int?,
+      hairColorIndex: json['hairColorIndex'] as int?,
+      outfitStyle: json['outfitStyle'] as int?,
+      accessoryStyle: json['accessoryStyle'] as int?,
     );
   }
 }

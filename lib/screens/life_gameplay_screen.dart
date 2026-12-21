@@ -65,7 +65,7 @@ class _FamilyMember {
   });
 
   final String name;
-  final String relation;
+  String relation;
   final CharacterGender gender;
   int age;
   int bond;
@@ -308,6 +308,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   int _cityCount = 1;
   int _cityProsperity = 55;
   int _taxRate = 2; // 1: Low, 2: Normal, 3: Heavy, 4: Ruthless
+  int? _hairStyle;
+  int? _hairColorIndex;
+  int? _outfitStyle;
+  int? _accessoryStyle;
   String? _lastActivityTitle;
   IconData? _lastActivityIcon;
   Color? _lastActivityColor;
@@ -422,6 +426,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       _cityCount = save.cityCount;
       _cityProsperity = save.cityProsperity;
       _taxRate = save.taxRate;
+      _hairStyle = save.hairStyle;
+      _hairColorIndex = save.hairColorIndex;
+      _outfitStyle = save.outfitStyle;
+      _accessoryStyle = save.accessoryStyle;
       _isGuildMember = save.isGuildMember;
       _guildRank = save.guildRank;
       _guildParty = List<String>.of(save.guildParty);
@@ -669,6 +677,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           cityCount: _cityCount,
           cityProsperity: _cityProsperity,
           taxRate: _taxRate,
+          hairStyle: _hairStyle,
+          hairColorIndex: _hairColorIndex,
+          outfitStyle: _outfitStyle,
+          accessoryStyle: _accessoryStyle,
         ),
       ),
     );
@@ -3906,7 +3918,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     );
   }
 
-  void _openAttackSheet(_FamilyMember target, {required bool fromSchool}) {
+  void _openAttackSheet(
+    _FamilyMember target, {
+    required bool fromSchool,
+    bool fromBond = false,
+  }) {
     final bool canPowerStrike = _age >= 8 && _stats.powers >= 15;
     _showActionSheet(
       title: 'Attack ${target.name} (${target.relation})',
@@ -3914,7 +3930,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           'Choose your move — lethal strikes can kill and send you to $_jailFacilityName!',
       icon: Icons.sports_martial_arts_rounded,
       accentColor: AppTheme.exitCoral,
-      onBack: () => _openSchoolPersonActions(target, fromSchool: fromSchool),
+      onBack: fromBond
+          ? () => _openFamilyMemberActions(target)
+          : () => _openSchoolPersonActions(target, fromSchool: fromSchool),
       children: [
         _SheetActionTile(
           icon: Icons.front_hand_rounded,
@@ -5212,6 +5230,48 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           },
         ),
         _SheetActionTile(
+          icon: Icons.checkroom_rounded,
+          color: AppTheme.accentLavender,
+          title: 'Dress Up & Hair Salon',
+          subtitle: _age < 5
+              ? 'Unlocks at Age 5 — customize Hair, Color, Dress/Outfit & Accessories!'
+              : 'Change your Hair Style, Hair Color, Outfit/Dress & Accessories!',
+          enabled: _age >= 5,
+          lockLabel: _age < 5 ? 'Age 5+' : null,
+          onTap: () {
+            _playTap();
+            _rememberActivity(
+              title: 'Dress Up & Hair Salon',
+              icon: Icons.checkroom_rounded,
+              color: AppTheme.accentLavender,
+              action: _openDressUpSheet,
+            );
+            Navigator.of(context).pop();
+            _openDressUpSheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.nightlife_rounded,
+          color: const Color(0xFFFF6EC7),
+          title: 'Neon Club & Lounge',
+          subtitle: _age < 18
+              ? 'Unlocks at Age 18 — meet people, make friends, date, hook up & more!'
+              : 'Meet a lively crowd, make Friends, Date, Hook Up (Pregnancy chance) & Party!',
+          enabled: _age >= 18,
+          lockLabel: _age < 18 ? 'Age 18+' : null,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            _rememberActivity(
+              title: 'Neon Club & Lounge',
+              icon: Icons.nightlife_rounded,
+              color: const Color(0xFFFF6EC7),
+              action: _openNightclubSheet,
+            );
+            Navigator.of(context).pop();
+            _openNightclubSheet();
+          },
+        ),
+        _SheetActionTile(
           icon: Icons.casino_rounded,
           color: const Color(0xFFFFD166),
           title: 'Starlight Casino',
@@ -5259,6 +5319,661 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _playTap(ButtonSoundType.danger);
             Navigator.of(context).pop();
             _confirmSurrenderDialog();
+          },
+        ),
+      ],
+    );
+  }
+
+  void _openDressUpSheet() {
+    _playTap();
+    _showActionSheet(
+      title: 'Dress Up & Hair Salon',
+      subtitle: 'Customize your look — updates your portrait live!',
+      icon: Icons.checkroom_rounded,
+      accentColor: AppTheme.accentLavender,
+      onBack: _openActivitiesSheet,
+      children: [
+        StatefulBuilder(
+          builder: (BuildContext ctx, StateSetter setSheetState) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Column(
+                    children: [
+                      CharacterAvatar(
+                        gender: widget.destiny.gender,
+                        age: _age,
+                        size: 92,
+                        hasCrown: _isActiveRoyal,
+                        seed: widget.destiny.fullName.hashCode,
+                        hairStyle: _hairStyle,
+                        hairColorIndex: _hairColorIndex,
+                        outfitStyle: _outfitStyle,
+                        accessoryStyle: _accessoryStyle,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${widget.destiny.fullName} • Age $_age',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.softWhite,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  AppStrings.t('HAIR STYLE'),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.accentCyan,
+                    letterSpacing: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: List.generate(
+                    AvatarStyleOptions.hairStyles.length,
+                    (i) {
+                      final bool selected = _hairStyle == i;
+                      return ChoiceChip(
+                        label: Text(AvatarStyleOptions.hairStyles[i]),
+                        selected: selected,
+                        onSelected: (_) {
+                          _playTap();
+                          setState(() => _hairStyle = i);
+                          setSheetState(() {});
+                          _persistSave();
+                        },
+                        selectedColor:
+                            AppTheme.accentCyan.withValues(alpha: 0.25),
+                        backgroundColor: AppTheme.deepNight,
+                        labelStyle: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: selected
+                              ? AppTheme.accentCyan
+                              : AppTheme.mutedText,
+                        ),
+                        side: BorderSide(
+                          color:
+                              selected ? AppTheme.accentCyan : Colors.white12,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  AppStrings.t('HAIR COLOR'),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFFFFD166),
+                    letterSpacing: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: List.generate(
+                    AvatarStyleOptions.hairColors.length,
+                    (i) {
+                      final item = AvatarStyleOptions.hairColors[i];
+                      final bool selected = _hairColorIndex == i;
+                      return ChoiceChip(
+                        avatar: CircleAvatar(
+                          backgroundColor: item.color,
+                          radius: 7,
+                        ),
+                        label: Text(item.name),
+                        selected: selected,
+                        onSelected: (_) {
+                          _playTap();
+                          setState(() => _hairColorIndex = i);
+                          setSheetState(() {});
+                          _persistSave();
+                        },
+                        selectedColor:
+                            const Color(0xFFFFD166).withValues(alpha: 0.24),
+                        backgroundColor: AppTheme.deepNight,
+                        labelStyle: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: selected
+                              ? const Color(0xFFFFD166)
+                              : AppTheme.mutedText,
+                        ),
+                        side: BorderSide(
+                          color: selected
+                              ? const Color(0xFFFFD166)
+                              : Colors.white12,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  AppStrings.t('OUTFIT & DRESS'),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFFFF85C0),
+                    letterSpacing: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: List.generate(
+                    AvatarStyleOptions.outfits.length,
+                    (i) {
+                      final item = AvatarStyleOptions.outfits[i];
+                      final bool selected = _outfitStyle == i;
+                      return ChoiceChip(
+                        avatar: CircleAvatar(
+                          backgroundColor: item.primary,
+                          radius: 7,
+                        ),
+                        label: Text(item.name),
+                        selected: selected,
+                        onSelected: (_) {
+                          _playTap();
+                          setState(() => _outfitStyle = i);
+                          setSheetState(() {});
+                          _persistSave();
+                        },
+                        selectedColor:
+                            const Color(0xFFFF85C0).withValues(alpha: 0.24),
+                        backgroundColor: AppTheme.deepNight,
+                        labelStyle: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: selected
+                              ? const Color(0xFFFF85C0)
+                              : AppTheme.mutedText,
+                        ),
+                        side: BorderSide(
+                          color: selected
+                              ? const Color(0xFFFF85C0)
+                              : Colors.white12,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  AppStrings.t('ACCESSORIES'),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF5CF2C7),
+                    letterSpacing: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: List.generate(
+                    AvatarStyleOptions.accessories.length,
+                    (i) {
+                      final bool selected = (_accessoryStyle ?? 0) == i;
+                      return ChoiceChip(
+                        label: Text(AvatarStyleOptions.accessories[i]),
+                        selected: selected,
+                        onSelected: (_) {
+                          _playTap();
+                          setState(() => _accessoryStyle = i);
+                          setSheetState(() {});
+                          _persistSave();
+                        },
+                        selectedColor:
+                            const Color(0xFF5CF2C7).withValues(alpha: 0.24),
+                        backgroundColor: AppTheme.deepNight,
+                        labelStyle: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: selected
+                              ? const Color(0xFF5CF2C7)
+                              : AppTheme.mutedText,
+                        ),
+                        side: BorderSide(
+                          color: selected
+                              ? const Color(0xFF5CF2C7)
+                              : Colors.white12,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  void _openNightclubSheet() {
+    _playTap();
+    const List<String> boyNames = [
+      'Liam',
+      'Noah',
+      'Mateo',
+      'Lucas',
+      'Julian',
+      'Adrian',
+      'Dante',
+      'Ren',
+      'Kai',
+      'Soren',
+      'Devon',
+      'Marco',
+    ];
+    const List<String> girlNames = [
+      'Aria',
+      'Luna',
+      'Chloe',
+      'Maya',
+      'Elena',
+      'Sora',
+      'Naomi',
+      'Camille',
+      'Freya',
+      'Valerie',
+      'Hana',
+      'Zoe',
+    ];
+    const List<String> surnames = [
+      'Sterling',
+      'Vance',
+      'Moreau',
+      'Takahashi',
+      'Kestrel',
+      'Bellamy',
+      'Cruz',
+      'Sato',
+      'Thorne',
+      'Halloway',
+      'Mercer',
+      'Reyes',
+    ];
+    const List<String> vibes = [
+      'VIP Socialite',
+      'Charismatic Dancer',
+      'Indie Musician',
+      'Mysterious Stranger',
+      'Off-Duty Adventurer',
+      'Wealthy Heir',
+      'Street Artist',
+      'Club DJ',
+      'Fashion Model',
+      'Night Owl Hacker',
+    ];
+
+    final Set<String> used = {};
+    final List<({String name, CharacterGender gender, int age, String vibe, int chemistry})>
+        crowd = [];
+    for (int i = 0; i < 8; i++) {
+      final CharacterGender g =
+          i.isEven ? CharacterGender.girl : CharacterGender.boy;
+      final List<String> pool = g == CharacterGender.girl ? girlNames : boyNames;
+      String fullName =
+          '${pool[_random.nextInt(pool.length)]} ${surnames[_random.nextInt(surnames.length)]}';
+      while (!used.add(fullName)) {
+        fullName =
+            '${pool[_random.nextInt(pool.length)]} ${surnames[_random.nextInt(surnames.length)]}';
+      }
+      final int guestAge = (_age - 4 + _random.nextInt(12)).clamp(18, 45);
+      final String vibe = vibes[_random.nextInt(vibes.length)];
+      final int chemistry = 40 + _random.nextInt(45);
+      crowd.add((
+        name: fullName,
+        gender: g,
+        age: guestAge,
+        vibe: vibe,
+        chemistry: chemistry,
+      ));
+    }
+
+    _showActionSheet(
+      title: 'Neon Club & Lounge',
+      subtitle:
+          '${crowd.length} people on the dance floor • Tap anyone to chat, befriend, date, or hook up!',
+      icon: Icons.nightlife_rounded,
+      accentColor: const Color(0xFFFF6EC7),
+      onBack: _openActivitiesSheet,
+      children: [
+        _SheetActionTile(
+          icon: Icons.refresh_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Look Around for New People',
+          subtitle: 'Refresh the club crowd to meet someone new',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openNightclubSheet();
+          },
+        ),
+        ...crowd.map((guest) {
+          final bool alreadyKnown = _family.any((m) => m.name == guest.name);
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Material(
+              color: AppTheme.deepNight.withValues(alpha: 0.68),
+              borderRadius: BorderRadius.circular(16),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () {
+                  _playTap();
+                  Navigator.of(context).pop();
+                  _openClubGuestActions(
+                    name: guest.name,
+                    gender: guest.gender,
+                    age: guest.age,
+                    vibe: guest.vibe,
+                    chemistry: guest.chemistry,
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(13),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: const Color(0xFFFF6EC7).withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      CharacterAvatar(
+                        gender: guest.gender,
+                        age: guest.age,
+                        size: 44,
+                        seed: guest.name.hashCode,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    guest.name,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppTheme.softWhite,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(6),
+                                    color: const Color(0xFFFF6EC7)
+                                        .withValues(alpha: 0.18),
+                                  ),
+                                  child: Text(
+                                    guest.vibe,
+                                    style: const TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFFFF6EC7),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              'Age ${guest.age} • ${guest.gender.label} • Chemistry ${guest.chemistry}%${alreadyKnown ? ' • In Bonds' : ''}',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppTheme.mutedText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppTheme.mutedText,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  void _openClubGuestActions({
+    required String name,
+    required CharacterGender gender,
+    required int age,
+    required String vibe,
+    required int chemistry,
+  }) {
+    final bool alreadyInBonds = _family.any((m) => m.name == name);
+    final String partnerTitle =
+        gender == CharacterGender.girl ? 'Girlfriend' : 'Boyfriend';
+
+    _showActionSheet(
+      title: name,
+      subtitle: 'Age $age • $vibe • Chemistry: $chemistry%',
+      icon: Icons.nightlife_rounded,
+      accentColor: const Color(0xFFFF6EC7),
+      leadingWidget: CharacterAvatar(
+        gender: gender,
+        age: age,
+        size: 38,
+        seed: name.hashCode,
+      ),
+      onBack: _openNightclubSheet,
+      children: [
+        _SheetActionTile(
+          icon: Icons.local_bar_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Buy a Drink & Flirt',
+          costText: '\$40',
+          effectText: '+18% Chemistry • +1 Skills • +1 Health',
+          subtitle: _cash < 40 ? 'Not enough cash' : '',
+          enabled: _cash >= 40,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            final int nextChem = (chemistry + 18).clamp(0, 100);
+            _applyChanges(
+              cash: -40,
+              skills: 1,
+              health: 1,
+              title: 'Shared Drinks with $name',
+              detail:
+                  'You bought drinks at Neon Club and hit it off with $name ($vibe). Chemistry rose to $nextChem%!',
+              accentColor: AppTheme.accentCyan,
+            );
+            _openClubGuestActions(
+              name: name,
+              gender: gender,
+              age: age,
+              vibe: vibe,
+              chemistry: nextChem,
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.person_add_alt_1_rounded,
+          color: const Color(0xFF5CF2C7),
+          title: alreadyInBonds ? 'Already in Your Bonds' : 'Become Friends',
+          costText: '\$20',
+          effectText: 'Add $name as a Friend in Bonds',
+          subtitle: alreadyInBonds
+              ? 'Open Bond to interact with $name anytime'
+              : _cash < 20
+                  ? 'Not enough cash'
+                  : '',
+          enabled: !alreadyInBonds && _cash >= 20,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            final bool accepted = _random.nextInt(100) < (chemistry + 30);
+            if (accepted) {
+              setState(() {
+                _family.add(
+                  _FamilyMember(
+                    name: name,
+                    relation: 'Friend',
+                    gender: gender,
+                    age: age,
+                    bond: (chemistry + 10).clamp(45, 95),
+                  ),
+                );
+              });
+              _applyChanges(
+                cash: -20,
+                health: 2,
+                title: 'Made a New Friend: $name!',
+                detail:
+                    'You and $name ($vibe) exchanged numbers at the club and became close Friends! Find them in Bonds.',
+                accentColor: const Color(0xFF5CF2C7),
+              );
+            } else {
+              _applyChanges(
+                cash: -20,
+                title: '$name Declined',
+                detail:
+                    '$name smiled politely but wasn\'t looking for new friends tonight. Try buying a drink first!',
+                accentColor: AppTheme.mutedText,
+              );
+            }
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.favorite_rounded,
+          color: const Color(0xFFFF85C0),
+          title: alreadyInBonds
+              ? 'Already in Your Bonds'
+              : 'Ask Out on a Date ($partnerTitle)',
+          costText: '\$120',
+          effectText: 'Start dating $name (Unlocks Marriage & Baby in Bonds!)',
+          subtitle: alreadyInBonds
+              ? 'Open Bond to interact with $name anytime'
+              : _cash < 120
+                  ? 'Not enough cash'
+                  : '',
+          enabled: !alreadyInBonds && _cash >= 120,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            final int chance =
+                (chemistry + (_stats.wealth ~/ 5) + (_isActiveRoyal ? 15 : 0))
+                    .clamp(25, 95);
+            if (_random.nextInt(100) < chance) {
+              setState(() {
+                _family.add(
+                  _FamilyMember(
+                    name: name,
+                    relation: partnerTitle,
+                    gender: gender,
+                    age: age,
+                    bond: (chemistry + 15).clamp(55, 98),
+                  ),
+                );
+              });
+              _applyChanges(
+                cash: -120,
+                health: 3,
+                title: 'Started Dating $name!',
+                detail:
+                    'Sparks flew on the dance floor! $name is now your $partnerTitle — open Bonds to go on dates, propose, or try for a baby!',
+                accentColor: const Color(0xFFFF85C0),
+              );
+            } else {
+              _applyChanges(
+                cash: -120,
+                title: 'Rejected by $name',
+                detail:
+                    '$name gently turned down your date offer ($chance% chance). Build more Chemistry first!',
+                accentColor: AppTheme.exitCoral,
+              );
+            }
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.whatshot_rounded,
+          color: AppTheme.exitCoral,
+          title: 'Hook Up / Wild Night',
+          costText: '\$80',
+          effectText: '+3 Health • +2 Mana • 35% Pregnancy Chance!',
+          subtitle: _cash < 80 ? 'Not enough cash' : '',
+          enabled: _cash >= 80,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            final bool agreed = _random.nextInt(100) < (chemistry + 18);
+            if (!agreed) {
+              _applyChanges(
+                cash: -80,
+                title: '$name Turned You Down',
+                detail:
+                    '$name wasn\'t in the mood tonight. Try flirting and raising Chemistry first!',
+                accentColor: AppTheme.mutedText,
+              );
+              return;
+            }
+            final bool pregnant = _random.nextInt(100) < 35;
+            _applyChanges(
+              cash: -80,
+              health: 3,
+              powers: 2,
+              title: pregnant
+                  ? 'Surprise Pregnancy with $name!'
+                  : 'Wild Night with $name',
+              detail: pregnant
+                  ? 'Your passionate night with $name led to a surprise pregnancy! A baby is on the way!'
+                  : 'You and $name had an unforgettable night after leaving Neon Club. (+3 Health, +2 Mana)',
+              accentColor:
+                  pregnant ? const Color(0xFFFF85C0) : AppTheme.exitCoral,
+            );
+            if (pregnant) {
+              final _FamilyMember partner = _family.firstWhere(
+                (m) => m.name == name,
+                orElse: () {
+                  final _FamilyMember created = _FamilyMember(
+                    name: name,
+                    relation: partnerTitle,
+                    gender: gender,
+                    age: age,
+                    bond: (chemistry + 10).clamp(55, 95),
+                  );
+                  setState(() => _family.add(created));
+                  return created;
+                },
+              );
+              _showNameBabyDialog(partner: partner);
+            }
           },
         ),
       ],
@@ -5319,6 +6034,48 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       accentColor: const Color(0xFFFFD166),
       onBack: _openActivitiesSheet,
       children: [
+        _SheetActionTile(
+          icon: Icons.checkroom_rounded,
+          color: AppTheme.accentLavender,
+          title: 'Dress Up & Hair Salon',
+          subtitle: _age < 5
+              ? 'Unlocks at Age 5 — customize Hair, Color, Dress/Outfit & Accessories!'
+              : 'Change your Hair Style, Hair Color, Outfit/Dress & Accessories!',
+          enabled: _age >= 5,
+          lockLabel: _age < 5 ? 'Age 5+' : null,
+          onTap: () {
+            _playTap();
+            _rememberActivity(
+              title: 'Dress Up & Hair Salon',
+              icon: Icons.checkroom_rounded,
+              color: AppTheme.accentLavender,
+              action: _openDressUpSheet,
+            );
+            Navigator.of(context).pop();
+            _openDressUpSheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.nightlife_rounded,
+          color: const Color(0xFFFF6EC7),
+          title: 'Neon Club & Lounge',
+          subtitle: _age < 18
+              ? 'Unlocks at Age 18 — meet people, make friends, date, hook up & more!'
+              : 'Meet a lively crowd, make Friends, Date, Hook Up (Pregnancy chance) & Party!',
+          enabled: _age >= 18,
+          lockLabel: _age < 18 ? 'Age 18+' : null,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            _rememberActivity(
+              title: 'Neon Club & Lounge',
+              icon: Icons.nightlife_rounded,
+              color: const Color(0xFFFF6EC7),
+              action: _openNightclubSheet,
+            );
+            Navigator.of(context).pop();
+            _openNightclubSheet();
+          },
+        ),
         _SheetActionTile(
           icon: Icons.casino_rounded,
           color: const Color(0xFFFFD166),
@@ -5781,17 +6538,22 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   bool _isRomanticPartnerRelation(String relation) {
     return relation == 'Royal Wife' ||
         relation == 'Royal Husband' ||
+        relation == 'Wife' ||
+        relation == 'Husband' ||
+        relation == 'Girlfriend' ||
+        relation == 'Boyfriend' ||
         relation == 'Concubine';
   }
 
   int _bondPriority(_FamilyMember m) {
     if (!m.isAlive) return 99;
     return switch (m.relation) {
-      'Royal Wife' || 'Royal Husband' => 0,
+      'Royal Wife' || 'Royal Husband' || 'Wife' || 'Husband' => 0,
       'Prince' || 'Princess' || 'Son' || 'Daughter' => 1,
-      'Concubine' => 2,
+      'Concubine' || 'Girlfriend' || 'Boyfriend' => 2,
       'Father' || 'Mother' => 3,
       'Brother' || 'Sister' => 4,
+      'Friend' => 6,
       _ => 5,
     };
   }
@@ -6101,6 +6863,48 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
         // SECTION 4: MORGUE & MEMORIAL
         const SizedBox(height: 8),
+        _SheetActionTile(
+          icon: Icons.checkroom_rounded,
+          color: AppTheme.accentLavender,
+          title: 'Dress Up & Hair Salon',
+          subtitle: _age < 5
+              ? 'Unlocks at Age 5 — customize Hair, Color, Dress/Outfit & Accessories!'
+              : 'Change your Hair Style, Hair Color, Outfit/Dress & Accessories!',
+          enabled: _age >= 5,
+          lockLabel: _age < 5 ? 'Age 5+' : null,
+          onTap: () {
+            _playTap();
+            _rememberActivity(
+              title: 'Dress Up & Hair Salon',
+              icon: Icons.checkroom_rounded,
+              color: AppTheme.accentLavender,
+              action: _openDressUpSheet,
+            );
+            Navigator.of(context).pop();
+            _openDressUpSheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.nightlife_rounded,
+          color: const Color(0xFFFF6EC7),
+          title: 'Neon Club & Lounge',
+          subtitle: _age < 18
+              ? 'Unlocks at Age 18 — meet people, make friends, date, hook up & more!'
+              : 'Meet a lively crowd, make Friends, Date, Hook Up (Pregnancy chance) & Party!',
+          enabled: _age >= 18,
+          lockLabel: _age < 18 ? 'Age 18+' : null,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            _rememberActivity(
+              title: 'Neon Club & Lounge',
+              icon: Icons.nightlife_rounded,
+              color: const Color(0xFFFF6EC7),
+              action: _openNightclubSheet,
+            );
+            Navigator.of(context).pop();
+            _openNightclubSheet();
+          },
+        ),
         _SheetActionTile(
           icon: Icons.casino_rounded,
           color: const Color(0xFFFFD166),
@@ -6433,6 +7237,39 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               _openPassThroneToChildSheet(member);
             },
           ),
+        if (member.relation == 'Girlfriend' || member.relation == 'Boyfriend')
+          _SheetActionTile(
+            icon: Icons.diamond_rounded,
+            color: const Color(0xFFFFD166),
+            title: 'Propose Marriage',
+            costText: '\$500',
+            effectText:
+                'Marry ${member.name} (${member.gender == CharacterGender.girl ? 'Wife' : 'Husband'}) • +15 Bond',
+            subtitle: _cash < 500
+                ? 'Not enough cash'
+                : member.bond < 65
+                    ? 'Requires 65%+ Bond (Current: ${member.bond}%)'
+                    : '',
+            enabled: _cash >= 500 && member.bond >= 65,
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              final String spouseTitle =
+                  member.gender == CharacterGender.girl ? 'Wife' : 'Husband';
+              setState(() {
+                member.relation = spouseTitle;
+                member.bond = (member.bond + 15).clamp(0, 100);
+              });
+              _applyChanges(
+                cash: -500,
+                health: 4,
+                title: 'Married ${member.name}!',
+                detail:
+                    '${member.name} said YES! You celebrated a joyful wedding and ${member.name} is now your $spouseTitle!',
+                accentColor: const Color(0xFFFFD166),
+              );
+            },
+          ),
         if (isPartner)
           _SheetActionTile(
             icon: Icons.child_friendly_rounded,
@@ -6459,6 +7296,94 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   detail:
                       'You and ${member.name} spent a romantic evening together, though no child was conceived this year.',
                   accentColor: AppTheme.mutedText,
+                );
+              }
+            },
+          ),
+        _SheetActionTile(
+          icon: Icons.volunteer_activism_rounded,
+          color: const Color(0xFFFF85C0),
+          title: 'Hug ${member.name}',
+          costText: 'Free',
+          effectText: '+6 Bond • +2 Health',
+          subtitle: member.talkedThisYear
+              ? 'Already spent time together this year — tap + Age'
+              : '',
+          enabled: !member.talkedThisYear,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            setState(() {
+              member.talkedThisYear = true;
+              member.bond = (member.bond + 6).clamp(0, 100);
+            });
+            _applyChanges(
+              health: 2,
+              title: 'Hugged ${member.name}',
+              detail:
+                  'You gave ${member.name} (${member.relation}) a warm hug. (+6 Bond, +2 Health)',
+              accentColor: const Color(0xFFFF85C0),
+            );
+          },
+        ),
+        if (isPartner || (member.relation == 'Friend' && _age >= 16))
+          _SheetActionTile(
+            icon: Icons.restaurant_rounded,
+            color: const Color(0xFFFF6EC7),
+            title: member.relation == 'Friend'
+                ? 'Ask ${member.name} Out on a Date'
+                : 'Go on a Romantic Date',
+            costText: '\$100',
+            effectText: member.relation == 'Friend'
+                ? 'Chance to become Girlfriend / Boyfriend • +14 Bond'
+                : '+14 Bond • +3 Health',
+            subtitle: member.talkedThisYear
+                ? 'Already spent time together this year — tap + Age'
+                : _cash < 100
+                    ? 'Not enough cash'
+                    : '',
+            enabled: !member.talkedThisYear && _cash >= 100,
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              setState(() => member.talkedThisYear = true);
+              if (member.relation == 'Friend') {
+                final int chance = (member.bond + 15).clamp(30, 95);
+                if (_random.nextInt(100) < chance) {
+                  final String newRel = member.gender == CharacterGender.girl
+                      ? 'Girlfriend'
+                      : 'Boyfriend';
+                  setState(() {
+                    member.relation = newRel;
+                    member.bond = (member.bond + 14).clamp(0, 100);
+                  });
+                  _applyChanges(
+                    cash: -100,
+                    health: 3,
+                    title: 'Now Dating ${member.name}!',
+                    detail:
+                        'Your romantic dinner date went wonderfully! ${member.name} is now your $newRel! (Bond ${member.bond}%)',
+                    accentColor: const Color(0xFFFF6EC7),
+                  );
+                } else {
+                  setState(() => member.bond = (member.bond - 6).clamp(0, 100));
+                  _applyChanges(
+                    cash: -100,
+                    title: '${member.name} Wants to Stay Friends',
+                    detail:
+                        '${member.name} appreciated the dinner but prefers to stay just friends for now. (Bond ${member.bond}%)',
+                    accentColor: AppTheme.mutedText,
+                  );
+                }
+              } else {
+                setState(() => member.bond = (member.bond + 14).clamp(0, 100));
+                _applyChanges(
+                  cash: -100,
+                  health: 3,
+                  title: 'Romantic Date with ${member.name}',
+                  detail:
+                      'You took ${member.name} (${member.relation}) out for a candlelit evening. (+14 Bond, +3 Health)',
+                  accentColor: const Color(0xFFFF6EC7),
                 );
               }
             },
@@ -6551,6 +7476,106 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 accentColor: AppTheme.mutedText,
               );
             }
+          },
+        ),
+        if (member.relation == 'Wife' ||
+            member.relation == 'Husband' ||
+            member.relation == 'Royal Wife' ||
+            member.relation == 'Royal Husband')
+          _SheetActionTile(
+            icon: Icons.heart_broken_rounded,
+            color: const Color(0xFFFF9F68),
+            title: 'Divorce ${member.name}',
+            costText:
+                '${_formatCash((_cash * 0.15).round().clamp(0, 15000))} Settlement${_isActiveRoyal ? ' • -10% Approval' : ''}',
+            effectText: 'End marriage and remove ${member.name} as spouse',
+            subtitle: '',
+            onTap: () {
+              _playTap(ButtonSoundType.danger);
+              Navigator.of(context).pop();
+              final int settlement = (_cash * 0.15).round().clamp(0, 15000);
+              setState(() => _family.remove(member));
+              _applyChanges(
+                cash: -settlement,
+                health: -4,
+                title: 'Divorced ${member.name}',
+                detail: settlement > 0
+                    ? 'You finalized a divorce from ${member.name}, paying ${_formatCash(settlement)} in settlement.'
+                    : 'You finalized a divorce from ${member.name} and went your separate ways.',
+                accentColor: const Color(0xFFFF9F68),
+              );
+              if (_isActiveRoyal) {
+                _adjustRoyalApproval(-10, reason: 'royal divorce scandal');
+              }
+            },
+          ),
+        if (member.relation == 'Girlfriend' ||
+            member.relation == 'Boyfriend' ||
+            member.relation == 'Concubine')
+          _SheetActionTile(
+            icon: Icons.heart_broken_rounded,
+            color: const Color(0xFFFF9F68),
+            title: 'Break Up with ${member.name}',
+            subtitle: 'End your relationship cleanly',
+            onTap: () {
+              _playTap(ButtonSoundType.danger);
+              Navigator.of(context).pop();
+              setState(() => _family.remove(member));
+              _applyChanges(
+                health: -2,
+                title: 'Broke Up with ${member.name}',
+                detail:
+                    'You ended your relationship with ${member.name} (${member.relation}).',
+                accentColor: const Color(0xFFFF9F68),
+              );
+            },
+          ),
+        _SheetActionTile(
+          icon: Icons.record_voice_over_rounded,
+          color: const Color(0xFFFF9F68),
+          title: 'Insult / Argue',
+          costText: '-18 Bond',
+          effectText: 'Start a heated argument (May cause retaliation)',
+          subtitle: member.talkedThisYear
+              ? 'Already interacted this year — tap + Age'
+              : '',
+          enabled: !member.talkedThisYear,
+          onTap: () {
+            _playTap(ButtonSoundType.danger);
+            Navigator.of(context).pop();
+            setState(() {
+              member.talkedThisYear = true;
+              member.bond = (member.bond - 18).clamp(0, 100);
+            });
+            final bool slappedBack = _random.nextInt(100) < 35;
+            _applyChanges(
+              health: slappedBack ? -4 : 0,
+              title: 'Argued with ${member.name}',
+              detail: slappedBack
+                  ? 'You insulted ${member.name} (${member.relation}) and they snapped back! (-4 Health, Bond ${member.bond}%)'
+                  : 'You had a bitter argument with ${member.name} (${member.relation}). (Bond ${member.bond}%)',
+              accentColor: const Color(0xFFFF9F68),
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.sports_martial_arts_rounded,
+          color: AppTheme.exitCoral,
+          title: 'Attack / Fight ${member.name}',
+          costText: 'High Crime Risk',
+          effectText:
+              'Punch, Kick, or ${_origin.signaturePower.name} (Risk of Killing & Jail!)',
+          subtitle: member.talkedThisYear
+              ? 'Already interacted this year — tap + Age'
+              : _age < 6
+                  ? 'Unlocks at Age 6'
+                  : '',
+          enabled: _age >= 6 && !member.talkedThisYear,
+          lockLabel: _age < 6 ? 'Age 6+' : null,
+          onTap: () {
+            _playTap(ButtonSoundType.danger);
+            Navigator.of(context).pop();
+            _openAttackSheet(member, fromSchool: false, fromBond: true);
           },
         ),
       ],
@@ -6929,6 +7954,31 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       accentColor: const Color(0xFFFFD166),
       onBack: _openActivitiesSheet,
       children: [
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            color: AppTheme.deepNight.withValues(alpha: 0.72),
+            border: Border.all(
+              color: (_royalApproval >= 70
+                      ? const Color(0xFF5CF2C7)
+                      : _royalApproval >= 45
+                          ? const Color(0xFFFFD166)
+                          : AppTheme.exitCoral)
+                  .withValues(alpha: 0.45),
+            ),
+          ),
+          child: _CompactStat(
+            label: AppStrings.t('Royal Approval'),
+            value: _royalApproval,
+            color: _royalApproval >= 70
+                ? const Color(0xFF5CF2C7)
+                : _royalApproval >= 45
+                    ? const Color(0xFFFFD166)
+                    : AppTheme.exitCoral,
+          ),
+        ),
         _SheetActionTile(
           icon: Icons.location_city_rounded,
           color: const Color(0xFF5CF2C7),
@@ -9141,9 +10191,13 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                           CharacterAvatar(
                             gender: widget.destiny.gender,
                             age: _age,
-                            size: 46,
+                            size: 48,
                             hasCrown: _isActiveRoyal,
                             seed: widget.destiny.fullName.hashCode,
+                            hairStyle: _hairStyle,
+                            hairColorIndex: _hairColorIndex,
+                            outfitStyle: _outfitStyle,
+                            accessoryStyle: _accessoryStyle,
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -9284,6 +10338,20 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                                 color: AppTheme.accentCyan,
                               ),
                             ),
+                            if (_isActiveRoyal) ...[
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: _CompactStat(
+                                  label: AppStrings.t('Approval'),
+                                  value: _royalApproval,
+                                  color: _royalApproval >= 70
+                                      ? const Color(0xFF5CF2C7)
+                                      : _royalApproval >= 45
+                                          ? const Color(0xFFFFD166)
+                                          : AppTheme.exitCoral,
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                         const SizedBox(height: 6),
