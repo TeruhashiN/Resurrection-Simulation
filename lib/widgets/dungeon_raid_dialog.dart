@@ -1,9 +1,12 @@
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import '../models/isekai_combat.dart';
+import '../models/life_choice.dart';
 import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_strings.dart';
+import 'character_avatar.dart';
+import 'enemy_face_avatar.dart';
 
 enum DungeonTier {
   fRank,
@@ -43,27 +46,27 @@ extension DungeonTierMeta on DungeonTier {
       };
 
   int get entryFee => switch (this) {
-        DungeonTier.fRank => 50,
-        DungeonTier.eRank => 100,
-        DungeonTier.dRank => 180,
-        DungeonTier.cRank => 300,
-        DungeonTier.bRank => 500,
-        DungeonTier.aRank => 800,
-        DungeonTier.sRank => 1200,
-        DungeonTier.ssRank => 2000,
-        DungeonTier.sssRank => 3500,
+        DungeonTier.fRank => 100,
+        DungeonTier.eRank => 250,
+        DungeonTier.dRank => 500,
+        DungeonTier.cRank => 1000,
+        DungeonTier.bRank => 2000,
+        DungeonTier.aRank => 3500,
+        DungeonTier.sRank => 6000,
+        DungeonTier.ssRank => 9500,
+        DungeonTier.sssRank => 15000,
       };
 
   int get totalReward => switch (this) {
-        DungeonTier.fRank => 300,
-        DungeonTier.eRank => 650,
-        DungeonTier.dRank => 1100,
-        DungeonTier.cRank => 1800,
-        DungeonTier.bRank => 3000,
-        DungeonTier.aRank => 5000,
-        DungeonTier.sRank => 8500,
-        DungeonTier.ssRank => 15000,
-        DungeonTier.sssRank => 30000,
+        DungeonTier.fRank => 1200,
+        DungeonTier.eRank => 2800,
+        DungeonTier.dRank => 6000,
+        DungeonTier.cRank => 13000,
+        DungeonTier.bRank => 25000,
+        DungeonTier.aRank => 45000,
+        DungeonTier.sRank => 75000,
+        DungeonTier.ssRank => 115000,
+        DungeonTier.sssRank => 180000,
       };
 
   Color get color => switch (this) {
@@ -91,6 +94,11 @@ class DungeonRaidResult {
     required this.manaSpent,
     required this.summaryLog,
     this.droppedEquipment,
+    this.droppedSkillBook,
+    this.lootRarity = 'COMMON',
+    this.lootRelicValue = 500,
+    this.finalAllyHp = const {},
+    this.finalAllyMana = const {},
   });
 
   final bool cleared;
@@ -103,6 +111,11 @@ class DungeonRaidResult {
   final int manaSpent;
   final String summaryLog;
   final EquipmentItem? droppedEquipment;
+  final CombatSkill? droppedSkillBook;
+  final String lootRarity;
+  final int lootRelicValue;
+  final Map<String, int> finalAllyHp;
+  final Map<String, int> finalAllyMana;
 }
 
 class _BattleFighter {
@@ -171,6 +184,8 @@ class _StageEnemy {
 
 enum _CommandView { root, fight, party }
 
+enum _EnemyIntentType { attack, heavyAttack, defend, buff }
+
 /// Full Isekai RPG turn-based Dungeon Raid dialog with custom Grimoire Skill Sets,
 /// Equipment (Weapon/Armor/Relic) bonuses, Overdrive Limit Break gauge,
 /// Elemental Type advantages, switchable Party Members, 10% MEGA Evolutions, and risky Run.
@@ -196,6 +211,17 @@ class DungeonRaidDialog extends StatefulWidget {
     this.equippedWeapon,
     this.equippedArmor,
     this.equippedRelic,
+    this.playerAge = 16,
+    this.playerGender = CharacterGender.boy,
+    this.avatarSeed = 0,
+    this.playerHasCrown = false,
+    this.hairStyle,
+    this.hairColorIndex,
+    this.outfitStyle,
+    this.accessoryStyle,
+    this.soundEnabled = true,
+    this.initialAllyHp = const {},
+    this.initialAllyMana = const {},
     this.onStatsChanged,
   });
 
@@ -218,6 +244,17 @@ class DungeonRaidDialog extends StatefulWidget {
   final EquipmentItem? equippedWeapon;
   final EquipmentItem? equippedArmor;
   final EquipmentItem? equippedRelic;
+  final int playerAge;
+  final CharacterGender playerGender;
+  final int avatarSeed;
+  final bool playerHasCrown;
+  final int? hairStyle;
+  final int? hairColorIndex;
+  final int? outfitStyle;
+  final int? accessoryStyle;
+  final bool soundEnabled;
+  final Map<String, int> initialAllyHp;
+  final Map<String, int> initialAllyMana;
   final void Function(int currentHp, int currentMana)? onStatsChanged;
 
   @override
@@ -229,13 +266,19 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
   final Random _random = Random();
 
   late final AnimationController _idleController;
+  late final AnimationController _fxController;
   late List<_StageEnemy> _stages;
   late List<_BattleFighter> _party;
   int _activeIndex = 0;
   int _stageIndex = 0;
   late int _enemyHp;
+  int _enemyBlock = 0;
+  int _enemyBonusAtk = 0;
+  _EnemyIntentType _enemyIntent = _EnemyIntentType.attack;
+  int _enemyIntentValue = 8;
   bool _enemyStunned = false;
   bool _enemyWeakened = false;
+  bool _enemyKo = false;
   int _manaSpent = 0;
   int _megaDefeatedCount = 0;
   int _overdrive = 0; // 0..100 Isekai Limit Break Gauge
@@ -243,6 +286,9 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
   bool _chestOpened = false;
   int _pendingCashEarned = 0;
   EquipmentItem? _droppedEquipment;
+  CombatSkill? _droppedSkillBook;
+  String _lootRarity = 'COMMON';
+  int _lootRelicValue = 500;
   _CommandView _commandView = _CommandView.root;
   late String _battleLog;
 
@@ -252,10 +298,68 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
   bool _enemyLunging = false;
   bool _enemyHitFlash = false;
   bool _playerHitFlash = false;
+  String? _activeFxType; // 'player_slash', 'player_magic', 'player_overdrive', 'enemy_strike', 'heal'
+  Color _activeFxColor = AppTheme.accentCyan;
   String? _enemyPopupText;
   Color _enemyPopupColor = AppTheme.exitCoral;
   String? _playerPopupText;
   Color _playerPopupColor = AppTheme.exitCoral;
+
+  /// Balanced age scaling: every year improves combat power smoothly without exploding!
+  /// Age 10 = 0.85x rookie -> Age 20 = 1.00x -> Age 35 = 1.22x -> Age 55+ = 1.45x master.
+  double get _agePowerMultiplier =>
+      0.85 + ((widget.playerAge - 10).clamp(0, 40) * 0.015);
+
+  /// Roll the enemy's telegraphed next move (Slay the Spire style Intent!)
+  void _rollNextEnemyIntent() {
+    final int roll = _random.nextInt(100);
+    final int baseAtk = _currentEnemy.attack + _enemyBonusAtk;
+    if (roll < 44) {
+      // Standard Attack
+      _enemyIntent = _EnemyIntentType.attack;
+      _enemyIntentValue = (baseAtk + _random.nextInt(4)).clamp(4, 65);
+    } else if (roll < 68) {
+      // Heavy Telegraphed Attack (high incentive to Defend / Evade / Stun!)
+      _enemyIntent = _EnemyIntentType.heavyAttack;
+      _enemyIntentValue =
+          ((baseAtk * 1.48).round() + _random.nextInt(4)).clamp(7, 85);
+    } else if (roll < 88) {
+      // Enemy Defend (gains Block shield!)
+      _enemyIntent = _EnemyIntentType.defend;
+      _enemyIntentValue =
+          (8 + (widget.tier.index * 5) + (_currentEnemy.isBoss ? 8 : 0))
+              .clamp(8, 65);
+    } else {
+      // Enemy Power Charge (+ATK for subsequent attacks)
+      _enemyIntent = _EnemyIntentType.buff;
+      _enemyIntentValue = (3 + (widget.tier.index ~/ 2)).clamp(3, 8);
+    }
+  }
+
+  /// Exact incoming damage preview after current Weaken & player Armor DEF
+  int get _previewIncomingDamage {
+    if (_enemyIntent != _EnemyIntentType.attack &&
+        _enemyIntent != _EnemyIntentType.heavyAttack) {
+      return 0;
+    }
+    double dmg = _enemyIntentValue.toDouble();
+    if (_enemyWeakened) dmg *= 0.72;
+    if (_activeFighter.isPlayer && _gearDef > 0) {
+      dmg = (dmg - (_gearDef * 0.45)).clamp(3, 85);
+    }
+    if (_activeFighter.isPlayer && _isResilienceTrait) {
+      dmg *= 0.88;
+    }
+    return dmg.round().clamp(3, 85);
+  }
+
+  void _playSfx(ButtonSoundType type, {double volume = 0.75}) {
+    SoundService.instance.playButton(
+      type,
+      enabled: widget.soundEnabled,
+      volume: volume,
+    );
+  }
 
   _BattleFighter get _activeFighter => _party[_activeIndex];
   _BattleFighter get _playerFighter => _party.first;
@@ -304,10 +408,18 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       vsync: this,
       duration: const Duration(milliseconds: 1400),
     )..repeat(reverse: true);
+    _fxController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 380),
+    );
 
     _stages = _generateStagesForTier(widget.tier);
     _enemyHp = _stages.first.maxHp;
     _party = _buildParty();
+    _rollNextEnemyIntent();
+    if (_currentEnemy.isMega || _currentEnemy.isBoss) {
+      _playSfx(ButtonSoundType.bossRoar, volume: 0.72);
+    }
     _battleLog = _currentEnemy.isMega
         ? '⚡ MEGA EVOLUTION! A ferocious ${_currentEnemy.name} surges with abyssal mana! Ready your blade, ${_activeFighter.name}!'
         : _hasTeam
@@ -318,6 +430,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
   @override
   void dispose() {
     _idleController.dispose();
+    _fxController.dispose();
     super.dispose();
   }
 
@@ -372,16 +485,18 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         lower.contains('wizard') ||
         lower.contains('cleric') ||
         lower.contains('healer')) {
+      final int maxHp = 85 + tierBonus;
+      const int maxMp = 80;
       return _BattleFighter(
         name: memberName,
         roleLabel: 'Arcane Support',
         type: CombatElement.arcane,
         icon: Icons.auto_fix_high_rounded,
         accentColor: AppTheme.accentLavender,
-        maxHp: 85 + tierBonus,
-        hp: 85 + tierBonus,
-        maxMana: 80,
-        mana: 80,
+        maxHp: maxHp,
+        hp: (widget.initialAllyHp[memberName] ?? maxHp).clamp(0, maxHp),
+        maxMana: maxMp,
+        mana: (widget.initialAllyMana[memberName] ?? maxMp).clamp(0, maxMp),
         isPlayer: false,
         moves: const [
           CombatSkill(
@@ -428,16 +543,18 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         lower.contains('tank') ||
         lower.contains('vanguard') ||
         lower.contains('guard')) {
+      final int maxHp = 115 + tierBonus;
+      const int maxMp = 60;
       return _BattleFighter(
         name: memberName,
         roleLabel: 'Vanguard Tank',
         type: CombatElement.steel,
         icon: Icons.shield_rounded,
         accentColor: const Color(0xFFFFD166),
-        maxHp: 115 + tierBonus,
-        hp: 115 + tierBonus,
-        maxMana: 60,
-        mana: 60,
+        maxHp: maxHp,
+        hp: (widget.initialAllyHp[memberName] ?? maxHp).clamp(0, maxHp),
+        maxMana: maxMp,
+        mana: (widget.initialAllyMana[memberName] ?? maxMp).clamp(0, maxMp),
         isPlayer: false,
         moves: const [
           CombatSkill(
@@ -478,16 +595,18 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       );
     }
 
+    final int maxHp = 95 + tierBonus;
+    const int maxMp = 70;
     return _BattleFighter(
       name: memberName,
       roleLabel: 'Shadow Striker',
       type: CombatElement.shadow,
       icon: Icons.sports_martial_arts_rounded,
       accentColor: const Color(0xFF5CF2C7),
-      maxHp: 95 + tierBonus,
-      hp: 95 + tierBonus,
-      maxMana: 70,
-      mana: 70,
+      maxHp: maxHp,
+      hp: (widget.initialAllyHp[memberName] ?? maxHp).clamp(0, maxHp),
+      maxMana: maxMp,
+      mana: (widget.initialAllyMana[memberName] ?? maxMp).clamp(0, maxMp),
       isPlayer: false,
       moves: const [
         CombatSkill(
@@ -537,10 +656,19 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
 
     final List<_StageEnemy> chosen = [shuffled[0], shuffled[1], boss];
     return chosen.map((enemy) {
+      // Balance enemy HP so battles play out over 3–7 thrilling animated turns
+      final _StageEnemy balanced = _StageEnemy(
+        name: enemy.name,
+        type: enemy.type,
+        icon: enemy.icon,
+        maxHp: (enemy.maxHp * (enemy.isBoss ? 1.45 : 1.35)).round(),
+        attack: enemy.attack,
+        isBoss: enemy.isBoss,
+      );
       if (_random.nextDouble() < 0.10) {
-        return enemy.toMegaEvolution();
+        return balanced.toMegaEvolution();
       }
-      return enemy;
+      return balanced;
     }).toList();
   }
 
@@ -920,19 +1048,19 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
   }
 
   EquipmentItem? _rollRareEquipmentDrop() {
-    // Low drop chance: 12% F-D, 18% C-A, 25% S-SSS (+10% if MEGA defeated)
+    // Scaled Equipment Drop Chance: 24% F-D, 34% C-A, 46% S-SSS (+15% if MEGA defeated)
     final int baseChance = widget.tier.index <= 2
-        ? 12
+        ? 24
         : widget.tier.index <= 5
-            ? 18
-            : 25;
+            ? 34
+            : 46;
     final int totalChance =
-        baseChance + (_megaDefeatedCount > 0 ? 10 : 0);
+        (baseChance + (_megaDefeatedCount > 0 ? 15 : 0)).clamp(15, 80);
     if (_random.nextInt(100) >= totalChance) return null;
 
-    final Set<String> allowedRarities = widget.tier.index <= 2
+    final Set<String> allowedRarities = widget.tier.index <= 1
         ? const {'COMMON', 'RARE'}
-        : widget.tier.index <= 5
+        : widget.tier.index <= 4
             ? const {'RARE', 'EPIC'}
             : const {'EPIC', 'LEGENDARY', 'MYTHIC'};
 
@@ -943,19 +1071,84 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     return pool[_random.nextInt(pool.length)];
   }
 
+  CombatSkill? _rollSkillBookDrop() {
+    // Grimoire Skill Book Drop Chance: 20% F-D, 30% C-A, 42% S-SSS (+15% on MEGA)
+    final int baseChance = widget.tier.index <= 2
+        ? 20
+        : widget.tier.index <= 5
+            ? 30
+            : 42;
+    final int totalChance =
+        (baseChance + (_megaDefeatedCount > 0 ? 15 : 0)).clamp(12, 75);
+    if (_random.nextInt(100) >= totalChance) return null;
+
+    final Set<String> allowedRarities = widget.tier.index <= 2
+        ? const {'RARE', 'EPIC'}
+        : widget.tier.index <= 5
+            ? const {'EPIC', 'LEGENDARY'}
+            : const {'LEGENDARY', 'MYTHIC'};
+
+    final List<CombatSkill> pool = kGrimoireStoreSkills
+        .where((s) => allowedRarities.contains(s.rarityLabel))
+        .toList();
+    if (pool.isEmpty) return kGrimoireStoreSkills[_random.nextInt(kGrimoireStoreSkills.length)];
+    return pool[_random.nextInt(pool.length)];
+  }
+
+  ({String rarity, int value}) _rollRelicLoot() {
+    final int roll = _random.nextInt(100) + (_megaDefeatedCount * 15);
+    final int base = switch (widget.tier) {
+      DungeonTier.fRank => 550,
+      DungeonTier.eRank => 1400,
+      DungeonTier.dRank => 3200,
+      DungeonTier.cRank => 7000,
+      DungeonTier.bRank => 14000,
+      DungeonTier.aRank => 26000,
+      DungeonTier.sRank => 42000,
+      DungeonTier.ssRank => 65000,
+      DungeonTier.sssRank => 90000,
+    };
+    if (roll >= 92 || (widget.tier.index >= 7 && roll >= 75)) {
+      return (rarity: 'MYTHIC', value: (base * 1.45).round());
+    }
+    if (roll >= 76 || (widget.tier.index >= 5 && roll >= 62)) {
+      return (rarity: 'LEGENDARY', value: (base * 1.25).round());
+    }
+    if (roll >= 52 || widget.tier.index >= 3) {
+      return (rarity: 'EPIC', value: (base * 1.1).round());
+    }
+    if (roll >= 28) {
+      return (rarity: 'RARE', value: base);
+    }
+    return (rarity: 'COMMON', value: (base * 0.85).round());
+  }
+
+  Color _rarityColor(String rarity) => switch (rarity) {
+        'MYTHIC' => const Color(0xFFFF6EC7),
+        'LEGENDARY' => const Color(0xFFFFD166),
+        'EPIC' => AppTheme.accentLavender,
+        'RARE' => AppTheme.accentCyan,
+        _ => const Color(0xFF5CF2C7),
+      };
+
   void _enterVictoryChest() {
     final int baseReward = widget.tier.totalReward;
     final int megaBonus = _megaDefeatedCount > 0
         ? (baseReward * 0.5 * _megaDefeatedCount).round()
         : 0;
-    final EquipmentItem? drop = _rollRareEquipmentDrop();
+    final EquipmentItem? eqDrop = _rollRareEquipmentDrop();
+    final CombatSkill? bookDrop = _rollSkillBookDrop();
+    final relic = _rollRelicLoot();
 
     setState(() {
       _isAnimating = false;
       _victoryChestMode = true;
       _chestOpened = false;
       _pendingCashEarned = baseReward + megaBonus;
-      _droppedEquipment = drop;
+      _droppedEquipment = eqDrop;
+      _droppedSkillBook = bookDrop;
+      _lootRarity = relic.rarity;
+      _lootRelicValue = relic.value;
     });
   }
 
@@ -973,6 +1166,15 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     final int finalHp = _mappedMainHp;
     final int finalMana = _mappedMainMana;
     final int healthDelta = finalHp - widget.playerHealth;
+
+    final Map<String, int> allyHpOut = {};
+    final Map<String, int> allyManaOut = {};
+    for (final _BattleFighter f in _party) {
+      if (!f.isPlayer) {
+        allyHpOut[f.name] = f.hp.clamp(0, f.maxHp);
+        allyManaOut[f.name] = f.mana.clamp(0, f.maxMana);
+      }
+    }
 
     final String megaText =
         megaBonus > 0 ? ' (incl. MEGA Slayer Bonus!)' : '';
@@ -995,6 +1197,11 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         manaSpent: _manaSpent,
         summaryLog: log,
         droppedEquipment: cleared ? _droppedEquipment : null,
+        droppedSkillBook: cleared ? _droppedSkillBook : null,
+        lootRarity: _lootRarity,
+        lootRelicValue: _lootRelicValue,
+        finalAllyHp: allyHpOut,
+        finalAllyMana: allyManaOut,
       ),
     );
   }
@@ -1008,13 +1215,31 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
   }
 
   Future<void> _playPlayerAttackAnim({
+    required String fxType,
+    required Color fxColor,
+    required ButtonSoundType sfx,
+    required VoidCallback onImpact,
     required String popup,
     required Color popupColor,
     required bool isHeal,
   }) async {
     if (!mounted) return;
+    // Phase 1: Wind-up lunge + animated slash/spell projectile across arena
+    _playSfx(sfx);
     setState(() {
       _playerLunging = !isHeal;
+      _activeFxType = fxType;
+      _activeFxColor = fxColor;
+    });
+    _fxController.forward(from: 0.0);
+    await Future<void>.delayed(const Duration(milliseconds: 360));
+    if (!mounted) return;
+
+    // Phase 2: Impact! Subtract HP/apply heal now so bar animates ON HIT
+    onImpact();
+    setState(() {
+      _playerLunging = false;
+      _activeFxType = null;
       if (isHeal) {
         _playerPopupText = popup;
         _playerPopupColor = popupColor;
@@ -1024,13 +1249,14 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         _enemyPopupColor = popupColor;
       }
     });
-    await Future<void>.delayed(const Duration(milliseconds: 340));
+    await Future<void>.delayed(const Duration(milliseconds: 420));
     if (!mounted) return;
+
+    // Phase 3: Settle beat so player clearly reads HP drop before enemy responds
     setState(() {
-      _playerLunging = false;
       _enemyHitFlash = false;
     });
-    await Future<void>.delayed(const Duration(milliseconds: 220));
+    await Future<void>.delayed(const Duration(milliseconds: 360));
     if (!mounted) return;
     setState(() {
       _enemyPopupText = null;
@@ -1039,23 +1265,49 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
   }
 
   Future<void> _playEnemyAttackAnim({
+    required VoidCallback onImpact,
     required String popup,
     required Color popupColor,
+    required bool isDodged,
   }) async {
     if (!mounted) return;
+    // Phase 1: Telegraph & lunge + enemy strike projectile
+    _playSfx(
+      _currentEnemy.isBoss || _currentEnemy.isMega
+          ? ButtonSoundType.bossRoar
+          : ButtonSoundType.enemyHit,
+      volume: 0.72,
+    );
     setState(() {
       _enemyLunging = true;
-      _playerHitFlash = popup.startsWith('-');
+      _activeFxType = 'enemy_strike';
+      _activeFxColor =
+          _currentEnemy.isMega ? const Color(0xFFFF6EC7) : AppTheme.exitCoral;
+    });
+    _fxController.forward(from: 0.0);
+    await Future<void>.delayed(const Duration(milliseconds: 360));
+    if (!mounted) return;
+
+    // Phase 2: Impact on Human face! Subtract HP ON HIT
+    if (!isDodged) {
+      _playSfx(ButtonSoundType.enemyHit, volume: 0.85);
+    }
+    onImpact();
+    setState(() {
+      _enemyLunging = false;
+      _activeFxType = null;
+      _playerHitFlash = !isDodged && popup.startsWith('-');
       _playerPopupText = popup;
       _playerPopupColor = popupColor;
     });
-    await Future<void>.delayed(const Duration(milliseconds: 360));
+    await Future<void>.delayed(const Duration(milliseconds: 420));
     if (!mounted) return;
+
+    // Phase 3: Recover before giving turn back to player
     setState(() {
-      _enemyLunging = false;
       _playerHitFlash = false;
     });
-    await Future<void>.delayed(const Duration(milliseconds: 220));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
     if (!mounted) return;
     setState(() {
       _playerPopupText = null;
@@ -1064,29 +1316,41 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
 
   Future<void> _unleashOverdrive() async {
     if (_isAnimating || _overdrive < 100) return;
-    SoundService.instance.playButton(ButtonSoundType.chest, enabled: true);
     final _BattleFighter fighter = _activeFighter;
-    final int ultDmg = (58 +
-            _gearAtk * 1.4 +
-            (widget.playerSkills * 0.4) +
-            (widget.playerIntelligence * 0.25) +
-            _random.nextInt(18))
+    final int ultDmg = (((34 +
+                _gearAtk * 0.70 +
+                (widget.playerSkills * 0.16) +
+                (widget.playerIntelligence * 0.12)) *
+            _agePowerMultiplier) +
+        _random.nextInt(8))
         .round()
-        .clamp(45, 360);
+        .clamp(28, 120);
 
     setState(() {
       _isAnimating = true;
       _commandView = _CommandView.root;
       _overdrive = 0;
-      _enemyHp = (_enemyHp - ultDmg).clamp(0, _currentEnemy.maxHp);
-      _enemyStunned = true;
-      fighter.hp = (fighter.hp + 20).clamp(1, fighter.maxHp);
       _battleLog =
-          '⚡ ISEKAI OVERDRIVE! ${fighter.name} unleashed ${widget.powerName} Awakening for $ultDmg DMG! (+20 HP, Enemy STUNNED!)';
+          '⚡ ${fighter.name} charges ${widget.powerName} OVERDRIVE...';
     });
-    _syncMainStats();
 
     await _playPlayerAttackAnim(
+      fxType: 'player_overdrive',
+      fxColor: const Color(0xFFFFD166),
+      sfx: ButtonSoundType.magic,
+      onImpact: () {
+        _playSfx(ButtonSoundType.chest, volume: 0.85);
+        setState(() {
+          // Overdrive shatters enemy block completely!
+          _enemyBlock = 0;
+          _enemyHp = (_enemyHp - ultDmg).clamp(0, _currentEnemy.maxHp);
+          _enemyStunned = true;
+          fighter.hp = (fighter.hp + 16).clamp(1, fighter.maxHp);
+          _battleLog =
+              '⚡ ISEKAI OVERDRIVE! ${fighter.name} unleashed ${widget.powerName} Awakening for $ultDmg DMG! (+16 HP, Block Shattered & STUNNED!)';
+        });
+        _syncMainStats();
+      },
       popup: '-$ultDmg OVERDRIVE!',
       popupColor: const Color(0xFFFFD166),
       isHeal: false,
@@ -1094,7 +1358,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
 
     if (!mounted) return;
     if (_enemyHp <= 0) {
-      _onEnemyDefeated(_battleLog);
+      await _onEnemyDefeated(_battleLog);
     } else {
       await _enemyTurn(_battleLog);
     }
@@ -1105,10 +1369,6 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     final _BattleFighter fighter = _activeFighter;
     final int cost = _effectiveManaCost(move, fighter);
     if (fighter.mana < cost) return;
-    SoundService.instance.playButton(
-      cost > 0 ? ButtonSoundType.primary : ButtonSoundType.click,
-      enabled: true,
-    );
 
     setState(() {
       _isAnimating = true;
@@ -1116,20 +1376,27 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       fighter.mana = (fighter.mana - cost).clamp(0, fighter.maxMana);
       if (fighter.isPlayer) _manaSpent += cost;
       _overdrive = (_overdrive + 22).clamp(0, 100);
+      _battleLog = '${fighter.name} prepares ${move.name}...';
     });
 
     final List<String> logLines = [];
 
     if (move.effect == CombatSkillEffect.healSelf) {
-      final int heal = move.power + (widget.playerIntelligence ~/ 10);
-      setState(() {
-        fighter.hp = (fighter.hp + heal).clamp(1, fighter.maxHp);
-        fighter.shielded = true;
-        _battleLog =
-            '${fighter.name} cast ${move.name}! Recovered +$heal HP & raised a Shield!';
-      });
-      _syncMainStats();
+      final int heal =
+          ((move.power + (widget.playerIntelligence ~/ 10)) * 0.9).round();
       await _playPlayerAttackAnim(
+        fxType: 'heal',
+        fxColor: const Color(0xFF5CF2C7),
+        sfx: ButtonSoundType.heal,
+        onImpact: () {
+          setState(() {
+            fighter.hp = (fighter.hp + heal).clamp(1, fighter.maxHp);
+            fighter.shielded = true;
+            _battleLog =
+                '${fighter.name} cast ${move.name}! Recovered +$heal HP & raised a Shield!';
+          });
+          _syncMainStats();
+        },
         popup: '+$heal HP',
         popupColor: const Color(0xFF5CF2C7),
         isHeal: true,
@@ -1140,17 +1407,22 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
 
     if (move.effect == CombatSkillEffect.healParty) {
       final int heal = move.power;
-      setState(() {
-        for (final _BattleFighter ally in _party) {
-          if (!ally.isFainted) {
-            ally.hp = (ally.hp + heal).clamp(1, ally.maxHp);
-          }
-        }
-        _battleLog =
-            '${fighter.name} cast ${move.name}! Active party recovered +$heal HP!';
-      });
-      _syncMainStats();
       await _playPlayerAttackAnim(
+        fxType: 'heal',
+        fxColor: const Color(0xFF5CF2C7),
+        sfx: ButtonSoundType.heal,
+        onImpact: () {
+          setState(() {
+            for (final _BattleFighter ally in _party) {
+              if (!ally.isFainted) {
+                ally.hp = (ally.hp + heal).clamp(1, ally.maxHp);
+              }
+            }
+            _battleLog =
+                '${fighter.name} cast ${move.name}! Active party recovered +$heal HP!';
+          });
+          _syncMainStats();
+        },
         popup: '+$heal PARTY',
         popupColor: const Color(0xFF5CF2C7),
         isHeal: true,
@@ -1159,46 +1431,69 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       return;
     }
 
-    double dmg = move.power.toDouble() +
-        (fighter.isPlayer
-            ? _gearAtk +
-                (widget.playerSkills * 0.22) +
-                (widget.playerIntelligence * 0.12) +
-                widget.academyCombatBonus
-            : (widget.tier.index * 3.5) + 8) +
-        _random.nextInt(8);
+    // Balanced damage formula:
+    // - 0-MP basic attacks deal modest reliable damage (~9–20 DMG)
+    // - MP skills scale noticeably stronger (~20–48 DMG) so Mana management matters!
+    final bool isBasicAttack = move.manaCost <= 0;
+    final double baseStat = fighter.isPlayer
+        ? (isBasicAttack
+            ? (_gearAtk * 0.30) +
+                (widget.playerSkills * 0.06) +
+                (widget.playerIntelligence * 0.03) +
+                (widget.academyCombatBonus * 0.25)
+            : (_gearAtk * 0.50) +
+                (widget.playerSkills * 0.10) +
+                (widget.playerIntelligence * 0.07) +
+                (widget.academyCombatBonus * 0.40))
+        : (isBasicAttack
+            ? (widget.tier.index * 1.4) + 2.5
+            : (widget.tier.index * 2.2) + 4.5);
+
+    final double powerScale = isBasicAttack ? 0.42 : 0.52;
+    double dmg = ((move.power * powerScale) + baseStat) *
+            (fighter.isPlayer ? _agePowerMultiplier : 1.0) +
+        _random.nextInt(4);
 
     if (move.effect == CombatSkillEffect.desperate &&
         fighter.hp < fighter.maxHp * 0.5) {
-      dmg *= 1.5;
+      dmg *= 1.35;
       logLines.add('Desperate power surges!');
     }
 
     if (fighter.isPlayer && _isArcaneTrait && cost > 0) {
-      dmg *= 1.2;
+      dmg *= 1.12;
     }
 
     final bool superEffective =
         move.element.isSuperEffectiveAgainst(_currentEnemy.type);
     if (superEffective) {
-      dmg *= 1.4;
+      dmg *= 1.25;
     }
 
-    final double baseCrit = (fighter.isPlayer && _isCritTrait) ? 0.30 : 0.12;
+    final double baseCrit = (fighter.isPlayer && _isCritTrait) ? 0.24 : 0.10;
     final double critChance =
         (baseCrit + (fighter.isPlayer ? _gearCritBonus / 100.0 : 0.0))
-            .clamp(0.05, 0.75);
+            .clamp(0.05, 0.60);
     final bool isCrit = _random.nextDouble() < critChance;
     if (isCrit) {
-      dmg *= 1.45;
+      dmg *= 1.35;
     }
 
-    final int finalDmg = dmg.round().clamp(8, 340);
+    final int finalDmg = dmg.round().clamp(5, 110);
+
+    // Apply enemy Block (unless Armor Pierce!)
+    final bool ignoresBlock = move.effect == CombatSkillEffect.pierce;
+    final int blockedAmt =
+        ignoresBlock ? 0 : finalDmg.clamp(0, _enemyBlock);
+    final int hpDmg = (finalDmg - blockedAmt).clamp(0, 999);
 
     final StringBuffer msg = StringBuffer(
-      '${fighter.name} used ${move.name} for $finalDmg DMG!',
+      blockedAmt > 0
+          ? '${fighter.name} used ${move.name}! ($blockedAmt blocked, $hpDmg HP DMG)'
+          : '${fighter.name} used ${move.name} for $hpDmg DMG!',
     );
-    if (superEffective) msg.write(' It\'s SUPER EFFECTIVE!');
+    if (ignoresBlock && _enemyBlock > 0) msg.write(' [PIERCED BLOCK!]');
+    if (superEffective) msg.write(' SUPER EFFECTIVE!');
     if (isCrit) {
       msg.write(
         fighter.isPlayer && _isCritTrait
@@ -1207,48 +1502,64 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       );
     }
 
-    setState(() {
-      _enemyHp = (_enemyHp - finalDmg).clamp(0, _currentEnemy.maxHp);
-      if (move.effect == CombatSkillEffect.stun &&
-          _random.nextDouble() < 0.65) {
-        _enemyStunned = true;
-      }
-      if (move.effect == CombatSkillEffect.weaken) {
-        _enemyWeakened = true;
-      }
-      if (move.effect == CombatSkillEffect.shield) {
-        fighter.shielded = true;
-        fighter.hp = (fighter.hp + 10).clamp(1, fighter.maxHp);
-      }
-      if (move.effect == CombatSkillEffect.evade) {
-        fighter.evading = true;
-      }
-      if (move.effect == CombatSkillEffect.stun && _enemyStunned) {
-        msg.write(' ${_currentEnemy.name} is STUNNED!');
-      } else if (move.effect == CombatSkillEffect.weaken) {
-        msg.write(' Enemy ATK lowered!');
-      } else if (move.effect == CombatSkillEffect.evade) {
-        msg.write(' Ready to dodge!');
-      }
-      logLines.add(msg.toString());
-      _battleLog = logLines.join('\n');
-    });
-    _syncMainStats();
+    final bool isSpell = cost > 0 &&
+        move.element != CombatElement.steel &&
+        move.element != CombatElement.brawl;
 
     await _playPlayerAttackAnim(
-      popup: isCrit
-          ? '-$finalDmg CRIT!'
-          : superEffective
-              ? '-$finalDmg SUPER!'
-              : '-$finalDmg',
-      popupColor:
-          isCrit || superEffective ? const Color(0xFFFFD166) : move.element.color,
+      fxType: isSpell ? 'player_magic' : 'player_slash',
+      fxColor: move.element.color,
+      sfx: isSpell ? ButtonSoundType.magic : ButtonSoundType.sword,
+      onImpact: () {
+        setState(() {
+          if (blockedAmt > 0) {
+            _enemyBlock = (_enemyBlock - blockedAmt).clamp(0, 999);
+          }
+          _enemyHp = (_enemyHp - hpDmg).clamp(0, _currentEnemy.maxHp);
+          if (move.effect == CombatSkillEffect.stun &&
+              _random.nextDouble() < 0.65) {
+            _enemyStunned = true;
+          }
+          if (move.effect == CombatSkillEffect.weaken) {
+            _enemyWeakened = true;
+          }
+          if (move.effect == CombatSkillEffect.shield) {
+            fighter.shielded = true;
+            fighter.hp = (fighter.hp + 8).clamp(1, fighter.maxHp);
+          }
+          if (move.effect == CombatSkillEffect.evade) {
+            fighter.evading = true;
+          }
+          if (move.effect == CombatSkillEffect.stun && _enemyStunned) {
+            msg.write(' ${_currentEnemy.name} is STUNNED!');
+          } else if (move.effect == CombatSkillEffect.weaken) {
+            msg.write(' Enemy ATK lowered!');
+          } else if (move.effect == CombatSkillEffect.evade) {
+            msg.write(' Ready to dodge!');
+          }
+          logLines.add(msg.toString());
+          _battleLog = logLines.join('\n');
+        });
+        _syncMainStats();
+      },
+      popup: blockedAmt > 0 && hpDmg == 0
+          ? 'BLOCKED!'
+          : isCrit
+              ? '-$hpDmg CRIT!'
+              : superEffective
+                  ? '-$hpDmg SUPER!'
+                  : '-$hpDmg',
+      popupColor: blockedAmt > 0 && hpDmg == 0
+          ? AppTheme.accentCyan
+          : isCrit || superEffective
+              ? const Color(0xFFFFD166)
+              : move.element.color,
       isHeal: false,
     );
 
     if (!mounted) return;
     if (_enemyHp <= 0) {
-      _onEnemyDefeated(logLines.join('\n'));
+      await _onEnemyDefeated(logLines.join('\n'));
     } else {
       await _enemyTurn(logLines.join('\n'));
     }
@@ -1256,22 +1567,29 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
 
   Future<void> _guardAndFocus() async {
     if (_isAnimating) return;
-    SoundService.instance.playButton(ButtonSoundType.click, enabled: true);
     final _BattleFighter fighter = _activeFighter;
     const int manaGain = 14;
     final int hpGain = fighter.isPlayer && _isResilienceTrait ? 12 : 8;
     setState(() {
       _isAnimating = true;
       _commandView = _CommandView.root;
-      fighter.shielded = true;
-      fighter.mana = (fighter.mana + manaGain).clamp(0, fighter.maxMana);
-      fighter.hp = (fighter.hp + hpGain).clamp(1, fighter.maxHp);
-      _overdrive = (_overdrive + 18).clamp(0, 100);
-      _battleLog =
-          '${fighter.name} channeled mana & guarded! (+$hpGain HP, +$manaGain MP, +18% Overdrive)';
+      _battleLog = '${fighter.name} focuses mana & raises guard...';
     });
-    _syncMainStats();
     await _playPlayerAttackAnim(
+      fxType: 'heal',
+      fxColor: const Color(0xFFFFD166),
+      sfx: ButtonSoundType.heal,
+      onImpact: () {
+        setState(() {
+          fighter.shielded = true;
+          fighter.mana = (fighter.mana + manaGain).clamp(0, fighter.maxMana);
+          fighter.hp = (fighter.hp + hpGain).clamp(1, fighter.maxHp);
+          _overdrive = (_overdrive + 18).clamp(0, 100);
+          _battleLog =
+              '${fighter.name} channeled mana & guarded! (+$hpGain HP, +$manaGain MP, +18% Overdrive)';
+        });
+        _syncMainStats();
+      },
       popup: 'GUARD +$hpGain',
       popupColor: const Color(0xFFFFD166),
       isHeal: true,
@@ -1337,16 +1655,28 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     }
   }
 
-  void _onEnemyDefeated(String hitText) {
+  Future<void> _onEnemyDefeated(String hitText) async {
     if (_currentEnemy.isMega) {
       _megaDefeatedCount++;
     }
+    setState(() {
+      _enemyKo = true;
+      _battleLog = '$hitText\n💀 ${_currentEnemy.name} was defeated!';
+    });
+    _playSfx(ButtonSoundType.primary, volume: 0.8);
+    await Future<void>.delayed(const Duration(milliseconds: 680));
+    if (!mounted) return;
+
     if (_stageIndex < _stages.length - 1) {
       setState(() {
+        _enemyKo = false;
         _stageIndex++;
         _enemyHp = _currentEnemy.maxHp;
+        _enemyBlock = 0;
+        _enemyBonusAtk = 0;
         _enemyStunned = false;
         _enemyWeakened = false;
+        _rollNextEnemyIntent();
         _commandView = _CommandView.root;
         _isAnimating = false;
         final int stageHeal = _isResilienceTrait ? 12 : 8;
@@ -1360,8 +1690,11 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
             ? '⚡ MEGA EVOLUTION! A ferocious ${_currentEnemy.name} appeared!'
             : 'Next Chamber: ${_currentEnemy.name} blocks the path!';
         _battleLog =
-            '$hitText\nChamber cleared! (+$stageHeal HP, +10 MP)\n$intro';
+            'Chamber cleared! (+$stageHeal HP, +10 MP)\n$intro';
       });
+      if (_currentEnemy.isBoss || _currentEnemy.isMega) {
+        _playSfx(ButtonSoundType.bossRoar, volume: 0.8);
+      }
       _syncMainStats();
     } else {
       _enterVictoryChest();
@@ -1372,26 +1705,104 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     if (!mounted) return;
     final _BattleFighter target = _activeFighter;
 
+    // Enemy block resets at start of its own turn (Slay the Spire rules!)
+    if (_enemyBlock > 0) {
+      setState(() => _enemyBlock = 0);
+    }
+
     if (_enemyStunned) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      if (!mounted) return;
       setState(() {
         _enemyStunned = false;
         _isAnimating = false;
+        _rollNextEnemyIntent();
         _battleLog =
             '$playerActionLog\n${_currentEnemy.name} is stunned and couldn\'t move!';
       });
       return;
     }
 
+    // Non-attack intents: DEFEND (Gain Block) or BUFF (Charge ATK)
+    if (_enemyIntent == _EnemyIntentType.defend) {
+      final int gainedBlock = _enemyIntentValue;
+      setState(() {
+        _battleLog =
+            '$playerActionLog\n${_currentEnemy.name} raises its guard...';
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 320));
+      if (!mounted) return;
+      _playSfx(ButtonSoundType.heal, volume: 0.65);
+      setState(() {
+        _enemyBlock = gainedBlock;
+        target.shielded = false;
+        target.evading = false;
+        _enemyPopupText = '+$gainedBlock BLOCK';
+        _enemyPopupColor = AppTheme.accentCyan;
+        _battleLog =
+            '$playerActionLog\n🛡️ ${_currentEnemy.name} fortified with +$gainedBlock Block! (Use Armor Pierce or break its shield!)';
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 480));
+      if (!mounted) return;
+      setState(() {
+        _enemyPopupText = null;
+        _isAnimating = false;
+        _rollNextEnemyIntent();
+      });
+      return;
+    }
+
+    if (_enemyIntent == _EnemyIntentType.buff) {
+      final int atkGain = _enemyIntentValue;
+      setState(() {
+        _battleLog =
+            '$playerActionLog\n${_currentEnemy.name} channels dark fury...';
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 320));
+      if (!mounted) return;
+      _playSfx(ButtonSoundType.bossRoar, volume: 0.65);
+      setState(() {
+        _enemyBonusAtk += atkGain;
+        target.shielded = false;
+        target.evading = false;
+        _enemyPopupText = '+$atkGain ATK!';
+        _enemyPopupColor = const Color(0xFFFFD166);
+        _battleLog =
+            '$playerActionLog\n⚡ ${_currentEnemy.name} powered up! (+$atkGain ATK on future strikes!)';
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 480));
+      if (!mounted) return;
+      setState(() {
+        _enemyPopupText = null;
+        _isAnimating = false;
+        _rollNextEnemyIntent();
+      });
+      return;
+    }
+
+    // Telegraph attack intent before strike so pacing feels natural & clear
+    final bool isHeavy = _enemyIntent == _EnemyIntentType.heavyAttack;
+    setState(() {
+      _battleLog = isHeavy
+          ? '$playerActionLog\n🔥 ${_currentEnemy.name} unleashes a HEAVY STRIKE!'
+          : '$playerActionLog\n${_currentEnemy.name} moves to strike!';
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 280));
+    if (!mounted) return;
+
     if (target.evading) {
       setState(() => target.evading = false);
-      if (_random.nextDouble() < 0.70) {
+      if (_random.nextDouble() < 0.72) {
         await _playEnemyAttackAnim(
+          onImpact: () {},
           popup: 'DODGED!',
           popupColor: AppTheme.accentCyan,
+          isDodged: true,
         );
         if (!mounted) return;
         setState(() {
           _isAnimating = false;
+          _rollNextEnemyIntent();
           _battleLog =
               '$playerActionLog\n${target.name} swiftly dodged ${_currentEnemy.name}\'s attack!';
         });
@@ -1399,43 +1810,50 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       }
     }
 
-    double rawAtk = (_currentEnemy.attack + _random.nextInt(5)).toDouble();
+    double rawAtk = _enemyIntentValue.toDouble();
     if (_enemyWeakened) {
       rawAtk *= 0.72;
       _enemyWeakened = false;
     }
     if (target.isPlayer && _gearDef > 0) {
-      rawAtk = (rawAtk - (_gearDef * 0.55)).clamp(3, 60);
+      rawAtk = (rawAtk - (_gearDef * 0.45)).clamp(3, 85);
     }
-    if (target.shielded) {
-      rawAtk *= 0.5;
+    final bool wasShielded = target.shielded;
+    if (wasShielded) {
+      // Active DEFEND / GUARD blocks 70% of incoming damage!
+      rawAtk *= 0.30;
       target.shielded = false;
     }
     if (target.isPlayer && _isResilienceTrait) {
-      rawAtk *= 0.85;
+      rawAtk *= 0.88;
     }
-    final int damage = rawAtk.round().clamp(3, 55);
-
-    setState(() {
-      target.hp = (target.hp - damage).clamp(0, target.maxHp);
-      _overdrive = (_overdrive + 15).clamp(0, 100);
-    });
-    _syncMainStats();
+    final int damage = rawAtk.round().clamp(1, 75);
 
     await _playEnemyAttackAnim(
-      popup: '-$damage',
-      popupColor: AppTheme.exitCoral,
+      onImpact: () {
+        setState(() {
+          target.hp = (target.hp - damage).clamp(0, target.maxHp);
+          _overdrive = (_overdrive + 15).clamp(0, 100);
+        });
+        _syncMainStats();
+      },
+      popup: wasShielded ? 'GUARD -$damage' : '-$damage',
+      popupColor: wasShielded ? AppTheme.accentCyan : AppTheme.exitCoral,
+      isDodged: false,
     );
 
     if (!mounted) return;
     if (target.isFainted) {
       final int nextAlive = _party.indexWhere((f) => !f.isFainted);
       if (nextAlive < 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 450));
+        if (!mounted) return;
         _finishRaid(cleared: false, retreated: false);
         return;
       }
       setState(() {
         _isAnimating = false;
+        _rollNextEnemyIntent();
         _battleLog =
             '$playerActionLog\n${_currentEnemy.name} dealt $damage DMG — ${target.name} fell! Choose your next party member!';
         _commandView = _CommandView.party;
@@ -1445,8 +1863,10 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
 
     setState(() {
       _isAnimating = false;
-      _battleLog =
-          '$playerActionLog\n${_currentEnemy.name} attacked ${target.name} for $damage DMG!';
+      _rollNextEnemyIntent();
+      _battleLog = wasShielded
+          ? '$playerActionLog\n🛡️ Blocked! ${target.name} defended ${_currentEnemy.name}\'s ${isHeavy ? 'Heavy Strike' : 'attack'} and took only $damage DMG!'
+          : '$playerActionLog\n${_currentEnemy.name} ${isHeavy ? 'crushed' : 'attacked'} ${target.name} for $damage DMG!';
     });
   }
 
@@ -1500,45 +1920,124 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
 
   String _movePreviewText(CombatSkill move, _BattleFighter fighter) {
     if (move.effect == CombatSkillEffect.healSelf) {
-      final int heal = move.power + (widget.playerIntelligence ~/ 10);
+      final int heal =
+          ((move.power + (widget.playerIntelligence ~/ 10)) * 0.9).round();
       return 'Heal +$heal HP • Shield';
     }
     if (move.effect == CombatSkillEffect.healParty) {
       return 'Party +${move.power} HP';
     }
 
-    double base = move.power.toDouble() +
-        (fighter.isPlayer
-            ? _gearAtk +
-                (widget.playerSkills * 0.22) +
-                (widget.playerIntelligence * 0.12) +
-                widget.academyCombatBonus
-            : (widget.tier.index * 3.5) + 8);
+    final bool isBasicAttack = move.manaCost <= 0;
+    final double baseStat = fighter.isPlayer
+        ? (isBasicAttack
+            ? (_gearAtk * 0.30) +
+                (widget.playerSkills * 0.06) +
+                (widget.playerIntelligence * 0.03) +
+                (widget.academyCombatBonus * 0.25)
+            : (_gearAtk * 0.50) +
+                (widget.playerSkills * 0.10) +
+                (widget.playerIntelligence * 0.07) +
+                (widget.academyCombatBonus * 0.40))
+        : (isBasicAttack
+            ? (widget.tier.index * 1.4) + 2.5
+            : (widget.tier.index * 2.2) + 4.5);
+
+    final double powerScale = isBasicAttack ? 0.42 : 0.52;
+    double base = ((move.power * powerScale) + baseStat) *
+        (fighter.isPlayer ? _agePowerMultiplier : 1.0);
     if (move.effect == CombatSkillEffect.desperate &&
         fighter.hp < fighter.maxHp * 0.5) {
-      base *= 1.5;
+      base *= 1.35;
     }
     if (fighter.isPlayer && _isArcaneTrait && move.manaCost > 0) {
-      base *= 1.2;
+      base *= 1.12;
     }
     final bool superEff =
         move.element.isSuperEffectiveAgainst(_currentEnemy.type);
     if (superEff) {
-      base *= 1.4;
+      base *= 1.25;
     }
-    final int minDmg = base.round().clamp(8, 340);
-    final int maxDmg = (base + (superEff ? 10 : 7)).round().clamp(minDmg, 340);
+    final int minDmg = base.round().clamp(5, 110);
+    final int maxDmg = (base + (superEff ? 5 : 3)).round().clamp(minDmg, 110);
 
     final String effectTag = switch (move.effect) {
       CombatSkillEffect.stun => ' • Stun',
       CombatSkillEffect.weaken => ' • Weaken',
-      CombatSkillEffect.shield => ' • +10 HP & Shield',
+      CombatSkillEffect.shield => ' • +8 HP & Guard',
       CombatSkillEffect.evade => ' • Evade',
-      CombatSkillEffect.desperate => ' • Low-HP ×1.5',
-      CombatSkillEffect.pierce => ' • Pierce',
-      _ => superEff ? ' • 1.4×' : '',
+      CombatSkillEffect.desperate => ' • Low-HP ×1.35',
+      CombatSkillEffect.pierce => ' • Pierces Block',
+      _ => superEff ? ' • 1.25×' : '',
     };
     return '$minDmg–$maxDmg DMG$effectTag';
+  }
+
+  /// Slay-the-Spire style Enemy Intent pill shown BEFORE the player picks an action!
+  Widget _buildEnemyIntentBadge() {
+    final IconData icon;
+    final Color color;
+    final String label;
+
+    if (_enemyStunned) {
+      icon = Icons.flash_off_rounded;
+      color = const Color(0xFFFFD166);
+      label = 'INTENT: STUNNED (SKIP)';
+    } else {
+      switch (_enemyIntent) {
+        case _EnemyIntentType.attack:
+          icon = Icons.gavel_rounded;
+          color = const Color(0xFFFF9F68);
+          label = 'NEXT: ATTACK $_previewIncomingDamage DMG';
+        case _EnemyIntentType.heavyAttack:
+          icon = Icons.local_fire_department_rounded;
+          color = AppTheme.exitCoral;
+          label = 'NEXT: HEAVY $_previewIncomingDamage DMG!';
+        case _EnemyIntentType.defend:
+          icon = Icons.shield_rounded;
+          color = AppTheme.accentCyan;
+          label = 'NEXT: DEFEND +$_enemyIntentValue BLOCK';
+        case _EnemyIntentType.buff:
+          icon = Icons.bolt_rounded;
+          color = const Color(0xFFFFD166);
+          label = 'NEXT: CHARGE +$_enemyIntentValue ATK';
+      }
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(top: 5, bottom: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        color: color.withValues(alpha: 0.18),
+        border: Border.all(
+          color: color.withValues(
+            alpha: _enemyIntent == _EnemyIntentType.heavyAttack ? 0.95 : 0.6,
+          ),
+          width: _enemyIntent == _EnemyIntentType.heavyAttack ? 1.5 : 1.0,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              AppStrings.t(label),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w900,
+                color: color,
+                letterSpacing: 0.4,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildCommandArea() {
@@ -1836,9 +2335,17 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
               onTap: () => setState(() => _commandView = _CommandView.party),
             ),
             _PokemonMenuButton(
-              label: AppStrings.t('GUARD / FOCUS'),
+              label: AppStrings.t(
+                (!_enemyStunned &&
+                        _enemyIntent == _EnemyIntentType.heavyAttack)
+                    ? 'DEFEND! (-70%)'
+                    : 'DEFEND / GUARD',
+              ),
               icon: Icons.shield_rounded,
-              color: const Color(0xFFFFD166),
+              color: (!_enemyStunned &&
+                      _enemyIntent == _EnemyIntentType.heavyAttack)
+                  ? AppTheme.accentCyan
+                  : const Color(0xFFFFD166),
               enabled: !_isAnimating,
               onTap: _guardAndFocus,
             ),
@@ -2008,23 +2515,26 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                     borderRadius: BorderRadius.circular(12),
                     color: AppTheme.deepNight.withValues(alpha: 0.8),
                     border: Border.all(
-                      color: AppTheme.accentCyan.withValues(alpha: 0.45),
+                      color: _rarityColor(_lootRarity).withValues(alpha: 0.65),
                     ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.diamond_rounded,
-                          color: AppTheme.accentCyan, size: 22),
+                      Icon(
+                        Icons.diamond_rounded,
+                        color: _rarityColor(_lootRarity),
+                        size: 22,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           AppStrings.t(
-                            '${widget.tier.rankCode} Dungeon Monster Relic (Inventory)',
+                            '[$_lootRarity] ${widget.tier.rankCode} Monster Relic (Sell: \$$_lootRelicValue)',
                           ),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.softWhite,
+                            color: _rarityColor(_lootRarity),
                           ),
                         ),
                       ),
@@ -2055,7 +2565,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '✨ RARE ${drop.rarityLabel} ${drop.slot.label.toUpperCase()} DROP!',
+                                '✨ ${drop.rarityLabel} ${drop.slot.label.toUpperCase()} DROP!',
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w900,
@@ -2074,6 +2584,72 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                               ),
                               Text(
                                 drop.statsSummary,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF5CF2C7),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (_droppedSkillBook != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      gradient: LinearGradient(
+                        colors: [
+                          _rarityColor(_droppedSkillBook!.rarityLabel)
+                              .withValues(alpha: 0.25),
+                          AppTheme.deepNight,
+                        ],
+                      ),
+                      border: Border.all(
+                        color: _rarityColor(_droppedSkillBook!.rarityLabel),
+                        width: 1.6,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.auto_stories_rounded,
+                          color: _rarityColor(_droppedSkillBook!.rarityLabel),
+                          size: 26,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '📖 ${_droppedSkillBook!.rarityLabel} GRIMOIRE SKILL BOOK DROP!',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                  color: _rarityColor(
+                                    _droppedSkillBook!.rarityLabel,
+                                  ),
+                                  letterSpacing: 0.8,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _droppedSkillBook!.name,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.softWhite,
+                                ),
+                              ),
+                              Text(
+                                '${_droppedSkillBook!.element.label} • ${_droppedSkillBook!.manaCost} MP • PWR ${_droppedSkillBook!.power}',
                                 style: const TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
@@ -2199,10 +2775,10 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                         children: [
                           Text(
                             AppStrings.t(
-                              'ATK +$_gearAtk • DEF +$_gearDef • CRIT +$_gearCritBonus%',
+                              'Age ${widget.playerAge} (${_agePowerMultiplier.toStringAsFixed(2)}×) • ATK +$_gearAtk • DEF +$_gearDef',
                             ),
                             style: const TextStyle(
-                              fontSize: 10,
+                              fontSize: 9.8,
                               fontWeight: FontWeight.w800,
                               color: AppTheme.accentCyan,
                             ),
@@ -2287,7 +2863,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                                     _typeBadge(_currentEnemy.type),
                                   ],
                                 ),
-                                const SizedBox(height: 5),
+                                _buildEnemyIntentBadge(),
                                 TweenAnimationBuilder<double>(
                                   tween: Tween<double>(
                                     end: (_enemyHp / _currentEnemy.maxHp)
@@ -2317,17 +2893,53 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Text(
-                                      'HP $_enemyHp / ${_currentEnemy.maxHp}',
-                                      style: const TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.mutedText,
-                                      ),
+                                    Row(
+                                      children: [
+                                        Text(
+                                          'HP $_enemyHp / ${_currentEnemy.maxHp}',
+                                          style: const TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppTheme.mutedText,
+                                          ),
+                                        ),
+                                        if (_enemyBlock > 0) ...[
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 5,
+                                              vertical: 1,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                              color: AppTheme.accentCyan
+                                                  .withValues(alpha: 0.2),
+                                              border: Border.all(
+                                                color: AppTheme.accentCyan,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              '🛡️ $_enemyBlock',
+                                              style: const TextStyle(
+                                                fontSize: 9.5,
+                                                fontWeight: FontWeight.w900,
+                                                color: AppTheme.accentCyan,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
-                                    if (_enemyStunned || _enemyWeakened)
+                                    if (_enemyStunned ||
+                                        _enemyWeakened ||
+                                        _enemyBonusAtk > 0)
                                       Text(
-                                        _enemyStunned ? 'STUNNED' : 'WEAKENED',
+                                        _enemyStunned
+                                            ? 'STUNNED'
+                                            : _enemyWeakened
+                                                ? 'WEAKENED'
+                                                : '+$_enemyBonusAtk ATK',
                                         style: const TextStyle(
                                           fontSize: 9.5,
                                           fontWeight: FontWeight.w800,
@@ -2363,44 +2975,16 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                                     child: child,
                                   );
                                 },
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 140),
-                                  width: _currentEnemy.isMega ? 54 : 48,
-                                  height: _currentEnemy.isMega ? 54 : 48,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: _enemyHitFlash
-                                        ? AppTheme.exitCoral
-                                            .withValues(alpha: 0.65)
-                                        : _currentEnemy.type.color
-                                            .withValues(alpha: 0.22),
-                                    border: Border.all(
-                                      color: _enemyHitFlash
-                                          ? Colors.white
-                                          : _currentEnemy.isMega
-                                              ? const Color(0xFFFFD166)
-                                              : _currentEnemy.type.color,
-                                      width: _currentEnemy.isMega ? 2.4 : 1.5,
-                                    ),
-                                    boxShadow: _currentEnemy.isMega
-                                        ? [
-                                            BoxShadow(
-                                              color: const Color(0xFFFF6EC7)
-                                                  .withValues(alpha: 0.6),
-                                              blurRadius: 14,
-                                              spreadRadius: 2,
-                                            ),
-                                          ]
-                                        : null,
+                                  child: EnemyFaceAvatar(
+                                    name: _currentEnemy.name,
+                                    element: _currentEnemy.type,
+                                    size: _currentEnemy.isMega ? 62 : 56,
+                                    isBoss: _currentEnemy.isBoss,
+                                    isMega: _currentEnemy.isMega,
+                                    isHurt: _enemyHitFlash,
+                                    isStunned: _enemyStunned,
+                                    isDefeated: _enemyKo || _enemyHp <= 0,
                                   ),
-                                  child: Icon(
-                                    _currentEnemy.icon,
-                                    color: _enemyHitFlash
-                                        ? Colors.white
-                                        : _currentEnemy.type.color,
-                                    size: _currentEnemy.isMega ? 29 : 26,
-                                  ),
-                                ),
                               ),
                               if (_enemyHitFlash)
                                 Container(
@@ -2453,12 +3037,81 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                         ],
                       ),
 
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
-                        child: Divider(color: Colors.white12, height: 1),
+                      // Animated Combat Slash / Spell FX Lane
+                      SizedBox(
+                        height: 22,
+                        child: _activeFxType == null
+                            ? const Center(
+                                child: Divider(color: Colors.white12, height: 1),
+                              )
+                            : AnimatedBuilder(
+                                animation: _fxController,
+                                builder: (context, _) {
+                                  final double t = _fxController.value;
+                                  final bool fromPlayer =
+                                      _activeFxType != 'enemy_strike';
+                                  final double alignX = fromPlayer
+                                      ? (-0.85 + 1.7 * t)
+                                      : (0.85 - 1.7 * t);
+                                  final IconData fxIcon =
+                                      switch (_activeFxType) {
+                                    'player_overdrive' =>
+                                      Icons.auto_awesome_rounded,
+                                    'player_magic' => Icons.flare_rounded,
+                                    'heal' => Icons.favorite_rounded,
+                                    'enemy_strike' =>
+                                      Icons.local_fire_department_rounded,
+                                    _ => Icons.flash_on_rounded,
+                                  };
+                                  return Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      Container(
+                                        height: 3,
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          gradient: LinearGradient(
+                                            colors: [
+                                              Colors.transparent,
+                                              _activeFxColor
+                                                  .withValues(alpha: 0.75),
+                                              Colors.transparent,
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      Align(
+                                        alignment: Alignment(alignX, 0),
+                                        child: Container(
+                                          padding: const EdgeInsets.all(3),
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: _activeFxColor
+                                                .withValues(alpha: 0.9),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: _activeFxColor
+                                                    .withValues(alpha: 0.85),
+                                                blurRadius: 12,
+                                                spreadRadius: 2,
+                                              ),
+                                            ],
+                                          ),
+                                          child: Icon(
+                                            fxIcon,
+                                            size: 13,
+                                            color: AppTheme.deepNight,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
                       ),
 
-                      // Active Hero / Party Fighter Row
+                      // Active Hero / Party Fighter Row (Human Character Face!)
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
@@ -2472,9 +3125,9 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                                   final double bob =
                                       cos(_idleController.value * pi) * -3.0;
                                   final double lungeX =
-                                      _playerLunging ? 22.0 : 0.0;
+                                      _playerLunging ? 26.0 : 0.0;
                                   final double shakeX =
-                                      _playerHitFlash ? -8.0 : 0.0;
+                                      _playerHitFlash ? -9.0 : 0.0;
                                   return AnimatedContainer(
                                     duration: const Duration(milliseconds: 160),
                                     transform: Matrix4.translationValues(
@@ -2487,29 +3140,59 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                                 },
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 140),
-                                  width: 48,
-                                  height: 48,
+                                  padding: const EdgeInsets.all(2),
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
-                                    color: _playerHitFlash
-                                        ? AppTheme.exitCoral
-                                            .withValues(alpha: 0.65)
-                                        : active.accentColor
-                                            .withValues(alpha: 0.22),
                                     border: Border.all(
                                       color: _playerHitFlash
-                                          ? Colors.white
-                                          : active.accentColor,
-                                      width: 1.6,
+                                          ? AppTheme.exitCoral
+                                          : active.shielded
+                                              ? const Color(0xFFFFD166)
+                                              : active.accentColor,
+                                      width: _playerHitFlash || active.shielded
+                                          ? 2.4
+                                          : 1.6,
                                     ),
+                                    boxShadow: (_playerHitFlash || active.shielded)
+                                        ? [
+                                            BoxShadow(
+                                              color: (_playerHitFlash
+                                                      ? AppTheme.exitCoral
+                                                      : const Color(0xFFFFD166))
+                                                  .withValues(alpha: 0.6),
+                                              blurRadius: 12,
+                                              spreadRadius: 1,
+                                            ),
+                                          ]
+                                        : null,
                                   ),
-                                  child: Icon(
-                                    active.icon,
-                                    color: _playerHitFlash
-                                        ? Colors.white
-                                        : active.accentColor,
-                                    size: 25,
-                                  ),
+                                  child: active.isPlayer
+                                      ? CharacterAvatar(
+                                          gender: widget.playerGender,
+                                          age: widget.playerAge,
+                                          size: 54,
+                                          isAlive: !active.isFainted,
+                                          hasCrown: widget.playerHasCrown,
+                                          seed: widget.avatarSeed,
+                                          hairStyle: widget.hairStyle,
+                                          hairColorIndex: widget.hairColorIndex,
+                                          outfitStyle: widget.outfitStyle,
+                                          accessoryStyle: widget.accessoryStyle,
+                                        )
+                                      : CharacterAvatar(
+                                          gender: active.name
+                                                      .toLowerCase()
+                                                      .contains('cleric') ||
+                                                  active.name
+                                                      .toLowerCase()
+                                                      .contains('mage')
+                                              ? CharacterGender.girl
+                                              : CharacterGender.boy,
+                                          age: 26,
+                                          size: 54,
+                                          isAlive: !active.isFainted,
+                                          seed: active.name.hashCode,
+                                        ),
                                 ),
                               ),
                               if (_playerPopupText != null)

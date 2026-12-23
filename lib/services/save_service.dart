@@ -238,7 +238,10 @@ class GameSaveData {
     this.jobRankLevel = 0,
     this.jobShiftsWorked = 0,
     this.workPeople = const [],
+    this.neighbors = const [],
     this.stress = 0,
+    this.allyHpMap = const {},
+    this.allyManaMap = const {},
   });
 
   final String firstName;
@@ -291,7 +294,10 @@ class GameSaveData {
   final int jobRankLevel;
   final int jobShiftsWorked;
   final List<SavedFamilyMember> workPeople;
+  final List<SavedFamilyMember> neighbors;
   final int stress;
+  final Map<String, int> allyHpMap;
+  final Map<String, int> allyManaMap;
 
   String get fullName => '$firstName $surname';
 
@@ -368,7 +374,10 @@ class GameSaveData {
         'jobRankLevel': jobRankLevel,
         'jobShiftsWorked': jobShiftsWorked,
         'workPeople': workPeople.map((w) => w.toJson()).toList(),
+        'neighbors': neighbors.map((n) => n.toJson()).toList(),
         'stress': stress,
+        'allyHpMap': allyHpMap,
+        'allyManaMap': allyManaMap,
       };
 
   factory GameSaveData.fromJson(Map<String, dynamic> json) {
@@ -452,7 +461,15 @@ class GameSaveData {
           .whereType<Map<String, dynamic>>()
           .map(SavedFamilyMember.fromJson)
           .toList(),
+      neighbors: (json['neighbors'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(SavedFamilyMember.fromJson)
+          .toList(),
       stress: json['stress'] as int? ?? 0,
+      allyHpMap: (json['allyHpMap'] as Map<String, dynamic>? ?? const {})
+          .map((k, v) => MapEntry(k, (v as num?)?.toInt() ?? 100)),
+      allyManaMap: (json['allyManaMap'] as Map<String, dynamic>? ?? const {})
+          .map((k, v) => MapEntry(k, (v as num?)?.toInt() ?? 60)),
     );
   }
 }

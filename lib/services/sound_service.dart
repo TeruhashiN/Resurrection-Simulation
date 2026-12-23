@@ -1,7 +1,17 @@
 import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 
-enum ButtonSoundType { primary, click, danger, chest }
+enum ButtonSoundType {
+  primary,
+  click,
+  danger,
+  chest,
+  sword,
+  magic,
+  enemyHit,
+  heal,
+  bossRoar,
+}
 
 /// Plays lightweight UI button sound effects across Web, Android, iOS, and Desktop.
 class SoundService {
@@ -17,6 +27,11 @@ class SoundService {
     ButtonSoundType.click: 'sounds/button_click.wav',
     ButtonSoundType.danger: 'sounds/button_danger.wav',
     ButtonSoundType.chest: 'sounds/chest_open.wav',
+    ButtonSoundType.sword: 'sounds/sword_slash.wav',
+    ButtonSoundType.magic: 'sounds/magic_cast.wav',
+    ButtonSoundType.enemyHit: 'sounds/enemy_hit.wav',
+    ButtonSoundType.heal: 'sounds/heal_chime.wav',
+    ButtonSoundType.bossRoar: 'sounds/boss_roar.wav',
   };
 
   void playButton(

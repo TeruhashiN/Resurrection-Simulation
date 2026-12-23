@@ -15,6 +15,7 @@ import '../widgets/dream_background.dart';
 import '../widgets/dungeon_raid_dialog.dart';
 import '../widgets/prison_escape_game.dart';
 import '../widgets/royal_chess_game.dart';
+import '../widgets/steal_minigame_dialog.dart';
 import 'simulation_screen.dart';
 
 class _AcademyOption {
@@ -325,6 +326,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   int _jobRankLevel = 0; // 0=Staff, 1=Senior, 2=Team Lead, 3=Supervisor, 4=Director
   int _jobShiftsWorked = 0;
   List<_FamilyMember> _workPeople = [];
+  List<_FamilyMember> _neighbors = [];
+  Map<String, int> _allyHpMap = {};
+  Map<String, int> _allyManaMap = {};
 
   static const List<String> _jobRankTitles = [
     'Staff',
@@ -336,6 +340,43 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
   String get _currentJobRankTitle =>
       _jobRankTitles[_jobRankLevel.clamp(0, _jobRankTitles.length - 1)];
+
+  String get _characterTitle {
+    if (_isActiveRoyal) {
+      if (_conqueredKingdoms.length >= 2) {
+        return widget.destiny.gender == CharacterGender.girl
+            ? 'Empress'
+            : 'Emperor';
+      }
+      if (_age >= 18) {
+        return widget.destiny.gender == CharacterGender.girl ? 'Queen' : 'King';
+      }
+      return widget.destiny.gender == CharacterGender.girl
+          ? 'Crown Princess'
+          : 'Crown Prince';
+    }
+    if (_currentJob != null) {
+      return _jobRankLevel > 0
+          ? '$_currentJobRankTitle • ${_currentJob!.title}'
+          : _currentJob!.title;
+    }
+    if (_isGuildMember) {
+      return 'Rank ${_guildRank.replaceAll('-Rank', '')} Adventurer';
+    }
+    if (_currentAcademy != null) {
+      return switch (_currentAcademy!.id) {
+        'tech_academy' => 'Cyber Tech Student',
+        'arcane_academy' => 'Arcane Academy Apprentice',
+        'knight_academy' => 'Vanguard Combat Cadet',
+        'royal_academy' => 'Royal Governance Scholar',
+        'high_school' => 'High School Student',
+        _ => 'Elementary Student',
+      };
+    }
+    if (_isDethroned) return 'Exiled Royal';
+    if (_age < 5) return 'Young ${_origin.name}';
+    return _age >= 18 ? 'Freelancer' : '${_origin.name} Youth';
+  }
 
   double get _jobRankMultiplier => switch (_jobRankLevel) {
         0 => 1.0,
@@ -514,6 +555,25 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       if (_currentJob != null && _workPeople.isEmpty) {
         _workPeople = _generateWorkPeople();
       }
+      _neighbors = save.neighbors.map((m) {
+        final member = _FamilyMember(
+          name: m.name,
+          relation: m.relation,
+          gender: m.genderName == 'girl'
+              ? CharacterGender.girl
+              : CharacterGender.boy,
+          age: m.age,
+          bond: m.bond,
+        );
+        member.isAlive = m.isAlive;
+        member.talkedThisYear = m.talkedThisYear;
+        return member;
+      }).toList();
+      if (_neighbors.isEmpty) {
+        _neighbors = _generateNeighbors();
+      }
+      _allyHpMap = Map<String, int>.of(save.allyHpMap);
+      _allyManaMap = Map<String, int>.of(save.allyManaMap);
       _isGuildMember = save.isGuildMember;
       _guildRank = save.guildRank;
       _guildParty = List<String>.of(save.guildParty);
@@ -632,6 +692,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       _cash = _startingCashForOrigin(_origin.id);
       _family = _generateRandomFamily();
       _schoolPeople = [];
+      _neighbors = _generateNeighbors();
       _inventory = [_startingLandForOrigin(_origin.id)];
       _conqueredKingdoms = [];
       _equippedSkillIds =
@@ -792,6 +853,21 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 ),
               )
               .toList(),
+          neighbors: _neighbors
+              .map(
+                (m) => SavedFamilyMember(
+                  name: m.name,
+                  relation: m.relation,
+                  genderName: m.gender.name,
+                  age: m.age,
+                  bond: m.bond,
+                  isAlive: m.isAlive,
+                  talkedThisYear: m.talkedThisYear,
+                ),
+              )
+              .toList(),
+          allyHpMap: _allyHpMap,
+          allyManaMap: _allyManaMap,
         ),
       ),
     );
@@ -1155,6 +1231,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         if (!coworker.isAlive) continue;
         coworker.age++;
         coworker.talkedThisYear = false;
+      }
+      for (final neighbor in _neighbors) {
+        if (!neighbor.isAlive) continue;
+        neighbor.age++;
+        neighbor.talkedThisYear = false;
       }
 
       if (_isInJail) {
@@ -2921,6 +3002,71 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     return (base * _jobRankMultiplier).round();
   }
 
+  List<_FamilyMember> _generateNeighbors() {
+    const List<String> maleNames = [
+      'Marcus',
+      'Julian',
+      'Ronan',
+      'Elias',
+      'Damian',
+      'Tobias',
+      'Gideon',
+      'Sterling',
+    ];
+    const List<String> femaleNames = [
+      'Evelyn',
+      'Celeste',
+      'Mona',
+      'Valerie',
+      'Camille',
+      'Iris',
+      'Vivienne',
+      'Selena',
+    ];
+    const List<String> lastNames = [
+      'Mercer',
+      'Sterling',
+      'Kensington',
+      'Vega',
+      'Sinclair',
+      'Halloway',
+      'Takahashi',
+      'Delgado',
+    ];
+    const List<String> titles = [
+      'Neighbor',
+      'Neighbor',
+      'Wealthy Neighbor',
+      'Antique Collector',
+      'Car Enthusiast Neighbor',
+      'Tech Tycoon Neighbor',
+    ];
+    final Set<String> used = {};
+    String pickName(CharacterGender g) {
+      for (int i = 0; i < 20; i++) {
+        final f = g == CharacterGender.boy
+            ? maleNames[_random.nextInt(maleNames.length)]
+            : femaleNames[_random.nextInt(femaleNames.length)];
+        final l = lastNames[_random.nextInt(lastNames.length)];
+        final full = '$f $l';
+        if (used.add(full)) return full;
+      }
+      return 'Alex Mercer';
+    }
+
+    return List.generate(titles.length, (i) {
+      final CharacterGender g =
+          _random.nextBool() ? CharacterGender.boy : CharacterGender.girl;
+      return _FamilyMember(
+        name: pickName(g),
+        relation: titles[i],
+        gender: g,
+        age: 24 + _random.nextInt(38),
+        bond: 28 + _random.nextInt(34),
+      );
+    });
+  }
+
   List<_FamilyMember> _generateWorkPeople() {
     const List<String> maleNames = [
       'Victor',
@@ -4534,6 +4680,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     bool fromBond = false,
     bool fromWork = false,
     bool fromWorkBond = false,
+    bool fromNeighbor = false,
   }) {
     final bool canPowerStrike = _age >= 8 && _stats.powers >= 15;
     _showActionSheet(
@@ -4546,7 +4693,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           ? () => _openFamilyMemberActions(target)
           : fromWork
               ? () => _openWorkPersonActions(target, fromBond: fromWorkBond)
-              : () => _openSchoolPersonActions(target, fromSchool: fromSchool),
+              : fromNeighbor
+                  ? () => _openNeighborActions(target)
+                  : () => _openSchoolPersonActions(target, fromSchool: fromSchool),
       children: [
         _SheetActionTile(
           icon: Icons.front_hand_rounded,
@@ -5639,6 +5788,37 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           },
         ),
         _SheetActionTile(
+          icon: Icons.local_hospital_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Dungeon Medical Center (Party Allies ONLY)',
+          subtitle: _age < 10
+              ? 'Unlocks at Age 10 — heal wounded Dungeon party members'
+              : _activePartyMembersList.isEmpty
+                  ? 'No active party members yet (Join Guild & recruit allies)'
+                  : _woundedAllyCount > 0
+                      ? '$_woundedAllyCount wounded/fainted ally! Heavy medical fees — does NOT heal YOU'
+                      : 'All party members healthy • Treats party allies ONLY (NOT you)',
+          enabled: _age >= 10 && _activePartyMembersList.isNotEmpty,
+          lockLabel: _age < 10
+              ? 'Age 10+'
+              : _activePartyMembersList.isEmpty
+                  ? 'No Party'
+                  : _woundedAllyCount > 0
+                      ? '$_woundedAllyCount Hurt'
+                      : null,
+          onTap: () {
+            _playTap();
+            _rememberActivity(
+              title: 'Dungeon Medical Center',
+              icon: Icons.local_hospital_rounded,
+              color: AppTheme.accentCyan,
+              action: _openDungeonMedicalCenterSheet,
+            );
+            Navigator.of(context).pop();
+            _openDungeonMedicalCenterSheet();
+          },
+        ),
+        _SheetActionTile(
           icon: Icons.local_fire_department_rounded,
           color: AppTheme.exitCoral,
           title: 'Adventure & Combat',
@@ -5843,16 +6023,24 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               ? 'Royal Vanguard Squad (Auto-Assigned)'
               : _isGuildMember
                   ? 'Adventurers Guild ($_guildRank • Party ${_guildParty.length}/2)'
-                  : 'Adventurers Guild (Apply & Join Party)',
+                  : _currentJob != null
+                      ? 'Adventurers Guild (Resign Job First)'
+                      : 'Adventurers Guild (Apply & Join Party)',
           subtitle: _age < 10
               ? 'Unlocks at Age 10 — recruit dungeon party members!'
               : _isActiveRoyal
                   ? 'Royal Captain & Court Mage automatically fight beside you in Dungeons!'
                   : _isGuildMember
-                      ? 'Recruit party members, take guild quests & rank up!'
-                      : 'Apply to the Guild (\$150) to recruit a party for multi-stage Dungeons',
+                      ? 'Recruit party members, rank up, or Retire to switch to a regular Job!'
+                      : _currentJob != null
+                          ? 'You hold a Job (${_currentJob!.title}) — Resign first to become an Adventurer!'
+                          : 'Apply to the Guild (\$150) to become an Adventurer & raid Dungeons',
           enabled: _age >= 10,
-          lockLabel: _age < 10 ? 'Age 10+' : null,
+          lockLabel: _age < 10
+              ? 'Age 10+'
+              : (!_isActiveRoyal && !_isGuildMember && _currentJob != null)
+                  ? 'Has Job'
+                  : null,
           onTap: () {
             _playTap();
             _rememberActivity(
@@ -5866,6 +6054,37 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           },
         ),
         _SheetActionTile(
+          icon: Icons.local_hospital_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Dungeon Medical Center (Party Allies ONLY)',
+          subtitle: _age < 10
+              ? 'Unlocks at Age 10 — heal wounded Dungeon party members'
+              : _activePartyMembersList.isEmpty
+                  ? 'No active party members yet (Join Guild & recruit allies)'
+                  : _woundedAllyCount > 0
+                      ? '$_woundedAllyCount wounded/fainted ally! Heavy medical fees — does NOT heal YOU'
+                      : 'All party members healthy • Treats party allies ONLY (NOT you)',
+          enabled: _age >= 10 && _activePartyMembersList.isNotEmpty,
+          lockLabel: _age < 10
+              ? 'Age 10+'
+              : _activePartyMembersList.isEmpty
+                  ? 'No Party'
+                  : _woundedAllyCount > 0
+                      ? '$_woundedAllyCount Hurt'
+                      : null,
+          onTap: () {
+            _playTap();
+            _rememberActivity(
+              title: 'Dungeon Medical Center',
+              icon: Icons.local_hospital_rounded,
+              color: AppTheme.accentCyan,
+              action: _openDungeonMedicalCenterSheet,
+            );
+            Navigator.of(context).pop();
+            _openDungeonMedicalCenterSheet();
+          },
+        ),
+        _SheetActionTile(
           icon: Icons.local_fire_department_rounded,
           color: AppTheme.exitCoral,
           title: 'Enter Dungeon (Multi-Stage Raid)',
@@ -5873,9 +6092,17 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               ? 'No actions left this year — tap + Age'
               : _age < 10
                   ? 'Unlocks at Age 10 — battle through 3 stages & Bosses!'
-                  : 'Fight monsters with your Grimoire Skill Set, Equipment & Overdrive!',
-          enabled: _age >= 10 && hasActions,
-          lockLabel: _age < 10 ? 'Age 10+' : null,
+                  : (!_isActiveRoyal && !_isGuildMember)
+                      ? (_currentJob != null
+                          ? 'Resign from ${_currentJob!.title} & join Adventurers Guild to raid Dungeons!'
+                          : 'Apply to the Adventurers Guild first to become an Adventurer & raid Dungeons!')
+                      : 'Fight monsters with your Grimoire Skill Set, Equipment & Overdrive!',
+          enabled: _age >= 10 && hasActions && (_isActiveRoyal || _isGuildMember),
+          lockLabel: _age < 10
+              ? 'Age 10+'
+              : (!_isActiveRoyal && !_isGuildMember)
+                  ? (_currentJob != null ? 'Has Job' : 'Join Guild')
+                  : null,
           onTap: () {
             _playTap(ButtonSoundType.primary);
             _rememberActivity(
@@ -5908,23 +6135,31 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       children: [
         _SheetActionTile(
           icon: Icons.work_rounded,
-          color: _isActiveRoyal ? AppTheme.mutedText : const Color(0xFF5CF2C7),
+          color: (_isActiveRoyal || _isGuildMember)
+              ? AppTheme.mutedText
+              : const Color(0xFF5CF2C7),
           title: _isActiveRoyal
               ? 'Careers & Jobs (Locked for Royalty)'
-              : _currentJob == null
-                  ? 'Careers & Jobs'
-                  : 'Job: ${_currentJob!.title}',
+              : _isGuildMember
+                  ? 'Careers & Jobs (Retire Adventurer First)'
+                  : _currentJob == null
+                      ? 'Careers & Jobs'
+                      : 'Job: ${_currentJob!.title}',
           subtitle: _isActiveRoyal
               ? 'Royal family members rule via Royal Government — unlocks only if Dethroned'
-              : _currentJob == null
-                  ? 'Apply for a job & use your power on the system!'
-                  : 'Work shift, use ${_origin.signaturePower.name}, or Resign to switch jobs',
+              : _isGuildMember
+                  ? 'You are a Rank ${_guildRank.replaceAll('-Rank', '')} Adventurer — Retire from the Guild first to get a Job!'
+                  : _currentJob == null
+                      ? 'Apply for an Academy or Non-Degree job (Exclusive with Adventurer path)'
+                      : 'Work shift, manage Workplace Bonds, climb to Supervisor, or Resign',
           enabled: !_isActiveRoyal && _age >= 16,
           lockLabel: _isActiveRoyal
               ? 'Royalty'
               : _age < 16
                   ? 'Age 16+'
-                  : null,
+                  : _isGuildMember
+                      ? 'Adventurer'
+                      : null,
           onTap: () {
             _playTap();
             _rememberActivity(
@@ -7624,75 +7859,65 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     );
   }
 
-  _InventoryItem _dungeonLootForRank(String rank) {
-    return switch (rank) {
-      'SSS-Rank' => _InventoryItem(
-          id: 'loot_monarch_heart',
-          name: 'Monarch\'s Sovereign Core',
-          description: '+30 Mana • +12 Health • +8 Skills',
-          category: 'Dungeon',
-          iconKey: 'wand',
-          sellValue: 18000,
-          consumable: true,
-          healthDelta: 12,
-          skillsDelta: 8,
-          powersDelta: 30,
-        ),
-      'SS-Rank' => _InventoryItem(
-          id: 'loot_eclipse_fang',
-          name: 'Eclipse Leviathan Fang',
-          description: '+22 Mana • +8 Health',
-          category: 'Dungeon',
-          iconKey: 'loot',
-          sellValue: 8500,
-          consumable: true,
-          healthDelta: 8,
-          powersDelta: 22,
-        ),
-      'S-Rank' => _InventoryItem(
-          id: 'loot_void_dragon_scale',
-          name: 'Void Dragon Scale',
-          description: '+15 Mana • +5 Health',
-          category: 'Dungeon',
-          iconKey: 'loot',
-          sellValue: 4200,
-          consumable: true,
-          healthDelta: 5,
-          powersDelta: 15,
-        ),
-      'A-Rank' || 'B-Rank' => _InventoryItem(
-          id: 'loot_crimson_relic',
-          name: '$rank Bloodstone Relic',
-          description: '+10 Mana • +5 Skills',
-          category: 'Dungeon',
-          iconKey: 'loot',
-          sellValue: 1800,
-          consumable: true,
-          skillsDelta: 5,
-          powersDelta: 10,
-        ),
-      'C-Rank' || 'D-Rank' => _InventoryItem(
-          id: 'loot_phantom_shard',
-          name: '$rank Phantom Shard',
-          description: '+6 Mana • +3 Skills',
-          category: 'Dungeon',
-          iconKey: 'loot',
-          sellValue: 650,
-          consumable: true,
-          skillsDelta: 3,
-          powersDelta: 6,
-        ),
-      _ => _InventoryItem(
-          id: 'loot_goblin_fang',
-          name: '$rank Monster Fang',
-          description: '+3 Skills',
-          category: 'Dungeon',
-          iconKey: 'loot',
-          sellValue: 220,
-          consumable: true,
-          skillsDelta: 3,
-        ),
+  _InventoryItem _dungeonLootForRank(
+    String rank, {
+    String rarity = 'COMMON',
+    int? overrideValue,
+  }) {
+    final int val = overrideValue ??
+        switch (rank) {
+          'SSS-Rank' => 95000,
+          'SS-Rank' => 68000,
+          'S-Rank' => 45000,
+          'A-Rank' => 28000,
+          'B-Rank' => 15000,
+          'C-Rank' => 7500,
+          'D-Rank' => 3500,
+          'E-Rank' => 1500,
+          _ => 600,
+        };
+    final String baseName = switch (rank) {
+      'SSS-Rank' => 'Monarch\'s Sovereign Core',
+      'SS-Rank' => 'Eclipse Leviathan Fang',
+      'S-Rank' => 'Void Dragon Scale',
+      'A-Rank' || 'B-Rank' => '$rank Bloodstone Relic',
+      'C-Rank' || 'D-Rank' => '$rank Phantom Shard',
+      _ => '$rank Monster Core',
     };
+    final int manaBonus = switch (rank) {
+      'SSS-Rank' => 30,
+      'SS-Rank' => 22,
+      'S-Rank' => 15,
+      'A-Rank' || 'B-Rank' => 10,
+      'C-Rank' || 'D-Rank' => 6,
+      _ => 4,
+    };
+    final int hpBonus = rank == 'SSS-Rank'
+        ? 12
+        : rank == 'SS-Rank'
+            ? 8
+            : rank == 'S-Rank'
+                ? 5
+                : 0;
+    final int skillBonus = rank == 'SSS-Rank'
+        ? 8
+        : (rank == 'A-Rank' || rank == 'B-Rank')
+            ? 5
+            : 3;
+
+    return _InventoryItem(
+      id: 'loot_${rank.toLowerCase()}_${rarity.toLowerCase()}',
+      name: '[$rarity] $baseName',
+      description:
+          '$rarity Dungeon Relic • +$manaBonus Mana • +$skillBonus Skills${hpBonus > 0 ? ' • +$hpBonus Health' : ''}',
+      category: 'Dungeon',
+      iconKey: rank == 'SSS-Rank' ? 'wand' : 'loot',
+      sellValue: val,
+      consumable: true,
+      healthDelta: hpBonus,
+      skillsDelta: skillBonus,
+      powersDelta: manaBonus,
+    );
   }
 
   bool _isCrownedFamilyRelation(String relation) {
@@ -7739,9 +7964,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     final int livingFamilyCount = _family.where((m) => m.isAlive).length;
     final int livingSchoolCount = _schoolPeople.where((p) => p.isAlive).length;
     final int livingWorkCount = _workPeople.where((p) => p.isAlive).length;
+    final int livingNeighborCount = _neighbors.where((n) => n.isAlive).length;
     final int deceasedCount = _family.where((m) => !m.isAlive).length +
         _schoolPeople.where((p) => !p.isAlive).length +
-        _workPeople.where((p) => !p.isAlive).length;
+        _workPeople.where((p) => !p.isAlive).length +
+        _neighbors.where((n) => !n.isAlive).length;
     final List<String> partyNames = _isActiveRoyal
         ? const ['Royal Captain', 'Court Battle Mage']
         : _guildParty;
@@ -7802,6 +8029,18 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _playTap();
             Navigator.of(context).pop();
             _openWorkplaceBondsSheet(fromBond: true);
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.holiday_village_rounded,
+          color: const Color(0xFFFF9F68),
+          title: 'Neighbors ($livingNeighborCount)',
+          subtitle:
+              'Befriend neighbors, steal valuables (up to \$100k), or raid Garages for cars!',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openNeighborsBondsSheet();
           },
         ),
         _SheetActionTile(
@@ -8079,6 +8318,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     final List<_FamilyMember> deadSchool = [
       ..._schoolPeople.where((p) => !p.isAlive),
       ..._workPeople.where((p) => !p.isAlive),
+      ..._neighbors.where((n) => !n.isAlive),
     ];
     final int totalDead = deadFamily.length + deadSchool.length;
 
@@ -10405,6 +10645,31 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
   void _openJobsSheet() {
     if (_isActiveRoyal) return;
+    if (_isGuildMember) {
+      _showActionSheet(
+        title: 'Careers & Jobs (Locked)',
+        subtitle:
+            'You can only choose ONE path: Adventurer OR Job! Retire from the Adventurers Guild first to apply for a regular Job.',
+        icon: Icons.work_off_rounded,
+        accentColor: const Color(0xFFFFD166),
+        onBack: _openCareerLifestyleCategorySheet,
+        children: [
+          _SheetActionTile(
+            icon: Icons.shield_rounded,
+            color: const Color(0xFF5CF2C7),
+            title: 'Open Adventurers Guild (Retire First)',
+            subtitle:
+                'Currently Rank ${_guildRank.replaceAll('-Rank', '')} Adventurer • Retire to switch to a Job (your Guild rank stays on record)',
+            onTap: () {
+              _playTap();
+              Navigator.of(context).pop();
+              _openAdventurersGuildSheet();
+            },
+          ),
+        ],
+      );
+      return;
+    }
     final bool hasActions = _actionsLeftThisYear > 0;
     if (_currentJob != null) {
       final _JobRole job = _currentJob!;
@@ -10777,6 +11042,542 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     );
   }
 
+  void _openNeighborsBondsSheet() {
+    if (_neighbors.isEmpty) {
+      _neighbors = _generateNeighbors();
+    }
+    final List<_FamilyMember> living =
+        _neighbors.where((n) => n.isAlive).toList();
+
+    _showActionSheet(
+      title: 'Neighbors (${living.length})',
+      subtitle:
+          'Tap a neighbor to chat, gift, sneak inside to steal valuables, or break into their Garage!',
+      icon: Icons.holiday_village_rounded,
+      accentColor: const Color(0xFFFF9F68),
+      onBack: _openBondSheet,
+      children: living.map((neighbor) {
+        final bool isRich = neighbor.relation != 'Neighbor';
+        final Color accent =
+            isRich ? const Color(0xFFFFD166) : const Color(0xFFFF9F68);
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Material(
+            color: AppTheme.deepNight.withValues(alpha: 0.68),
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () {
+                _playTap();
+                Navigator.of(context).pop();
+                _openNeighborActions(neighbor);
+              },
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: accent.withValues(alpha: 0.35)),
+                ),
+                child: Row(
+                  children: [
+                    CharacterAvatar(
+                      gender: neighbor.gender,
+                      age: neighbor.age,
+                      size: 46,
+                      seed: neighbor.name.hashCode,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  neighbor.name,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.softWhite,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(8),
+                                  color: accent.withValues(alpha: 0.16),
+                                ),
+                                child: Text(
+                                  AppStrings.t(neighbor.relation.toUpperCase()),
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: accent,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            AppStrings.t(
+                              'Age ${neighbor.age} • Bond ${neighbor.bond}%',
+                            ),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.mutedText,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: neighbor.bond / 100,
+                              minHeight: 5,
+                              backgroundColor: Colors.white10,
+                              valueColor: AlwaysStoppedAnimation<Color>(accent),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, color: accent),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  void _openNeighborActions(_FamilyMember neighbor) {
+    final bool canInteract = !neighbor.talkedThisYear;
+    final bool canStealHouse = _age >= 10 && canInteract && _actionsLeftThisYear > 0;
+    final bool canStealGarage =
+        _age >= 14 && canInteract && _actionsLeftThisYear > 0;
+
+    _showActionSheet(
+      title: '${neighbor.name} (${neighbor.relation})',
+      subtitle:
+          '${neighbor.gender.label} • Age ${neighbor.age} • Bond: ${neighbor.bond}%',
+      icon: Icons.holiday_village_rounded,
+      leadingWidget: CharacterAvatar(
+        gender: neighbor.gender,
+        age: neighbor.age,
+        size: 38,
+        seed: neighbor.name.hashCode,
+      ),
+      accentColor: const Color(0xFFFF9F68),
+      onBack: _openNeighborsBondsSheet,
+      children: [
+        _SheetActionTile(
+          icon: Icons.chat_bubble_outline_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Chat & Be Friendly',
+          costText: 'Free',
+          effectText: '+10 Bond • -4 Stress',
+          subtitle: !canInteract ? 'Already interacted this year — tap + Age' : '',
+          enabled: canInteract,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            setState(() {
+              neighbor.talkedThisYear = true;
+              neighbor.bond = (neighbor.bond + 10).clamp(0, 100);
+            });
+            _applyChanges(
+              stress: -4,
+              title: 'Chatted with Neighbor ${neighbor.name}',
+              detail:
+                  'You caught up with ${neighbor.name} over the fence. Bond rose to ${neighbor.bond}%. (-4 Stress)',
+              accentColor: AppTheme.accentCyan,
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.card_giftcard_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Give Neighborly Gift',
+          costText: '\$60',
+          effectText: '+16 Bond',
+          subtitle: !canInteract
+              ? 'Already interacted this year — tap + Age'
+              : _cash < 60
+                  ? 'Not enough cash'
+                  : '',
+          enabled: canInteract && _cash >= 60,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() {
+              neighbor.talkedThisYear = true;
+              neighbor.bond = (neighbor.bond + 16).clamp(0, 100);
+            });
+            _applyChanges(
+              cash: -60,
+              title: 'Gifted Neighbor ${neighbor.name}',
+              detail:
+                  'You brought over baked goods & a thoughtful gift for ${neighbor.name}! Bond rose to ${neighbor.bond}%.',
+              accentColor: const Color(0xFFFFD166),
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.lock_open_rounded,
+          color: const Color(0xFFFF6EC7),
+          title: 'Sneak Inside: Steal Items (Heist Game)',
+          costText: '1 Action • Risk: Kicked Out or Jailed!',
+          effectText: 'Steal valuables worth \$350 up to \$100,000!',
+          subtitle: _age < 10
+              ? 'Unlocks at Age 10'
+              : !canInteract
+                  ? 'Already visited this neighbor this year — tap + Age'
+                  : _actionsLeftThisYear <= 0
+                      ? 'No actions left this year — tap + Age'
+                      : 'Cheaper items are EASY • \$100,000 jewels are INSANE!',
+          enabled: canStealHouse,
+          lockLabel: _age < 10 ? 'Age 10+' : null,
+          onTap: () {
+            _playTap(ButtonSoundType.danger);
+            Navigator.of(context).pop();
+            _openNeighborStealSheet(neighbor, isGarage: false);
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.garage_rounded,
+          color: AppTheme.exitCoral,
+          title: 'Break Into Garage: Steal Cars (Heist Game)',
+          costText: '1 Action • Risk: Kicked Out or Grand Theft Auto Jail!',
+          effectText: 'Hotwire vehicles worth \$1,800 up to \$100,000!',
+          subtitle: _age < 14
+              ? 'Unlocks at Age 14'
+              : !canInteract
+                  ? 'Already visited this neighbor this year — tap + Age'
+                  : _actionsLeftThisYear <= 0
+                      ? 'No actions left this year — tap + Age'
+                      : 'Cheaper rides are EASY • \$100,000 Supercars are INSANE!',
+          enabled: canStealGarage,
+          lockLabel: _age < 14 ? 'Age 14+' : null,
+          onTap: () {
+            _playTap(ButtonSoundType.danger);
+            Navigator.of(context).pop();
+            _openNeighborStealSheet(neighbor, isGarage: true);
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.sports_martial_arts_rounded,
+          color: AppTheme.exitCoral,
+          title: 'Attack / Fight ${neighbor.name}',
+          costText: 'Risk of Jail!',
+          effectText: 'Punch, Kick, or Power Strike',
+          subtitle: !canInteract ? 'Already interacted this year — tap + Age' : '',
+          enabled: canInteract,
+          onTap: () {
+            _playTap(ButtonSoundType.danger);
+            Navigator.of(context).pop();
+            _openAttackSheet(neighbor, fromSchool: false, fromNeighbor: true);
+          },
+        ),
+      ],
+    );
+  }
+
+  void _openNeighborStealSheet(
+    _FamilyMember neighbor, {
+    required bool isGarage,
+  }) {
+    final List<StealHeistConfig> targets = isGarage
+        ? const [
+            StealHeistConfig(
+              itemName: 'Used Moped Scooter',
+              value: 1800,
+              isGarage: true,
+              difficultyLabel: 'EASY',
+              gridSize: 3,
+              stages: 2,
+              baseSeqLength: 3,
+              flashMs: 620,
+              secondsPerStage: 14,
+              maxMistakes: 2,
+              accentColor: Color(0xFF5CF2C7),
+            ),
+            StealHeistConfig(
+              itemName: 'Commuter Sedan',
+              value: 7500,
+              isGarage: true,
+              difficultyLabel: 'NORMAL',
+              gridSize: 3,
+              stages: 2,
+              baseSeqLength: 4,
+              flashMs: 520,
+              secondsPerStage: 12,
+              maxMistakes: 2,
+              accentColor: AppTheme.accentCyan,
+            ),
+            StealHeistConfig(
+              itemName: 'Custom Street Motorcycle',
+              value: 18000,
+              isGarage: true,
+              difficultyLabel: 'MEDIUM',
+              gridSize: 3,
+              stages: 3,
+              baseSeqLength: 4,
+              flashMs: 440,
+              secondsPerStage: 11,
+              maxMistakes: 1,
+              accentColor: Color(0xFFFFD166),
+            ),
+            StealHeistConfig(
+              itemName: 'Luxury Executive SUV',
+              value: 42000,
+              isGarage: true,
+              difficultyLabel: 'HARD',
+              gridSize: 4,
+              stages: 3,
+              baseSeqLength: 5,
+              flashMs: 380,
+              secondsPerStage: 10,
+              maxMistakes: 1,
+              accentColor: Color(0xFFFF9F68),
+            ),
+            StealHeistConfig(
+              itemName: 'Twin-Turbo Sports Coupe',
+              value: 72000,
+              isGarage: true,
+              difficultyLabel: 'VERY HARD',
+              gridSize: 4,
+              stages: 4,
+              baseSeqLength: 5,
+              flashMs: 320,
+              secondsPerStage: 9,
+              maxMistakes: 1,
+              accentColor: Color(0xFFFF6EC7),
+            ),
+            StealHeistConfig(
+              itemName: 'Hyperion V12 Supercar',
+              value: 100000,
+              isGarage: true,
+              difficultyLabel: 'INSANE',
+              gridSize: 4,
+              stages: 4,
+              baseSeqLength: 6,
+              flashMs: 260,
+              secondsPerStage: 8,
+              maxMistakes: 0,
+              accentColor: AppTheme.exitCoral,
+            ),
+          ]
+        : const [
+            StealHeistConfig(
+              itemName: 'Vintage Silver Watch',
+              value: 350,
+              isGarage: false,
+              difficultyLabel: 'EASY',
+              gridSize: 3,
+              stages: 2,
+              baseSeqLength: 3,
+              flashMs: 620,
+              secondsPerStage: 14,
+              maxMistakes: 2,
+              accentColor: Color(0xFF5CF2C7),
+            ),
+            StealHeistConfig(
+              itemName: 'Gaming Console & Cash Box',
+              value: 1200,
+              isGarage: false,
+              difficultyLabel: 'NORMAL',
+              gridSize: 3,
+              stages: 2,
+              baseSeqLength: 4,
+              flashMs: 520,
+              secondsPerStage: 12,
+              maxMistakes: 2,
+              accentColor: AppTheme.accentCyan,
+            ),
+            StealHeistConfig(
+              itemName: 'Designer Handbag & Jewelry',
+              value: 4500,
+              isGarage: false,
+              difficultyLabel: 'MEDIUM',
+              gridSize: 3,
+              stages: 3,
+              baseSeqLength: 4,
+              flashMs: 440,
+              secondsPerStage: 11,
+              maxMistakes: 1,
+              accentColor: Color(0xFFFFD166),
+            ),
+            StealHeistConfig(
+              itemName: 'Rare Antique Painting',
+              value: 15000,
+              isGarage: false,
+              difficultyLabel: 'HARD',
+              gridSize: 4,
+              stages: 3,
+              baseSeqLength: 5,
+              flashMs: 380,
+              secondsPerStage: 10,
+              maxMistakes: 1,
+              accentColor: Color(0xFFFF9F68),
+            ),
+            StealHeistConfig(
+              itemName: 'Encrypted Cold-Storage Ledger',
+              value: 45000,
+              isGarage: false,
+              difficultyLabel: 'VERY HARD',
+              gridSize: 4,
+              stages: 4,
+              baseSeqLength: 5,
+              flashMs: 320,
+              secondsPerStage: 9,
+              maxMistakes: 1,
+              accentColor: Color(0xFFFF6EC7),
+            ),
+            StealHeistConfig(
+              itemName: 'Royal Diamond Crown Jewel',
+              value: 100000,
+              isGarage: false,
+              difficultyLabel: 'INSANE',
+              gridSize: 4,
+              stages: 4,
+              baseSeqLength: 6,
+              flashMs: 260,
+              secondsPerStage: 8,
+              maxMistakes: 0,
+              accentColor: AppTheme.exitCoral,
+            ),
+          ];
+
+    _showActionSheet(
+      title: isGarage
+          ? '${neighbor.name}\'s Garage'
+          : 'Steal from ${neighbor.name}\'s Home',
+      subtitle: isGarage
+          ? 'Pick a vehicle to hotwire — cheaper rides are easier, \$100,000 supercars are INSANE!'
+          : 'Pick a target to steal — cheaper items are easier, \$100,000 treasures are INSANE!',
+      icon: isGarage ? Icons.garage_rounded : Icons.lock_open_rounded,
+      accentColor: isGarage ? AppTheme.exitCoral : const Color(0xFFFF6EC7),
+      onBack: () => _openNeighborActions(neighbor),
+      children: targets.map((cfg) {
+        return _SheetActionTile(
+          icon: isGarage
+              ? Icons.directions_car_rounded
+              : Icons.diamond_rounded,
+          color: cfg.accentColor,
+          title: '${cfg.itemName}  [${cfg.difficultyLabel}]',
+          costText:
+              '${cfg.gridSize}×${cfg.gridSize} Grid • ${cfg.stages} Layers • ${cfg.maxMistakes == 0 ? '0 Mistakes' : '${cfg.maxMistakes} Mistake${cfg.maxMistakes == 1 ? '' : 's'}'}',
+          effectText:
+              'Worth ${_formatCash(cfg.value)} → Added to ${isGarage ? 'Vehicles Inventory' : 'Stolen Inventory'}',
+          subtitle: 'Caught = Kicked Out (-Health) or Jailed!',
+          onTap: () async {
+            _playTap(ButtonSoundType.danger);
+            Navigator.of(context).pop();
+            final bool? succeeded = await showDialog<bool>(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) => StealMinigameDialog(
+                config: cfg,
+                neighborName: neighbor.name,
+                playerSkills: _stats.skills,
+                playerIntelligence: _stats.intelligence,
+                soundEnabled: widget.settings.soundEnabled,
+              ),
+            );
+            if (!mounted || succeeded == null) return;
+
+            setState(() {
+              neighbor.talkedThisYear = true;
+              _actionsLeftThisYear =
+                  (_actionsLeftThisYear - 1).clamp(0, _maxActionsPerYear);
+            });
+
+            if (succeeded) {
+              final String itemId =
+                  'stolen_${isGarage ? 'car' : 'item'}_${cfg.itemName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_')}';
+              setState(() {
+                _addInventoryItem(
+                  _InventoryItem(
+                    id: itemId,
+                    name: cfg.itemName,
+                    description: isGarage
+                        ? 'Hotwired from ${neighbor.name}\'s Garage! Worth ${_formatCash(cfg.value)}.'
+                        : 'Stolen from ${neighbor.name}\'s Home! Worth ${_formatCash(cfg.value)}.',
+                    category: isGarage ? 'Vehicle' : 'Stolen',
+                    iconKey: isGarage ? 'watch' : 'diamond',
+                    sellValue: cfg.value,
+                    consumable: false,
+                    wealthDelta: cfg.value >= 40000 ? 4 : 2,
+                    skillsDelta: 2,
+                  ),
+                );
+              });
+              _applyChanges(
+                skills: cfg.value >= 40000 ? 4 : 2,
+                wealth: cfg.value >= 40000 ? 3 : 1,
+                stress: 4,
+                title: isGarage
+                    ? 'Stole ${cfg.itemName} from Garage!'
+                    : 'Stole ${cfg.itemName}!',
+                detail:
+                    'You bypassed ${neighbor.name}\'s ${cfg.difficultyLabel} security and escaped with ${cfg.itemName} (Value ${_formatCash(cfg.value)})! Stored in your Inventory.',
+                accentColor: const Color(0xFF5CF2C7),
+              );
+            } else {
+              // Caught! Either Kicked Out (-Health) OR Jailed (scales with item value)
+              setState(() {
+                neighbor.bond = (neighbor.bond - 55).clamp(0, 100);
+              });
+              final int jailChance = cfg.value >= 40000
+                  ? 72
+                  : cfg.value >= 10000
+                      ? 58
+                      : 45;
+              final bool jailed = _random.nextInt(100) < jailChance;
+              if (jailed) {
+                final int juvYrs = cfg.value >= 40000
+                    ? 3 + _random.nextInt(2)
+                    : 1 + _random.nextInt(2);
+                final int adultYrs = cfg.value >= 70000
+                    ? 5 + _random.nextInt(4)
+                    : cfg.value >= 15000
+                        ? 3 + _random.nextInt(3)
+                        : 1 + _random.nextInt(2);
+                setState(() => _stress = (_stress + 18).clamp(0, 100));
+                _sentenceToJail(
+                  crime: isGarage ? 'Grand Theft Auto' : 'Burglary',
+                  juvenileYears: juvYrs,
+                  adultYears: adultYrs,
+                  extraDetail:
+                      '${neighbor.name} caught you trying to steal ${cfg.itemName} (${_formatCash(cfg.value)}) and called the police! (+18 Stress)',
+                );
+              } else {
+                final int dmg = cfg.value >= 40000 ? 16 : 10;
+                _applyChanges(
+                  health: -dmg,
+                  stress: 14,
+                  title: 'Caught & Kicked Out by ${neighbor.name}!',
+                  detail:
+                      '${neighbor.name} caught you red-handed trying to steal ${cfg.itemName}, beat you up, and kicked you off their property! (-$dmg Health, +14 Stress, Bond ${neighbor.bond}%)',
+                  accentColor: AppTheme.exitCoral,
+                );
+              }
+            }
+          },
+        );
+      }).toList(),
+    );
+  }
+
   void _openWorkplaceBondsSheet({bool fromBond = false}) {
     final List<_FamilyMember> supervisors =
         _workPeople.where((p) => p.relation != 'Colleague').toList();
@@ -11075,40 +11876,61 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     }
 
     if (!_isGuildMember) {
+      final bool hasJob = _currentJob != null;
       final bool canAfford = _cash >= 150;
+      final String targetRank = _guildRank.isEmpty ? 'F-Rank' : _guildRank;
       _showActionSheet(
         title: 'Adventurers Guild Hall',
-        subtitle:
-            'Normal adventurers register here to join Dungeon parties and earn rank bonuses.',
+        subtitle: hasJob
+            ? 'You can only choose ONE path: Adventurer OR Job! Resign from ${_currentJob!.title} first to enlist.'
+            : 'Become a Rank ${targetRank.replaceAll('-Rank', '')} Adventurer to raid Dungeons, climb F → SSS, and recruit party allies!',
         icon: Icons.shield_rounded,
         accentColor: const Color(0xFF5CF2C7),
-        onBack: _openActivitiesSheet,
+        onBack: _openAdventureCombatCategorySheet,
         children: [
           _SheetActionTile(
             icon: Icons.how_to_reg_rounded,
             color: const Color(0xFF5CF2C7),
-            title: 'Apply to Adventurers Guild  •  \$150',
-            subtitle: canAfford
-                ? 'Start at F-Rank & recruit up to 2 party members (climb F → SSS!)'
-                : 'Need \$150 registration fee',
-            enabled: canAfford,
+            title:
+                'Enlist as Rank ${targetRank.replaceAll('-Rank', '')} Adventurer  •  \$150',
+            subtitle: hasJob
+                ? 'Locked — Resign from ${_currentJob!.title} first to switch to the Adventurer path!'
+                : canAfford
+                    ? 'Unlock Dungeons, Guild Party & your Rank ${targetRank.replaceAll('-Rank', '')} Adventurer title!'
+                    : 'Need \$150 registration fee',
+            enabled: !hasJob && canAfford,
+            lockLabel: hasJob ? 'Has Job' : null,
             onTap: () {
               _playTap(ButtonSoundType.primary);
               Navigator.of(context).pop();
               setState(() {
                 _isGuildMember = true;
-                _guildRank = 'F-Rank';
+                if (_guildRank.isEmpty) _guildRank = 'F-Rank';
               });
               _applyChanges(
                 cash: -150,
                 skills: 2,
-                title: 'Joined the Adventurers Guild (F-Rank)!',
+                title:
+                    'Enlisted as Rank ${_guildRank.replaceAll('-Rank', '')} Adventurer!',
                 detail:
-                    'You registered as an F-Rank Adventurer! Clear F-Rank Dungeon to promote to E-Rank and climb all the way to SSS-Rank!',
+                    'You joined the Adventurers Guild as a Rank ${_guildRank.replaceAll('-Rank', '')} Adventurer! Clear Dungeons to rank up all the way to SSS-Rank!',
                 accentColor: const Color(0xFF5CF2C7),
               );
             },
           ),
+          if (hasJob)
+            _SheetActionTile(
+              icon: Icons.work_off_rounded,
+              color: const Color(0xFFFFD166),
+              title: 'Go to Jobs (Resign from ${_currentJob!.title})',
+              subtitle:
+                  'Resign from your current job so you can switch to the Adventurer path',
+              onTap: () {
+                _playTap();
+                Navigator.of(context).pop();
+                _openJobsSheet();
+              },
+            ),
         ],
       );
       return;
@@ -11169,7 +11991,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         if (_guildParty.isNotEmpty)
           _SheetActionTile(
             icon: Icons.group_remove_rounded,
-            color: AppTheme.exitCoral,
+            color: const Color(0xFFFF9F68),
             title: 'Disband Party',
             subtitle: 'Clear current party slots to recruit different allies',
             onTap: () {
@@ -11183,6 +12005,194 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               );
             },
           ),
+        _SheetActionTile(
+          icon: Icons.logout_rounded,
+          color: AppTheme.exitCoral,
+          title: 'Retire as Adventurer',
+          subtitle:
+              'Step down from Rank ${_guildRank.replaceAll('-Rank', '')} Adventurer so you can apply for regular Jobs (your Guild rank stays saved!)',
+          onTap: () {
+            _playTap(ButtonSoundType.danger);
+            Navigator.of(context).pop();
+            final String oldRank = _guildRank.replaceAll('-Rank', '');
+            setState(() {
+              _isGuildMember = false;
+              _guildParty.clear();
+            });
+            _applyChanges(
+              title: 'Retired as Rank $oldRank Adventurer',
+              detail:
+                  'You hung up your Guild badge and retired as a Rank $oldRank Adventurer. You can now apply for regular Jobs or re-enlist anytime!',
+              accentColor: AppTheme.mutedText,
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  List<String> get _activePartyMembersList => _isActiveRoyal
+      ? const ['Royal Captain', 'Court Mage']
+      : List<String>.of(_guildParty);
+
+  int _allyMaxHp(String memberName) {
+    final String lower = memberName.toLowerCase();
+    final int tierBonus = _hunterRankIndex * 10;
+    if (lower.contains('mage') ||
+        lower.contains('arcane') ||
+        lower.contains('wizard') ||
+        lower.contains('cleric') ||
+        lower.contains('healer')) {
+      return 85 + tierBonus;
+    }
+    if (lower.contains('captain') ||
+        lower.contains('knight') ||
+        lower.contains('paladin') ||
+        lower.contains('tank') ||
+        lower.contains('vanguard') ||
+        lower.contains('guard')) {
+      return 115 + tierBonus;
+    }
+    return 95 + tierBonus;
+  }
+
+  int _allyMaxMana(String memberName) {
+    final String lower = memberName.toLowerCase();
+    if (lower.contains('mage') ||
+        lower.contains('arcane') ||
+        lower.contains('wizard') ||
+        lower.contains('cleric') ||
+        lower.contains('healer')) {
+      return 80;
+    }
+    if (lower.contains('captain') ||
+        lower.contains('knight') ||
+        lower.contains('paladin') ||
+        lower.contains('tank') ||
+        lower.contains('vanguard') ||
+        lower.contains('guard')) {
+      return 60;
+    }
+    return 70;
+  }
+
+  int _allyHealCost(String name) {
+    final int maxHp = _allyMaxHp(name);
+    final int maxMp = _allyMaxMana(name);
+    final int curHp = (_allyHpMap[name] ?? maxHp).clamp(0, maxHp);
+    final int curMp = (_allyManaMap[name] ?? maxMp).clamp(0, maxMp);
+    if (curHp >= maxHp && curMp >= maxMp) return 0;
+    if (curHp <= 0) {
+      // Heavy Emergency Revival fee!
+      return 1400 + (_hunterRankIndex * 400);
+    }
+    final int missingHp = maxHp - curHp;
+    final int missingMp = maxMp - curMp;
+    return 500 + (missingHp * 10) + (missingMp * 6) + (_hunterRankIndex * 120);
+  }
+
+  int get _woundedAllyCount {
+    int count = 0;
+    for (final String name in _activePartyMembersList) {
+      if (_allyHealCost(name) > 0) count++;
+    }
+    return count;
+  }
+
+  void _openDungeonMedicalCenterSheet({bool fromDungeonPicker = false}) {
+    final List<String> allies = _activePartyMembersList;
+    int totalCost = 0;
+    for (final String name in allies) {
+      totalCost += _allyHealCost(name);
+    }
+
+    _showActionSheet(
+      title: 'Dungeon Medical Center',
+      subtitle:
+          'Heals wounded Party Allies ONLY (NOT you!) • Heavy Arcane Triage fees • Balance: ${_formatCash(_cash)}',
+      icon: Icons.local_hospital_rounded,
+      accentColor: AppTheme.accentCyan,
+      onBack: fromDungeonPicker
+          ? _openDungeonPickerSheet
+          : _openAdventureCombatCategorySheet,
+      children: [
+        if (totalCost > 0 && allies.length > 1)
+          _SheetActionTile(
+            icon: Icons.medical_services_rounded,
+            color: const Color(0xFF5CF2C7),
+            title: 'Full Party Treatment (All Allies)',
+            costText: _formatCash(totalCost),
+            effectText: 'Fully restores HP & MP for ALL party allies (NOT you)',
+            subtitle: _cash < totalCost ? 'Not enough cash' : '',
+            enabled: _cash >= totalCost,
+            onTap: () {
+              _playTap(ButtonSoundType.heal);
+              Navigator.of(context).pop();
+              setState(() {
+                for (final String name in allies) {
+                  _allyHpMap[name] = _allyMaxHp(name);
+                  _allyManaMap[name] = _allyMaxMana(name);
+                }
+              });
+              _applyChanges(
+                cash: -totalCost,
+                title: 'Treated Dungeon Party at Medical Center',
+                detail:
+                    'Paid ${_formatCash(totalCost)} at the Dungeon Medical Center to fully restore HP & MP for ${allies.join(', ')}. (Your own HP/MP was not healed.)',
+                accentColor: const Color(0xFF5CF2C7),
+              );
+            },
+          ),
+        ...allies.map((name) {
+          final int maxHp = _allyMaxHp(name);
+          final int maxMp = _allyMaxMana(name);
+          final int curHp = (_allyHpMap[name] ?? maxHp).clamp(0, maxHp);
+          final int curMp = (_allyManaMap[name] ?? maxMp).clamp(0, maxMp);
+          final int cost = _allyHealCost(name);
+          final bool isFainted = curHp <= 0;
+          final bool needsHeal = cost > 0;
+
+          return _SheetActionTile(
+            icon: isFainted
+                ? Icons.heart_broken_rounded
+                : needsHeal
+                    ? Icons.healing_rounded
+                    : Icons.check_circle_rounded,
+            color: isFainted
+                ? AppTheme.exitCoral
+                : needsHeal
+                    ? const Color(0xFFFFD166)
+                    : const Color(0xFF5CF2C7),
+            title: isFainted
+                ? '$name [FAINTED — Revive & Heal]'
+                : needsHeal
+                    ? '$name (HP $curHp/$maxHp • MP $curMp/$maxMp)'
+                    : '$name (Full HP & MP)',
+            costText: needsHeal ? _formatCash(cost) : 'No Treatment Needed',
+            effectText: needsHeal
+                ? 'Restores $name to $maxHp HP & $maxMp MP (Allies only)'
+                : 'HP $curHp/$maxHp • MP $curMp/$maxMp • Ready for Dungeon',
+            subtitle: needsHeal && _cash < cost ? 'Not enough cash' : '',
+            enabled: needsHeal && _cash >= cost,
+            onTap: () {
+              _playTap(ButtonSoundType.heal);
+              Navigator.of(context).pop();
+              setState(() {
+                _allyHpMap[name] = maxHp;
+                _allyManaMap[name] = maxMp;
+              });
+              _applyChanges(
+                cash: -cost,
+                title: isFainted
+                    ? 'Revived $name at Medical Center'
+                    : 'Healed $name at Medical Center',
+                detail:
+                    'Paid ${_formatCash(cost)} to restore $name to full HP ($maxHp) & MP ($maxMp). (Your own HP/MP is unaffected.)',
+                accentColor: AppTheme.accentCyan,
+              );
+            },
+          );
+        }),
       ],
     );
   }
@@ -11191,19 +12201,35 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     final String? teamName = _isActiveRoyal
         ? 'Royal Vanguard'
         : (_guildParty.isNotEmpty ? 'Guild Party' : null);
-    final List<String> teamMembers = _isActiveRoyal
-        ? const ['Royal Captain', 'Court Mage']
-        : List<String>.of(_guildParty);
+    final List<String> teamMembers = _activePartyMembersList;
 
     _showActionSheet(
       title: 'Dungeons (Your Rank: $_guildRank)',
       subtitle: teamName != null
-          ? 'Team: $teamName • Clear your current rank to unlock the next (F → SSS)!'
+          ? 'Team: $teamName • Party HP/MP persists — visit Medical Center to heal allies!'
           : 'Solo Mode • Clear $_guildRank to rank up! (Join Guild for a party)',
       icon: Icons.local_fire_department_rounded,
       accentColor: AppTheme.exitCoral,
-      onBack: _openActivitiesSheet,
-      children: DungeonTier.values.map((tier) {
+      onBack: _openAdventureCombatCategorySheet,
+      children: [
+        if (teamMembers.isNotEmpty)
+          _SheetActionTile(
+            icon: Icons.local_hospital_rounded,
+            color: _woundedAllyCount > 0
+                ? AppTheme.exitCoral
+                : AppTheme.accentCyan,
+            title: _woundedAllyCount > 0
+                ? 'Dungeon Medical Center ($_woundedAllyCount Ally Hurt!)'
+                : 'Dungeon Medical Center (Party Allies ONLY)',
+            subtitle:
+                'Heal/Revive wounded party allies for heavy fees (Does NOT heal YOU)',
+            onTap: () {
+              _playTap();
+              Navigator.of(context).pop();
+              _openDungeonMedicalCenterSheet(fromDungeonPicker: true);
+            },
+          ),
+        ...DungeonTier.values.map((tier) {
         final bool meetsRank = tier.index <= _hunterRankIndex;
         final bool canAfford = _cash >= tier.entryFee;
         final bool enabled = meetsRank && canAfford;
@@ -11251,6 +12277,17 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 equippedWeapon: findEquipmentById(_equippedWeaponId),
                 equippedArmor: findEquipmentById(_equippedArmorId),
                 equippedRelic: findEquipmentById(_equippedRelicId),
+                playerAge: _age,
+                playerGender: widget.destiny.gender,
+                avatarSeed: widget.destiny.fullName.hashCode,
+                playerHasCrown: _isActiveRoyal,
+                hairStyle: _hairStyle,
+                hairColorIndex: _hairColorIndex,
+                outfitStyle: _outfitStyle,
+                accessoryStyle: _accessoryStyle,
+                soundEnabled: widget.settings.soundEnabled,
+                initialAllyHp: Map<String, int>.of(_allyHpMap),
+                initialAllyMana: Map<String, int>.of(_allyManaMap),
                 onStatsChanged: (liveHp, liveMana) {
                   if (!mounted) return;
                   setState(() {
@@ -11267,7 +12304,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             );
             if (!mounted || result == null) return;
 
-            // Sync exact final HP & Mana from the raid
+            // Sync exact final HP & Mana for player AND all party allies!
             setState(() {
               _stats = LifeStats(
                 health: result.finalHealth.clamp(0, 100),
@@ -11276,24 +12313,33 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 skills: _stats.skills,
                 powers: result.finalMana.clamp(0, 100),
               );
+              _allyHpMap.addAll(result.finalAllyHp);
+              _allyManaMap.addAll(result.finalAllyMana);
             });
             final String hpSummary = result.healthDelta >= 0
                 ? '+${result.healthDelta} Health'
                 : '${result.healthDelta} Health';
 
             if (result.cleared) {
-              final _InventoryItem loot = _dungeonLootForRank(tier.rankCode);
+              final _InventoryItem loot = _dungeonLootForRank(
+                tier.rankCode,
+                rarity: result.lootRarity,
+                overrideValue: result.lootRelicValue,
+              );
               final EquipmentItem? eqDrop = result.droppedEquipment;
+              final CombatSkill? bookDrop = result.droppedSkillBook;
               String? promotionMsg;
-              String eqDropNote = '';
+              final StringBuffer dropNotes = StringBuffer();
               int dupBonusCash = 0;
               setState(() {
                 _addInventoryItem(loot);
                 if (eqDrop != null) {
                   if (_ownedEquipmentIds.contains(eqDrop.id)) {
-                    dupBonusCash = (eqDrop.price * 0.5).round();
-                    eqDropNote =
-                        ' • Rare Drop ${eqDrop.name} (Duplicate converted to +${_formatCash(dupBonusCash)}!)';
+                    final int dupEq = (eqDrop.price * 0.6).round();
+                    dupBonusCash += dupEq;
+                    dropNotes.write(
+                      ' • [${eqDrop.rarityLabel}] ${eqDrop.name} (Dup +${_formatCash(dupEq)})',
+                    );
                   } else {
                     _ownedEquipmentIds.add(eqDrop.id);
                     if (eqDrop.slot == EquipmentSlot.weapon &&
@@ -11306,8 +12352,23 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                         _equippedRelicId == null) {
                       _equippedRelicId = eqDrop.id;
                     }
-                    eqDropNote =
-                        ' • RARE DROP: ${eqDrop.name} (${eqDrop.statsSummary})!';
+                    dropNotes.write(
+                      ' • [${eqDrop.rarityLabel}] GEAR DROP: ${eqDrop.name}!',
+                    );
+                  }
+                }
+                if (bookDrop != null) {
+                  if (_ownedSkillIds.contains(bookDrop.id)) {
+                    final int dupBook = (bookDrop.price * 0.65).round();
+                    dupBonusCash += dupBook;
+                    dropNotes.write(
+                      ' • [${bookDrop.rarityLabel}] Grimoire ${bookDrop.name} (Dup +${_formatCash(dupBook)})',
+                    );
+                  } else {
+                    _ownedSkillIds.add(bookDrop.id);
+                    dropNotes.write(
+                      ' • [${bookDrop.rarityLabel}] GRIMOIRE DROP: ${bookDrop.name} (Equip in Loadout!)',
+                    );
                   }
                 }
                 if (tier.index == _hunterRankIndex &&
@@ -11324,7 +12385,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                     ? 'Cleared ${tier.rankCode} — Promoted to $_guildRank!'
                     : 'Cleared ${tier.label}!',
                 detail:
-                    '${result.summaryLog}${promotionMsg ?? ''} Earned ${_formatCash(result.cashEarned + dupBonusCash)} + looted ${loot.name} (Inventory)$eqDropNote ($hpSummary, -${result.manaSpent} Mana)',
+                    '${result.summaryLog}${promotionMsg ?? ''} Earned ${_formatCash(result.cashEarned + dupBonusCash)} + looted ${loot.name} (Sell: ${_formatCash(loot.sellValue)})$dropNotes ($hpSummary, -${result.manaSpent} Mana)',
                 accentColor: const Color(0xFF5CF2C7),
               );
             } else if (result.retreated) {
@@ -11341,13 +12402,14 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 skills: 1,
                 title: 'Defeated in ${tier.label}!',
                 detail:
-                    '${result.summaryLog} You fell in battle. ($hpSummary, -${result.manaSpent} Mana)',
+                    '${result.summaryLog} You fell in battle. Visit the Dungeon Medical Center to treat injured party allies! ($hpSummary, -${result.manaSpent} Mana)',
                 accentColor: AppTheme.exitCoral,
               );
             }
           },
         );
-      }).toList(),
+      }),
+      ],
     );
   }
 
@@ -12056,9 +13118,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                               children: [
                                 Text(
                                   AppStrings.t(
-                                    _isDethroned
-                                        ? 'Ex-Royalty (Dethroned • ${widget.destiny.gender.label}) • ${_trait.name}'
-                                        : '${_origin.name} (${widget.destiny.gender.label} • ${_origin.rarity.label}) • ${_trait.name}',
+                                    '$_characterTitle • ${_trait.name}',
                                   ),
                                   style: const TextStyle(
                                     fontSize: 13.5,
