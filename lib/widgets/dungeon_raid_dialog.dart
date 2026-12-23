@@ -1803,9 +1803,9 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
               ),
               onPressed: _isAnimating ? null : _unleashOverdrive,
               icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-              label: const Text(
-                '⚡ UNLEASH OVERDRIVE BURST (FREE!)',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
+              label: Text(
+                AppStrings.t('⚡ UNLEASH OVERDRIVE BURST (FREE!)'),
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
               ),
             ),
           ),
@@ -1987,7 +1987,9 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Bounty Reward: +\$$_pendingCashEarned${_megaDefeatedCount > 0 ? ' (MEGA Bonus!)' : ''}',
+                          AppStrings.t(
+                            'Bounty Reward: +\$$_pendingCashEarned${_megaDefeatedCount > 0 ? ' (MEGA Bonus!)' : ''}',
+                          ),
                           style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
@@ -2016,7 +2018,9 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          '${widget.tier.rankCode} Dungeon Monster Relic (Inventory)',
+                          AppStrings.t(
+                            '${widget.tier.rankCode} Dungeon Monster Relic (Inventory)',
+                          ),
                           style: const TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
@@ -2194,7 +2198,9 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'ATK +$_gearAtk • DEF +$_gearDef • CRIT +$_gearCritBonus%',
+                            AppStrings.t(
+                              'ATK +$_gearAtk • DEF +$_gearDef • CRIT +$_gearCritBonus%',
+                            ),
                             style: const TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
@@ -2202,7 +2208,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                             ),
                           ),
                           Text(
-                            'OVERDRIVE $_overdrive%',
+                            AppStrings.t('OVERDRIVE $_overdrive%'),
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w900,

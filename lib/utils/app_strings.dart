@@ -185,9 +185,77 @@ class AppStrings {
       RegExp(r'Stage (\d+)/(\d+)'),
       (m) => '第 ${m[1]}/${m[2]} 关',
     );
+    out = out.replaceAllMapped(
+      RegExp(r'Slot (\d+):'),
+      (m) => '槽位 ${m[1]}:',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'Edit Skill Slot (\d+)'),
+      (m) => '编辑技能槽位 ${m[1]}',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'Remove Skill from Slot (\d+)'),
+      (m) => '移除槽位 ${m[1]} 的技能',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'PWR (\d+)'),
+      (m) => '威力 ${m[1]}',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'([FEDCBA]|SS|SSS|S)-Rank Monster Fang'),
+      (m) => '${m[1]}级 魔兽尖牙',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'([FEDCBA]|SS|SSS|S)-Rank (?:Core|Relic|Essence|Crystal|Scale|Shard|Crown|Fragment)'),
+      (m) => '${m[1]}级 地下城魔核',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'([FEDCBA]|SS|SSS|S)-Rank'),
+      (m) => '${m[1]}级',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'Elem (\d+)/(\d+)'),
+      (m) => '小学 ${m[1]}/${m[2]}',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'HS (\d+)/(\d+)'),
+      (m) => '高中 ${m[1]}/${m[2]}',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'Chemistry:? (\d+)%'),
+      (m) => '契合度 ${m[1]}%',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'Stability:? (\d+)%'),
+      (m) => '稳定度 ${m[1]}%',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'Tribute:? (\$[\d,]+)/yr'),
+      (m) => '岁贡 ${m[1]}/年',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'Entry (\$[\d,]+)'),
+      (m) => '入场费 ${m[1]}',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'(\d+)% appeal chance'),
+      (m) => '${m[1]}% 上诉成功率',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'Auto-defend: (\d+)%'),
+      (m) => '自动防御成功率: ${m[1]}%',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'Conquered: (\d+)'),
+      (m) => '已征服王国: ${m[1]}',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'OVERDRIVE (\d+)%'),
+      (m) => '爆发槽 ${m[1]}%',
+    );
 
-    // 2. Ordered dictionary replacements (longest/most specific first)
-    for (final entry in _zhPhraseMap.entries) {
+    // 2. Ordered dictionary replacements (guaranteed longest-key-first)
+    for (final entry in _sortedZhEntries) {
       if (out.contains(entry.key)) {
         out = out.replaceAll(entry.key, entry.value);
       }
@@ -195,6 +263,10 @@ class AppStrings {
 
     return out;
   }
+
+  static final List<MapEntry<String, String>> _sortedZhEntries =
+      _zhPhraseMap.entries.toList()
+        ..sort((a, b) => b.key.length.compareTo(a.key.length));
 
   static const Map<String, String> _zhPhraseMap = {
     // Long sentences & descriptions
@@ -376,6 +448,8 @@ class AppStrings {
     'Activities & Life': '活动与人生',
     'School & Academy': '学校与学院',
     'School Bonds': '校园羁绊',
+    'Principal & Faculty': '校长与教师',
+    'Students & Classmates': '学生与同学',
     'Choose Final Academy (Skills & Future Work)': '选择终极学院（技能与未来职业）',
     'Choose Your Final Academy': '选择你的终极学院',
     'Study Hard': '刻苦学习',
@@ -497,11 +571,39 @@ class AppStrings {
 
     // Jobs
     'Computer Systems Analyst': '计算机系统分析师',
+    'Cybersecurity Engineer': '网络安全工程师',
+    'AI & Robotics Architect': '人工智能与机器人架构师',
+    'Arcane Alchemist': '奥术炼金术师',
+    'Rune Enchantment Researcher': '符文附魔研究员',
+    'Arcane Guild Archmage Aide': '魔法公会大法师助理',
+    'Elite Security Specialist': '精英安保专家',
+    'Dungeon Expedition Captain': '地下城远征队长',
+    'Tactical Defense Contractor': '战术防御承包商',
     'Corporate Executive Aide': '企业高管助理',
     'Royal Court Advisor': '皇室宫廷顾问',
+    'Diplomatic Trade Minister': '外交贸易大臣',
+    'Cafe Barista & Server': '咖啡师与服务员',
+    'Retail Store Associate': '零售店员',
+    'Express Delivery Driver': '快递配送员',
     'Sanctuary & Charity Worker': '圣殿慈善专员',
     'Warehouse & Dock Worker': '仓库码头工人',
     'Night Courier & Street Broker': '夜间信使与街头掮客',
+    'Academy Degree Careers': '学院学位专属职业',
+    'Non-Degree Jobs': '无学历要求工作',
+    'Workplace Bonds': '职场人脉',
+    'Supervisor & Management': '主管与管理层',
+    'Supervisor': '主管',
+    'SUPERVISOR': '主管',
+    'Senior Director': '高级总监',
+    'Colleagues': '同事',
+    'Colleague': '同事',
+    'COLLEAGUE': '同事',
+    'Apply for Promotion': '申请晋升',
+    'Lead Team & Supervise Staff': '带领团队与督导下属',
+    'Chat & Network': '聊天社交',
+    'Buy Coffee / Gift': '请喝咖啡 / 送礼',
+    'No Degree Required': '无需学位',
+    'Promotable to Supervisor!': '可晋升为主管与总监！',
     'Work Shift': '正常工作',
     'Resign from': '辞职离开',
 
@@ -723,5 +825,373 @@ class AppStrings {
         '结识夜店宾客、交友、约会、激情一夜（有怀孕几率）与狂欢！',
     'End this life early and start anew (or continue as your heir)':
         '提前结束此生并重新开始（或以子女身份继续）',
+
+    // All 16 Yearly World News Events
+    'A massive typhoon swept across the coastal provinces this year.':
+        '今年一场强台风席卷了沿海各省。',
+    'Word spread that a distant rival kingdom was destroyed in a civil war.':
+        '消息传来，远方一个敌对王国在内战中覆灭了。',
+    'A notorious phantom thief stole a priceless heirloom from the Grand Vault.':
+        '一名臭名昭著的怪盗从大金库偷走了价值连城的传世珍宝。',
+    'A dazzling meteor shower lit up the night sky, inspiring scholars and mages.':
+        '璀璨的流星雨照亮了夜空，令学者与法师们灵感迸发。',
+    'A booming merchant guild sent market prices soaring across the capital.':
+        '繁荣的商业公会令首都市场物价一路飙升。',
+    'A mysterious dungeon rift briefly opened near the border before sealing shut.':
+        '边境附近短暂开启了一道神秘的地下城裂隙，随后自行闭合。',
+    'A grand lantern festival filled the city streets with music and celebration.':
+        '盛大的花灯节让城市街道洋溢着音乐与欢庆。',
+    'A harsh summer drought drove food prices up across nearby towns.':
+        '酷暑大旱导致周边城镇粮价上涨。',
+    'A legendary S-Rank adventurer retired after clearing an Abyssal Spire.':
+        '一位传奇S级冒险者在通关深渊尖塔后宣布退役。',
+    'Rumors whispered of a secret Black Market auction held at the midnight docks.':
+        '坊间流传着午夜码头举行秘密黑市拍卖会的传闻。',
+    'Two neighboring empires signed a fragile peace treaty after years of skirmishes.':
+        '两个邻国在多年摩擦后签署了一纸脆弱的和平条约。',
+    'A rare solar eclipse darkened the sky at noon, startling travelers everywhere.':
+        '罕见的日全食在正午笼罩天际，令各地旅人惊叹不已。',
+    'Town guards launched a citywide crackdown on underground smuggling rings.':
+        '城防卫队对地下走私团伙展开了全城严打。',
+    'A famous alchemist unveiled a new mana-refining technique at the Academy.':
+        '一位著名炼金术士在学院公布了全新的魔力提纯技术。',
+    'An ancient sunken ruin was discovered off the southern cliffs.':
+        '南方悬崖海域发现了一处远古沉没遗迹。',
+    'Heavy winter blizzards snowed in the northern trade routes for weeks.':
+        '寒冬暴风雪封锁了北方商道长达数周。',
+
+    // Yearly Mishaps & Fate Encounters
+    'Defied Fate with ': '逆天改命：',
+    'kicked in at the last millisecond — not even fate can claim you twice!':
+        '在千钧一发之际发动——连命运也无法再次夺走你！',
+    'Someone stole ': '有人在熙攘的广场偷走了你的 ',
+    ' from you in a crowded square before vanishing!': ' 并瞬间消失无踪！',
+    'You caught a severe fever and had to visit the clinic.':
+        '你突发高烧，不得不前往诊所治疗。',
+    'You caught a severe fever this year and struggled to recover.':
+        '今年你突染重病高烧不退，元气大伤。',
+    'You were caught in a sudden street accident and suffered injuries.':
+        '你在街头遭遇突发意外事故并受了伤。',
+    'You stumbled upon a lost pouch of silver coins with no owner in sight!':
+        '你在路边意外捡到一个无人认领的银币袋！',
+
+    // Activities, Bond, School & Powers Hub Subtitles
+    'Real Estate & Transport': '房产与载具',
+    'Grimoire & Armory, Skill Loadout, Guild': '魔导书与武器库、技能配置、公会',
+    '& Isekai Dungeons': '与异世界地下城',
+    'Jobs, Training, Rest, Dress Up Salon, Neon Club, Casino, Morgue &':
+        '职业、训练、休息、换装沙龙、霓虹夜店、赌场、停尸房与',
+    'Spar & coordinate tactics with': '切磋并磨合战术：',
+    'Royal Vanguard Party': '皇家先锋小队',
+    'Royal Captain': '皇家卫队长',
+    'Court Battle Mage': '宫廷战斗法师',
+    'Court Mage': '宫廷法师',
+    'Study Hard, Tactics & Debate Club, and Secret Mana Training':
+        '刻苦学习、谋略辩论社与秘密魔力修炼',
+    'School Bonds & Final Academy selection': '校园羁绊与终极学院选择',
+    '& Choose Final Academy': '与选择终极学院',
+    'Choose a group to interact with your': '选择一个分组进行互动：',
+    'Learn Isekai fighting skills & forge swords, armor & relics':
+        '学习异世界战斗技能，锻造宝剑、防具与圣遗物',
+    'Equip your 4 Dungeon Skills & Sword/Armor/Relic':
+        '配置你的 4 个地下城技能与武器/防具/圣遗物',
+    'Learn new Isekai Grimoire fighting skills & gear':
+        '学习全新的异世界魔导书战斗技能与装备',
+    'Buy new Grimoire spells, swords, armor & relics':
+        '购买新魔导书法术、宝剑、防具与圣遗物',
+    'Cast your signature ': '释放你的专属异能（',
+    ' powers using Mana': '）',
+
+    // Grimoire Skills & Armory Equipment
+    'Crimson Fireball': '绯红火球术',
+    'Thunder Fang Slash': '雷牙斩',
+    'Glacial Prison': '极冰囚笼',
+    'Grand Sanctuary': '大圣域治愈',
+    'Phantom Shadow Step': '幽影瞬步',
+    'Dragon Emperor Roar': '龙皇咆哮',
+    'Aegis Counter': '神盾反击',
+    'Void Annihilation': '虚空湮灭',
+    'Crimson Berserker': '猩红狂战',
+    'Celestial Spear': '天界圣枪',
+    'Chrono Time Stop': '时停秘刃',
+    'Monarch\'s Starfall': '君王星陨',
+    'Iron Broadsword': '精铁阔剑',
+    'Silver Knight Blade': '白银骑士剑',
+    'Dragonbone Greatsword': '龙骨大剑',
+    'Excalibur of Dawn': '破晓誓约胜利之剑',
+    'Leather Scout Tunic': '轻皮斥候甲',
+    'Steel Plate Armor': '精钢板甲',
+    'Mithril Royal Mail': '秘银皇家锁子甲',
+    'Aegis Sovereign Plate': '神盾君王战甲',
+    'Apprentice Mana Ring': '学徒魔力戒',
+    'Phoenix Feather Amulet': '凤凰之羽护符',
+    'Archmage Crown Seal': '大法师冠印',
+    'Monarch\'s Astral Core': '君王星辰核心',
+    'Learned': '已习得',
+    'Owned': '已拥有',
+    'Equipped': '已装备',
+    'Empty': '空槽位',
+    'Weapon': '武器',
+    'Armor': '防具',
+    'Relic': '圣遗物',
+
+    // Dress Up Salon Options
+    'Classic Short': '经典短发',
+    'Spiky Anime': '热血刺猬头',
+    'Side Sweep': '斜刘海',
+    'Long Flowing': '飘逸长发',
+    'Cute Twin-Tails': '可爱双马尾',
+    'Sleek Bob': '利落波波头',
+    'Jet Black': '曜石黑',
+    'Chestnut': '栗棕色',
+    'Golden': '璀璨金',
+    'Crimson': '绯红色',
+    'Silver': '星银白',
+    'Ocean Blue': '深海蓝',
+    'Violet': '神秘紫',
+    'Sakura': '樱花粉',
+    'Casual Tee': '休闲T恤',
+    'Royal Robe': '皇室礼袍',
+    'Formal Suit': '正式西装',
+    'Evening Dress': '晚礼服',
+    'Cyber Hoodie': '赛博卫衣',
+    'Mystic Cloak': '秘法斗篷',
+    'None': '无配饰',
+    'Glasses': '眼镜',
+    'Cool Shades': '酷炫墨镜',
+    'Headband': '发带',
+    'Cozy Scarf': '暖心围巾',
+
+    // Inventory, Loadout & Gear Phrases
+    'View your Land & Houses, Vehicles, Store gear, Stolen goods, and Dungeon drops.':
+        '查看你的房产城堡、载具、商店物品、赃物与地下城掉落。',
+    'Ancestral Kingdom Seat • Cannot be sold by the Royal Family':
+        '皇室祖传领地 • 皇室家族不可出售',
+    'Your family home in the tech district': '位于科技区的温馨家宅',
+    'Hidden home far from curious eyes': '远离尘嚣的隐秘居所',
+    'Peaceful home beside the sanctuary': '圣殿旁的宁静小屋',
+    'Humble roof over your family\'s head': '遮风挡雨的简陋老宅',
+    'No land owned.': '暂无房产地产。',
+    'No vehicles owned yet — visit Dealership & Transport in Activities!':
+        '暂无载具 — 前往活动中的「车行与交通工具」购买！',
+    'No items yet — buy from Store, clear a Dungeon, or steal to fill your bag!':
+        '背包空空如也 — 去商店购买、通关地下城或搜刮战利品吧！',
+    'Vehicle • ': '载具 • ',
+    'Property • ': '房产 • ',
+    'Gear Bonus:': '装备加成:',
+    'Tap to equip owned ': '点击装备已拥有的',
+    ' (Buy in ': '（可在',
+    'Select Weapon': '选择武器',
+    'Select Armor': '选择防具',
+    'Select Relic': '选择圣遗物',
+    'Unequip Weapon': '卸下武器',
+    'Unequip Armor': '卸下防具',
+    'Unequip Relic': '卸下圣遗物',
+    'Leave this gear slot empty': '将此装备槽位留空',
+    'Replace with any learned skill or remove from this slot':
+        '替换为任意已学技能，或从该槽位移除',
+    'Free up this slot (must keep at least 1 skill equipped)':
+        '清空此技能槽位（至少保留 1 个技能）',
+    'Max HP': '最大生命',
+    'Max MP': '最大魔力',
+    'ATK': '攻击',
+    'DEF': '防御',
+    'CRIT': '暴击',
+    'Crit': '暴击',
+
+    // Isekai Grimoire Skill Descriptions & Dungeon UI
+    'Explosive fire spell • Armor Pierce': '爆裂火球术 • 无视防御',
+    'High-speed lightning sword art': '高速雷电剑技',
+    'Freezes enemy (65% Stun)': '冰封敌人（65% 眩晕）',
+    'Heals entire party +34 HP': '全体小队恢复 +34 生命',
+    'Strike from darkness • Evade next hit': '暗影突袭 • 闪避下次攻击',
+    'Crushing aura • Weakens enemy ATK': '龙威压制 • 削弱敌方攻击',
+    'Heavy slash • +10 HP & Shield': '重斩反击 • +10 生命与护盾',
+    'Rift beam • Armor Pierce': '裂隙射线 • 破甲穿透',
+    '1.5× DMG when HP < 50%': '生命低于50%时造成 1.5倍伤害',
+    '1.5× DMG when HP<50%': '生命低于50%时造成 1.5倍伤害',
+    'Divine lance • Super vs Undead/Void': '天界圣枪 • 克制亡灵/虚空',
+    'Halts time • 65% Stun': '时间静止 • 65% 眩晕',
+    'Ultimate Isekai meteor cataclysm': '异世界终极星陨天灾',
+    'Basic royal blade': '基础皇室剑技',
+    'Basic cyber strike': '基础赛博斩击',
+    'Basic holy strike': '基础神圣惩击',
+    'Basic psychic strike': '基础念力打击',
+    'Fast basic strike': '快速基础连击',
+    'Weakens foe': '削弱敌方攻击',
+    'Heavy + Shield': '重击 + 护盾',
+    'Party Heal': '全队治疗',
+    'Heal + Shield': '治疗 + 护盾',
+    'Stuns foe': '眩晕敌人',
+    '65% Stun': '65% 眩晕',
+    'Evade next hit': '闪避下次攻击',
+    'Evade next': '闪避下次攻击',
+    'Armor Pierce': '破甲穿透',
+    'Super vs Evil': '克制邪恶属性',
+    '⚡ UNLEASH OVERDRIVE BURST (FREE!)': '⚡ 释放异世界爆发技（免费！）',
+    'Bounty Reward:': '赏金奖励:',
+    'Dungeon Monster Relic (Inventory)': '地下城魔物遗物（已存入背包）',
+    'Stored in Land & Properties (Resale 80%)': '存入地产与城堡（转售可得 80%）',
+    'Stored in Vehicles & Transport (Resale 72%)': '存入载具与交通工具（转售可得 72%）',
+
+    // Casino & Mini-Games
+    '\$100 – \$10,000 per spin': '每次旋转 \$100 – \$10,000',
+    '\$100 – \$10,000 per hand': '每局下注 \$100 – \$10,000',
+    '\$100 – \$10,000 per roll': '每次掷骰 \$100 – \$10,000',
+    'Up to 20× Royal Crown Jackpot (👑×3)': '最高 20倍 皇冠大奖 (👑×3)',
+    'Hit, Stand & Double Down • 2.5× Natural Blackjack':
+        '要牌、停牌与加倍 • 天牌黑杰克 2.5倍赔付',
+    'Red/Black/Even/Odd (2×) • Green 0 Jackpot (14×)':
+        '红/黑/单/双 (2倍) • 绿色 0 号大奖 (14倍)',
+    'Low 2–6 (2×) • High 8–12 (2×) • Lucky 7 (5×)':
+        '小 2–6 (2倍) • 大 8–12 (2倍) • 幸运 7 (5倍)',
+    'Lock-Breach:': '破锁越狱:',
+    'STRIKE LOCK': '撬动锁芯',
+    'War vs ': '国战对手: ',
+
+    // Character Creation, School, Bonds, Club & Royal Events
+    'NEW IDENTITY': '全新身份',
+    'SIGNATURE POWER': '专属异能',
+    'CONNECTED UNIQUE TRAIT': '关联天赋特质',
+    'STARTING LIFE STATS': '初始人生属性',
+    'Academy': '学院',
+    'Rank:': '段位:',
+    'Ruler:': '统治者:',
+    'Choose Your Heir': '选择继承人',
+    'Welcome Baby': '喜迎新生儿',
+    'Your Surname': '随你的姓氏',
+    'Pass Throne to ': '传位于 ',
+    'Abdicate Your Own Kingdom Throne': '退位让贤（移交本国王位）',
+    'INVASION! ': '敌国入侵！',
+    'Hold Defenses': '坚守防线',
+    'Fight Chess War': '亲征象棋国战',
+    'Pay \$3,500 Tribute': '缴纳 \$3,500 岁币求和',
+    'Punch': '出拳',
+    'Kick': '飞踢',
+    'Power Strike:': '异能重击:',
+    'Moderate hit • 8% lethal risk • Chance of Juvenile/Prison':
+        '中等伤害 • 8% 致死风险 • 有入狱风险',
+    'Heavy hit • 15% lethal risk • Higher arrest risk':
+        '重击 • 15% 致死风险 • 更高被捕风险',
+    'Devastating strike • 32% lethal risk!': '毁灭一击 • 32% 致死风险！',
+    'High Crime Risk': '高犯罪风险',
+    'Punch, Kick, or ': '出拳、飞踢或发动 ',
+    '(Risk of Killing & Jail!)': '（有致死与入狱风险！）',
+    'Start a heated argument (May cause retaliation)': '引发激烈争吵（可能遭到反击）',
+    'End marriage and remove ': '解除婚姻关系并移除 ',
+    ' as spouse': '',
+    'End your relationship cleanly': '干脆利落地结束这段感情',
+    'Refresh the club crowd to meet someone new': '刷新夜店宾客，结识新朋友',
+    'people on the dance floor • Tap anyone to chat, befriend, date, or hook up!':
+        '位宾客在舞池中 • 点击任意人聊天、交友、约会或共度良宵！',
+    'Add ': '添加 ',
+    ' as a Friend in Bonds': ' 为羁绊好友',
+    'Start dating ': '开始与 ',
+    '(Unlocks Marriage & Baby in Bonds!)': ' 交往（在羁绊中解锁求婚与生子！）',
+    '35% Pregnancy Chance!': '35% 怀孕几率！',
+    'Tap anyone to hug, talk, date, gift, propose, or fight.':
+        '点击任意人即可拥抱、聊天、约会、送礼、求婚或冲突。',
+    'Visit Adventurers Guild': '前往冒险者公会',
+    'Disband Party': '解散小队',
+    'Clear current party slots to recruit different allies':
+        '清空当前小队成员以便重新招募',
+    'Benevolent Ruler (-20% Cost)': '仁德君主（费用 -20%）',
+    'Ruthless Tyrant': '铁血暴君',
+    'Balanced Ruler': '中庸君主',
+    'Higher Yearly Tax': '大幅提升年税收',
+    'Major Yearly Tax Boost': '年税收显著飙升',
+    'immediately': '立即获得',
+    'City Prosperity': '城市繁荣度',
+    'Prosperity': '繁荣度',
+    'Settlement': '离婚赡养费',
+    'Once/year': '每年一次',
+    'Not enrolled in school yet (starts at Age 5)': '尚未入学（5岁开始就读小学）',
+    'Your chosen academy boosts specialized Skills & unlocks +25% salary and scheme bonuses for matching future jobs!':
+        '所选学院将强化专项技能，并为对应职业提供 +25% 薪水与暗箱操作加成！',
+    'Higher tiers bring 6×6 boards, Queens & smarter enemy generals — and harsher punishments if you lose!':
+        '更高难度包含 6×6 棋盘、皇后与更强敌将——战败惩罚也更残酷！',
+    'Pick a job — matching your ': '选择职业 — 匹配你的',
+    ' power gives a huge success boost!': '异能可大幅提高成功率！',
+    'You must resign before applying for any other job': '切换工作前必须先辞职',
+    'Legal appeals never add extra years if denied.': '律师上诉失败不会增加刑期。',
+    'Overworked court lawyer': '案件繁多的公派律师',
+    'Experienced private defense': '经验丰富的私人辩护律师',
+    'Top celebrity & corporate attorneys': '顶级名流与豪门御用律所',
+    'FREE (\$0)': '免费 (\$0)',
+    'Return to Menu': '返回主菜单',
+    'YEAR 0 • NEW LIFE BEGINS': '0岁 • 新生启程',
+
+    // Common Journal Log Titles
+    'Embezzled Royal Treasury (Undetected!)': '私吞国库资金（未被察觉！）',
+    'Embezzlement Scandal Exposed!': '私吞国库丑闻败露！',
+    'Fortified Castle Walls': '加固了城堡城墙',
+    'Trained Royal Garrison': '训练了皇家守备军',
+    'Raised Arcane Defense Barrier': '建起了奥术防御结界',
+    'Rallied Volunteer Militia': '召集了义勇民兵团',
+    'Forced Iron Conscription': '实施了铁血强征兵役',
+    'Built Imperial War Fortifications': '建造了帝国征服要塞',
+    'Cities Flourish & Bloom!': '城市繁荣昌盛！',
+    'Founded City #': '建立了第 #',
+    'Drained City Coffers': '搜刮了城市金库',
+    'Raised Kingdom Taxes': '提高了王国税收',
+    'Punished a Rival Noble': '惩处了敌对贵族',
+    'Completed High-Stakes Contract': '完成了高风险合约',
+    'Intense Training': '高强度体能训练',
+    'Joined Tactics Club': '参加了谋略辩论社',
+    'Studied at ': '刻苦学习于 ',
+    'Worked as ': '完成工作班次：',
+    'Hired as ': '入职成为 ',
+    'Resigned from ': '辞去了 ',
+    'Hugged ': '拥抱了 ',
+    'Talked with ': '陪伴聊天：',
+    'Gifted ': '赠送礼物给 ',
+    'Argued with ': '发生争吵：',
+    'Divorced ': '正式离婚：',
+    'Broke Up with ': '分手：',
+    'Married ': '喜结连理：',
+    'Romantic Date with ': '浪漫约会：',
+    'Now Dating ': '开始交往：',
+    'Started Dating ': '开始交往：',
+    'Made a New Friend: ': '结交新朋友：',
+    'Shared Drinks with ': '共饮小酌：',
+    'Learned Grimoire: ': '习得魔导书技能：',
+    'Forged ': '锻造获得装备：',
+    'Trained with ': '战术切磋：',
+    'Attacked ': '攻击了 ',
+    'Killed ': '杀害了 ',
+    'Cleared ': '通关地下城：',
+    'Retreated from ': '撤退离开：',
+    'Defeated in ': '战败于：',
+    'Void Backlash!': '虚空反噬！',
+    'Touched the Void Rift': '触碰虚空裂隙',
+    'You were immediately fired!': '你被公司当场开除！',
+    'HR immediately fired you!': '人事部门当场将你开除！',
+    'Workplace security called the police after your attack on ':
+        '公司安保在你袭击以下人员后报了警：',
+    'Workplace Bonds (Unemployed)': '职场羁绊（待业）',
+    'Workplace Bonds (Royalty)': '职场羁绊（皇室）',
+    'Apply for a job in Activities to meet your Supervisor & Colleagues':
+        '前往活动申请工作以结识你的主管与同事',
+    'Supervisor & Colleagues': '主管与同事',
+    'No Job': '待业',
+    'annual taxes & living costs (No job!)': '年度税费与生活开销（暂无工作！）',
+    'yearly allowance': '年度零花钱',
+    ' taxes (Net ': ' 税费（净收支 ',
+    ' revenue': ' 收益',
+    'You are now an adult (Age 18)! Yearly allowance has ended and annual taxes now apply — get a job, raid dungeons, or manage your finances! Open School to choose your Final Academy for career degrees.':
+        '你已成年（18岁）！年度零花钱已停止，年度税费正式生效——请找工作、刷地下城或打理财政！打开学校选择终极学院以获取职业学位。',
+    'Stress': '压力',
+    'Severe Stress Burnout!': '严重压力过载！',
+    'Rest & Stress Relief': '休息与减压恢复',
+    'Therapy & Spa Retreat': '心理疗愈与水疗度假',
+    'Deep wellness cure for severe stress & burnout':
+        '深度疗愈严重压力与身心过载',
+    'from gambling stress!': '（赌博亏损压力！）',
+    'Poor Health (+8 Stress)': '健康不佳（+8 压力）',
+    'Kingdom Unrest (+8 Stress)': '王国民心不稳（+8 压力）',
+    'Debt (+12 Stress)': '负债压力（+12 压力）',
+    'Debt (+18 Stress)': '重度负债压力（+18 压力）',
+    'Resumed Life': '继续人生',
+    'Born as ': '诞生：',
   };
 }

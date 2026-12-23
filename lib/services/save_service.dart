@@ -235,6 +235,10 @@ class GameSaveData {
     this.equippedWeaponId,
     this.equippedArmorId,
     this.equippedRelicId,
+    this.jobRankLevel = 0,
+    this.jobShiftsWorked = 0,
+    this.workPeople = const [],
+    this.stress = 0,
   });
 
   final String firstName;
@@ -284,6 +288,10 @@ class GameSaveData {
   final String? equippedWeaponId;
   final String? equippedArmorId;
   final String? equippedRelicId;
+  final int jobRankLevel;
+  final int jobShiftsWorked;
+  final List<SavedFamilyMember> workPeople;
+  final int stress;
 
   String get fullName => '$firstName $surname';
 
@@ -357,6 +365,10 @@ class GameSaveData {
         'equippedWeaponId': equippedWeaponId,
         'equippedArmorId': equippedArmorId,
         'equippedRelicId': equippedRelicId,
+        'jobRankLevel': jobRankLevel,
+        'jobShiftsWorked': jobShiftsWorked,
+        'workPeople': workPeople.map((w) => w.toJson()).toList(),
+        'stress': stress,
       };
 
   factory GameSaveData.fromJson(Map<String, dynamic> json) {
@@ -434,6 +446,13 @@ class GameSaveData {
       equippedWeaponId: json['equippedWeaponId'] as String?,
       equippedArmorId: json['equippedArmorId'] as String?,
       equippedRelicId: json['equippedRelicId'] as String?,
+      jobRankLevel: json['jobRankLevel'] as int? ?? 0,
+      jobShiftsWorked: json['jobShiftsWorked'] as int? ?? 0,
+      workPeople: (json['workPeople'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(SavedFamilyMember.fromJson)
+          .toList(),
+      stress: json['stress'] as int? ?? 0,
     );
   }
 }

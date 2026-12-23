@@ -132,6 +132,7 @@ class _JobRole {
     required this.schemeReward,
     required this.icon,
     this.requiresHigherEd = false,
+    this.requiredAcademyId,
   });
 
   final String id;
@@ -147,6 +148,7 @@ class _JobRole {
   final int schemeReward;
   final IconData icon;
   final bool requiresHigherEd;
+  final String? requiredAcademyId;
 }
 
 class _ConqueredKingdom {
@@ -305,6 +307,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   bool _blockedFromHigherEd = false;
   bool _isDethroned = false;
   int _royalApproval = 75;
+  int _stress = 0;
   int _kingdomDefense = 25;
   int _cityCount = 1;
   int _cityProsperity = 55;
@@ -319,6 +322,28 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   String? _equippedWeaponId;
   String? _equippedArmorId;
   String? _equippedRelicId;
+  int _jobRankLevel = 0; // 0=Staff, 1=Senior, 2=Team Lead, 3=Supervisor, 4=Director
+  int _jobShiftsWorked = 0;
+  List<_FamilyMember> _workPeople = [];
+
+  static const List<String> _jobRankTitles = [
+    'Staff',
+    'Senior',
+    'Team Lead',
+    'Supervisor',
+    'Director',
+  ];
+
+  String get _currentJobRankTitle =>
+      _jobRankTitles[_jobRankLevel.clamp(0, _jobRankTitles.length - 1)];
+
+  double get _jobRankMultiplier => switch (_jobRankLevel) {
+        0 => 1.0,
+        1 => 1.3,
+        2 => 1.65,
+        3 => 2.1,
+        _ => 2.7,
+      };
 
   List<CombatSkill> get _resolvedEquippedSkills {
     final List<CombatSkill> defaults = defaultSkillsForOrigin(_origin.id);
@@ -453,6 +478,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       _blockedFromHigherEd = save.blockedFromHigherEd;
       _isDethroned = save.isDethroned;
       _royalApproval = save.royalApproval;
+      _stress = save.stress.clamp(0, 100);
       _kingdomDefense = save.kingdomDefense;
       _cityCount = save.cityCount;
       _cityProsperity = save.cityProsperity;
@@ -469,6 +495,25 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       _equippedWeaponId = save.equippedWeaponId;
       _equippedArmorId = save.equippedArmorId;
       _equippedRelicId = save.equippedRelicId;
+      _jobRankLevel = save.jobRankLevel;
+      _jobShiftsWorked = save.jobShiftsWorked;
+      _workPeople = save.workPeople.map((m) {
+        final member = _FamilyMember(
+          name: m.name,
+          relation: m.relation,
+          gender: m.genderName == 'girl'
+              ? CharacterGender.girl
+              : CharacterGender.boy,
+          age: m.age,
+          bond: m.bond,
+        );
+        member.isAlive = m.isAlive;
+        member.talkedThisYear = m.talkedThisYear;
+        return member;
+      }).toList();
+      if (_currentJob != null && _workPeople.isEmpty) {
+        _workPeople = _generateWorkPeople();
+      }
       _isGuildMember = save.isGuildMember;
       _guildRank = save.guildRank;
       _guildParty = List<String>.of(save.guildParty);
@@ -730,6 +775,23 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           equippedWeaponId: _equippedWeaponId,
           equippedArmorId: _equippedArmorId,
           equippedRelicId: _equippedRelicId,
+          jobRankLevel: _jobRankLevel,
+          jobShiftsWorked: _jobShiftsWorked,
+          stress: _stress,
+          workPeople: _workPeople
+              .map(
+                (m) => SavedFamilyMember(
+                  name: m.name,
+                  relation: m.relation,
+                  genderName: m.gender.name,
+                  age: m.age,
+                  bond: m.bond,
+                  isAlive: m.isAlive,
+                  talkedThisYear: m.talkedThisYear,
+                  traitId: m.traitId,
+                ),
+              )
+              .toList(),
         ),
       ),
     );
@@ -958,11 +1020,13 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     int skills = 0,
     int powers = 0,
     int cash = 0,
+    int stress = 0,
     required String title,
     required String detail,
     Color? accentColor,
   }) {
     setState(() {
+      _stress = (_stress + stress).clamp(0, 100);
       _stats = LifeStats(
         health: (_stats.health + health).clamp(0, 100),
         intelligence: (_stats.intelligence + intelligence).clamp(0, 100),
@@ -970,7 +1034,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         skills: (_stats.skills + skills).clamp(0, 100),
         powers: (_stats.powers + powers).clamp(0, 100),
       );
-      _cash = (_cash + cash).clamp(0, 999999999);
+      _cash = (_cash + cash).clamp(-999999999, 999999999);
       _logs.add(
         _LifeLogEntry(
           age: _age,
@@ -1087,6 +1151,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         person.age++;
         person.talkedThisYear = false;
       }
+      for (final coworker in _workPeople) {
+        if (!coworker.isAlive) continue;
+        coworker.age++;
+        coworker.talkedThisYear = false;
+      }
 
       if (_isInJail) {
         _jailYearsRemaining--;
@@ -1130,7 +1199,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         }
       }
 
-      final int yearlyAllowance = _isInJail
+      final int yearlyAllowance = (_isInJail || _age >= 18)
           ? 0
           : switch (_origin.id) {
               'royalty' => _isDethroned ? 120 : 1200,
@@ -1170,9 +1239,24 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       }
       final int jobSalary =
           (_isInJail || _currentJob == null) ? 0 : _effectiveJobSalary(_currentJob!);
-      final int totalIncome =
+      final int landCount = _inventory
+          .where((i) => i.category == 'Land')
+          .fold<int>(0, (sum, i) => sum + i.quantity);
+      final int vehicleCount = _inventory
+          .where((i) => i.category == 'Vehicle')
+          .fold<int>(0, (sum, i) => sum + i.quantity);
+      final int yearlyTaxes = (_isInJail || _age < 18)
+          ? 0
+          : _isActiveRoyal
+              ? 600 + (landCount * 120) + (vehicleCount * 80)
+              : 350 +
+                  (jobSalary * 0.15).round() +
+                  (landCount * 100) +
+                  (vehicleCount * 70);
+      final int grossIncome =
           yearlyAllowance + jobSalary + empireTribute + cityTaxIncome;
-      _cash += totalIncome;
+      final int netCashDelta = grossIncome - yearlyTaxes;
+      _cash += netCashDelta;
       // Natural Mana growth & regeneration as you mature
       final int manaRegen = _age < 8 ? 3 : (_age < 18 ? 5 : 7);
       final bool isForeignLabor =
@@ -1180,6 +1264,44 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       final int prisonHealthDrain =
           _isInJail ? (isForeignLabor ? -6 : -3) : 0;
       final int ageHealthDrain = _age >= 45 ? -2 : 0;
+
+      // Stress accumulation from debt, poor health/sickness, jail & unrest
+      int stressDelta = 0;
+      final List<String> stressReasons = [];
+      if (_cash < 0) {
+        final int debtStress = _cash <= -1500 ? 18 : 12;
+        stressDelta += debtStress;
+        stressReasons.add('Debt (+$debtStress Stress)');
+      }
+      if (_stats.health < 40) {
+        stressDelta += 8;
+        stressReasons.add('Poor Health (+8 Stress)');
+      }
+      if (_isInJail) {
+        stressDelta += isForeignLabor ? 14 : 8;
+      }
+      if (_isActiveRoyal && _royalApproval < 35) {
+        stressDelta += 8;
+        stressReasons.add('Kingdom Unrest (+8 Stress)');
+      }
+      if (!_isInJail &&
+          _cash >= 0 &&
+          _stats.health >= 50 &&
+          (!_isActiveRoyal || _royalApproval >= 50)) {
+        stressDelta -= 5;
+      }
+      _stress = (_stress + stressDelta).clamp(0, 100);
+
+      // High Stress directly drains Health; low stress aids recovery
+      final int stressHealthDelta = _stress >= 85
+          ? -10
+          : _stress >= 65
+              ? -5
+              : _stress >= 45
+                  ? -2
+                  : _stress <= 15
+                      ? 1
+                      : 0;
 
       // Situational yearly natural stat fluctuations (-1 to +1)
       int natHealth = 0;
@@ -1216,7 +1338,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       }
 
       _stats = LifeStats(
-        health: (_stats.health + ageHealthDrain + prisonHealthDrain + natHealth)
+        health: (_stats.health +
+                ageHealthDrain +
+                prisonHealthDrain +
+                stressHealthDelta +
+                natHealth)
             .clamp(0, 100),
         intelligence: (_stats.intelligence + natInt).clamp(0, 100),
         wealth: (_stats.wealth + natWealth).clamp(0, 100),
@@ -1225,6 +1351,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       );
 
       final List<String> driftParts = [];
+      if (stressHealthDelta < 0) {
+        driftParts.add('Stress $stressHealthDelta Health');
+      }
+      if (stressReasons.isNotEmpty) {
+        driftParts.add(stressReasons.join(', '));
+      }
       if (natHealth != 0) {
         driftParts.add('${natHealth > 0 ? '+' : ''}$natHealth Health');
       }
@@ -1269,9 +1401,13 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             schoolProgressNote ?? _milestoneMessageForAge(_age);
         final String worldNews =
             _worldNewsEvents[_random.nextInt(_worldNewsEvents.length)];
-        final String incomeNote = _currentJob != null
-            ? '+${_formatCash(totalIncome)} income (incl. ${_currentJob!.title} salary), +$manaRegen Mana$driftNote'
-            : '+${_formatCash(totalIncome)} yearly income, +$manaRegen Mana$driftNote';
+        final String incomeNote = _age >= 18
+            ? grossIncome > 0
+                ? '${_currentJob != null ? '+${_formatCash(grossIncome)} (${_currentJob!.title} salary)' : '+${_formatCash(grossIncome)} revenue'}, -${_formatCash(yearlyTaxes)} taxes (Net ${netCashDelta >= 0 ? '+' : ''}${_formatCash(netCashDelta)}), +$manaRegen Mana$driftNote'
+                : '-${_formatCash(yearlyTaxes)} annual taxes & living costs (No job!), +$manaRegen Mana$driftNote'
+            : _currentJob != null
+                ? '+${_formatCash(grossIncome)} income (incl. ${_currentJob!.title} salary), +$manaRegen Mana$driftNote'
+                : '+${_formatCash(grossIncome)} yearly allowance, +$manaRegen Mana$driftNote';
         _logs.add(
           _LifeLogEntry(
             age: _age,
@@ -1284,6 +1420,18 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           ),
         );
 
+        if (_stress >= 85) {
+          _logs.add(
+            _LifeLogEntry(
+              age: _age,
+              title: 'Severe Stress Burnout!',
+              detail:
+                  'Your stress reached $_stress%! Extreme exhaustion is damaging your health (-10 Health/yr). Rest, visit Therapy & Spa, clear debt, or spend time with loved ones!',
+              accentColor: AppTheme.exitCoral,
+            ),
+          );
+        }
+
         // Ultra-low-percent yearly random mishaps (~1% each)
         if (_age >= 3) {
           final int mishapRoll = _random.nextInt(100);
@@ -1291,6 +1439,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             // 1% Sudden Illness
             final int bill = _cash >= 150 ? 150 : 0;
             _cash -= bill;
+            _stress = (_stress + 14).clamp(0, 100);
             _stats = LifeStats(
               health: (_stats.health - 10).clamp(0, 100),
               intelligence: _stats.intelligence,
@@ -1303,13 +1452,14 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 age: _age,
                 title: 'Sudden Illness!',
                 detail: bill > 0
-                    ? 'You caught a severe fever and had to visit the clinic. (-10 Health, -\$150)'
-                    : 'You caught a severe fever this year and struggled to recover. (-10 Health)',
+                    ? 'You caught a severe fever and had to visit the clinic. (-10 Health, +14 Stress, -\$150)'
+                    : 'You caught a severe fever this year and struggled to recover. (-10 Health, +14 Stress)',
                 accentColor: AppTheme.exitCoral,
               ),
             );
           } else if (mishapRoll == 1) {
             // 1% Unexpected Accident
+            _stress = (_stress + 15).clamp(0, 100);
             _stats = LifeStats(
               health: (_stats.health - 15).clamp(0, 100),
               intelligence: _stats.intelligence,
@@ -1322,20 +1472,21 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 age: _age,
                 title: 'Unexpected Accident!',
                 detail:
-                    'You were caught in a sudden street accident and suffered injuries. (-15 Health)',
+                    'You were caught in a sudden street accident and suffered injuries. (-15 Health, +15 Stress)',
                 accentColor: AppTheme.exitCoral,
               ),
             );
           } else if (mishapRoll == 2 && _cash >= 60) {
             // 1% Pickpocketed
             final int stolen = (_cash * 0.06).round().clamp(40, 1500);
-            _cash = (_cash - stolen).clamp(0, 999999999);
+            _cash = (_cash - stolen).clamp(-999999999, 999999999);
+            _stress = (_stress + 10).clamp(0, 100);
             _logs.add(
               _LifeLogEntry(
                 age: _age,
                 title: 'Pickpocketed!',
                 detail:
-                    'Someone stole ${_formatCash(stolen)} from you in a crowded square before vanishing!',
+                    'Someone stole ${_formatCash(stolen)} from you in a crowded square before vanishing! (+10 Stress)',
                 accentColor: const Color(0xFFFF9F68),
               ),
             );
@@ -2425,121 +2576,419 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   }
 
   static const List<_JobRole> _availableJobs = [
+    // ===== CYBER TECH INSTITUTE CAREERS =====
     _JobRole(
       id: 'computer_systems',
       title: 'Computer Systems Analyst',
-      sector: 'Tech & Computers (Academic)',
-      minAge: 16,
-      yearlySalary: 550,
-      shiftPay: 420,
+      sector: 'Cyber Tech Degree',
+      minAge: 18,
+      yearlySalary: 950,
+      shiftPay: 520,
       synergyOriginId: 'hacker',
       schemeTitle: 'Hack Company System & Demand Ransom',
       schemeSuccessLog:
           'You locked down the company servers and demanded an untraceable ransom payout!',
       schemeFailLog:
           'Cybersecurity traced the breach straight to your terminal. You were fired and fined!',
-      schemeReward: 1850,
+      schemeReward: 1950,
       icon: Icons.computer_rounded,
       requiresHigherEd: true,
+      requiredAcademyId: 'cyber_institute',
     ),
+    _JobRole(
+      id: 'cybersecurity_engineer',
+      title: 'Cybersecurity Engineer',
+      sector: 'Cyber Tech Degree',
+      minAge: 18,
+      yearlySalary: 1350,
+      shiftPay: 700,
+      synergyOriginId: 'hacker',
+      schemeTitle: 'Sell Zero-Day Exploit on Darknet',
+      schemeSuccessLog:
+          'You quietly copied a classified firewall flaw and sold it to an anonymous broker!',
+      schemeFailLog:
+          'Security logs exposed your download. You were terminated and fined!',
+      schemeReward: 2600,
+      icon: Icons.security_rounded,
+      requiresHigherEd: true,
+      requiredAcademyId: 'cyber_institute',
+    ),
+    _JobRole(
+      id: 'ai_architect',
+      title: 'AI & Robotics Architect',
+      sector: 'Cyber Tech Degree',
+      minAge: 18,
+      yearlySalary: 1800,
+      shiftPay: 900,
+      synergyOriginId: 'alien',
+      schemeTitle: 'Divert Automated Trading Bot',
+      schemeSuccessLog:
+          'Your custom algorithm skimmed high-frequency trades straight into your vault!',
+      schemeFailLog:
+          'Regulators flagged the rogue algorithm and terminated your contract!',
+      schemeReward: 3200,
+      icon: Icons.memory_rounded,
+      requiresHigherEd: true,
+      requiredAcademyId: 'cyber_institute',
+    ),
+
+    // ===== ARCANE MAGICIAN ACADEMY CAREERS =====
+    _JobRole(
+      id: 'arcane_alchemist',
+      title: 'Arcane Alchemist',
+      sector: 'Magician Academy Degree',
+      minAge: 18,
+      yearlySalary: 1100,
+      shiftPay: 600,
+      synergyOriginId: 'priest',
+      schemeTitle: 'Brew Secret Forbidden Elixir',
+      schemeSuccessLog:
+          'Nobles paid top dollar in secret for your luminous rare elixir!',
+      schemeFailLog:
+          'The Alchemy Guild caught your unauthorized batch and revoked your lab pass!',
+      schemeReward: 2300,
+      icon: Icons.science_rounded,
+      requiresHigherEd: true,
+      requiredAcademyId: 'magician_academy',
+    ),
+    _JobRole(
+      id: 'rune_researcher',
+      title: 'Rune Enchantment Researcher',
+      sector: 'Magician Academy Degree',
+      minAge: 18,
+      yearlySalary: 1450,
+      shiftPay: 760,
+      synergyOriginId: 'alien',
+      schemeTitle: 'Smuggle Ancient Mana Crystals',
+      schemeSuccessLog:
+          'You siphoned pure research crystals without tripping a single ward!',
+      schemeFailLog:
+          'Ward alarms caught you red-handed — dismissed and fined!',
+      schemeReward: 2800,
+      icon: Icons.auto_fix_high_rounded,
+      requiresHigherEd: true,
+      requiredAcademyId: 'magician_academy',
+    ),
+    _JobRole(
+      id: 'spellcraft_scholar',
+      title: 'Arcane Guild Archmage Aide',
+      sector: 'Magician Academy Degree',
+      minAge: 18,
+      yearlySalary: 1750,
+      shiftPay: 880,
+      synergyOriginId: 'priest',
+      schemeTitle: 'Auction Sealed Grimoire Copies',
+      schemeSuccessLog:
+          'Collectors fought over your hand-copied forbidden spells!',
+      schemeFailLog:
+          'The High Archmage traced your mana signature and dismissed you!',
+      schemeReward: 3100,
+      icon: Icons.auto_stories_rounded,
+      requiresHigherEd: true,
+      requiredAcademyId: 'magician_academy',
+    ),
+
+    // ===== VANGUARD COMBAT ACADEMY CAREERS =====
+    _JobRole(
+      id: 'elite_security',
+      title: 'Elite Security Specialist',
+      sector: 'Combat Academy Degree',
+      minAge: 18,
+      yearlySalary: 1050,
+      shiftPay: 580,
+      synergyOriginId: 'poor',
+      schemeTitle: 'Collect Secret Protection Fee',
+      schemeSuccessLog:
+          'Wealthy merchants gladly paid extra under the table for your protection!',
+      schemeFailLog:
+          'A client reported your side arrangement to headquarters — fired!',
+      schemeReward: 2100,
+      icon: Icons.shield_rounded,
+      requiresHigherEd: true,
+      requiredAcademyId: 'knight_academy',
+    ),
+    _JobRole(
+      id: 'expedition_captain',
+      title: 'Dungeon Expedition Captain',
+      sector: 'Combat Academy Degree',
+      minAge: 18,
+      yearlySalary: 1400,
+      shiftPay: 740,
+      synergyOriginId: 'poor',
+      schemeTitle: 'Pocket Unlisted Boss Relic',
+      schemeSuccessLog:
+          'You quietly secured a rare monster relic before the guild ledger recorded it!',
+      schemeFailLog:
+          'Guild inspectors discovered the missing relic and suspended your rank!',
+      schemeReward: 2700,
+      icon: Icons.local_fire_department_rounded,
+      requiresHigherEd: true,
+      requiredAcademyId: 'knight_academy',
+    ),
+    _JobRole(
+      id: 'tactical_contractor',
+      title: 'Tactical Defense Contractor',
+      sector: 'Combat Academy Degree',
+      minAge: 18,
+      yearlySalary: 1700,
+      shiftPay: 860,
+      synergyOriginId: 'royalty',
+      schemeTitle: 'Broker High-Risk Mercenary Deal',
+      schemeSuccessLog:
+          'You negotiated a massive confidential defense contract with huge commission!',
+      schemeFailLog:
+          'The deal collapsed under scrutiny and you were fined and dismissed!',
+      schemeReward: 3000,
+      icon: Icons.military_tech_rounded,
+      requiresHigherEd: true,
+      requiredAcademyId: 'knight_academy',
+    ),
+
+    // ===== ROYAL GOVERNANCE ACADEMY CAREERS =====
     _JobRole(
       id: 'corporate_aide',
       title: 'Corporate Executive Aide',
-      sector: 'Finance & Boardroom (Academic)',
+      sector: 'Governance Academy Degree',
       minAge: 18,
-      yearlySalary: 850,
-      shiftPay: 600,
+      yearlySalary: 1150,
+      shiftPay: 640,
       synergyOriginId: 'alien',
-      schemeTitle: 'Mind Control Board for Secret Payout',
+      schemeTitle: 'Sway Boardroom for Secret Bonus',
       schemeSuccessLog:
           'You subtly influenced the executives to sign off on a confidential bonus wired straight to you!',
       schemeFailLog:
           'An internal auditor noticed the unauthorized transfer. You lost your job and paid a heavy fine!',
-      schemeReward: 2200,
+      schemeReward: 2400,
       icon: Icons.apartment_rounded,
       requiresHigherEd: true,
+      requiredAcademyId: 'royal_governance',
     ),
     _JobRole(
       id: 'court_advisor',
       title: 'Royal Court Advisor',
-      sector: 'Politics & Nobility (Academic)',
+      sector: 'Governance Academy Degree',
       minAge: 18,
-      yearlySalary: 950,
-      shiftPay: 650,
+      yearlySalary: 1450,
+      shiftPay: 780,
       synergyOriginId: 'royalty',
       schemeTitle: 'Issue Decree for Noble Levy',
       schemeSuccessLog:
           'Backed by commanding authority, rival nobles paid your treasury levy without protest!',
       schemeFailLog:
           'A rival faction exposed your decree and had you dismissed from court with a fine!',
-      schemeReward: 2400,
+      schemeReward: 2850,
       icon: Icons.account_balance_rounded,
       requiresHigherEd: true,
+      requiredAcademyId: 'royal_governance',
     ),
     _JobRole(
-      id: 'sanctuary_director',
-      title: 'Sanctuary & Charity Worker',
-      sector: 'Community (Non-Academic)',
-      minAge: 16,
-      yearlySalary: 420,
-      shiftPay: 340,
-      synergyOriginId: 'priest',
-      schemeTitle: 'Channel Blessing for Grand Donation Drive',
+      id: 'diplomatic_minister',
+      title: 'Diplomatic Trade Minister',
+      sector: 'Governance Academy Degree',
+      minAge: 18,
+      yearlySalary: 1850,
+      shiftPay: 940,
+      synergyOriginId: 'royalty',
+      schemeTitle: 'Skim Foreign Tariff Commission',
       schemeSuccessLog:
-          'Your radiant aura moved wealthy patrons to pour generous offerings into your cause!',
+          'Your silver tongue secured a lucrative private cut from a cross-border trade pact!',
       schemeFailLog:
-          'Skeptics questioned your methods and suspended your position pending review.',
-      schemeReward: 1450,
-      icon: Icons.volunteer_activism_rounded,
+          'Foreign envoys leaked the arrangement — you were recalled and fined!',
+      schemeReward: 3400,
+      icon: Icons.public_rounded,
+      requiresHigherEd: true,
+      requiredAcademyId: 'royal_governance',
+    ),
+
+    // ===== NON-DEGREE CAREERS (Open to Age 16+, No Academy Required) =====
+    _JobRole(
+      id: 'cafe_barista',
+      title: 'Cafe Barista & Server',
+      sector: 'Service (Non-Degree)',
+      minAge: 16,
+      yearlySalary: 360,
+      shiftPay: 290,
+      synergyOriginId: 'poor',
+      schemeTitle: 'Run VIP After-Hours Espresso Bar',
+      schemeSuccessLog:
+          'Night-owl patrons tipped generously for your secret after-hours lounge!',
+      schemeFailLog:
+          'The cafe owner walked in unexpectedly and fired you on the spot!',
+      schemeReward: 900,
+      icon: Icons.local_cafe_rounded,
+    ),
+    _JobRole(
+      id: 'retail_cashier',
+      title: 'Retail Store Associate',
+      sector: 'Retail (Non-Degree)',
+      minAge: 16,
+      yearlySalary: 400,
+      shiftPay: 320,
+      synergyOriginId: 'poor',
+      schemeTitle: 'Flip Limited Edition Backroom Stock',
+      schemeSuccessLog:
+          'Collectors paid triple for the rare stock you set aside!',
+      schemeFailLog:
+          'Inventory cameras caught the missing stock — fired and fined!',
+      schemeReward: 1050,
+      icon: Icons.store_rounded,
     ),
     _JobRole(
       id: 'dock_laborer',
       title: 'Warehouse & Dock Worker',
-      sector: 'Manual Labor (Non-Academic)',
+      sector: 'Manual Labor (Non-Degree)',
       minAge: 16,
-      yearlySalary: 380,
-      shiftPay: 310,
+      yearlySalary: 460,
+      shiftPay: 350,
       synergyOriginId: 'poor',
       schemeTitle: 'Skim Unmarked Cargo Crate',
       schemeSuccessLog:
           'You slipped an untracked crate of high-end parts off the dock for a quick payout!',
       schemeFailLog:
           'The dock foreman caught you tampering with inventory and fired you on the spot!',
-      schemeReward: 1100,
+      schemeReward: 1200,
       icon: Icons.local_shipping_rounded,
+    ),
+    _JobRole(
+      id: 'delivery_driver',
+      title: 'Express Delivery Driver',
+      sector: 'Logistics (Non-Degree)',
+      minAge: 16,
+      yearlySalary: 520,
+      shiftPay: 390,
+      synergyOriginId: 'poor',
+      schemeTitle: 'Deliver High-Paying Mystery Parcel',
+      schemeSuccessLog:
+          'You made a lightning-fast midnight drop for a wealthy client who paid in crisp bills!',
+      schemeFailLog:
+          'A checkpoint inspection derailed the drop and cost you your route!',
+      schemeReward: 1350,
+      icon: Icons.delivery_dining_rounded,
+    ),
+    _JobRole(
+      id: 'sanctuary_director',
+      title: 'Sanctuary & Charity Worker',
+      sector: 'Community (Non-Degree)',
+      minAge: 16,
+      yearlySalary: 540,
+      shiftPay: 400,
+      synergyOriginId: 'priest',
+      schemeTitle: 'Channel Blessing for Grand Donation Drive',
+      schemeSuccessLog:
+          'Your radiant aura moved wealthy patrons to pour generous offerings into your cause!',
+      schemeFailLog:
+          'Skeptics questioned your methods and suspended your position pending review.',
+      schemeReward: 1550,
+      icon: Icons.volunteer_activism_rounded,
     ),
     _JobRole(
       id: 'underground_broker',
       title: 'Night Courier & Street Broker',
-      sector: 'Underground (Non-Academic)',
+      sector: 'Underground (Non-Degree)',
       minAge: 16,
-      yearlySalary: 500,
-      shiftPay: 400,
+      yearlySalary: 650,
+      shiftPay: 460,
       synergyOriginId: 'poor',
       schemeTitle: 'Hijack Rival Syndicate Drop',
       schemeSuccessLog:
           'Your instincts led you to the drop first — you vanished with the entire cash briefcase!',
       schemeFailLog:
           'It was a setup! You took a beating escaping and lost your broker contacts.',
-      schemeReward: 1650,
+      schemeReward: 1800,
       icon: Icons.nightlight_round,
     ),
   ];
 
   bool _academyBoostsJob(_JobRole job) {
+    if (job.requiredAcademyId != null &&
+        _currentAcademy?.id == job.requiredAcademyId) {
+      return true;
+    }
     return _currentAcademy?.boostedJobIds.contains(job.id) ?? false;
   }
 
   int _effectiveJobSalary(_JobRole job) {
-    return _academyBoostsJob(job)
-        ? (job.yearlySalary * 1.25).round()
-        : job.yearlySalary;
+    final double base = _academyBoostsJob(job)
+        ? job.yearlySalary * 1.25
+        : job.yearlySalary.toDouble();
+    return (base * _jobRankMultiplier).round();
   }
 
   int _effectiveShiftPay(_JobRole job) {
-    return _academyBoostsJob(job)
-        ? (job.shiftPay * 1.25).round()
-        : job.shiftPay;
+    final double base = _academyBoostsJob(job)
+        ? job.shiftPay * 1.25
+        : job.shiftPay.toDouble();
+    return (base * _jobRankMultiplier).round();
+  }
+
+  List<_FamilyMember> _generateWorkPeople() {
+    const List<String> maleNames = [
+      'Victor',
+      'Arthur',
+      'Kenji',
+      'Daniel',
+      'Roman',
+      'Owen',
+      'Hector',
+      'Leon',
+    ];
+    const List<String> femaleNames = [
+      'Claire',
+      'Sophia',
+      'Mei',
+      'Hannah',
+      'Rachel',
+      'Nadia',
+      'Tessa',
+      'Yuki',
+    ];
+    const List<String> lastNames = [
+      'Chen',
+      'Bennett',
+      'Park',
+      'Alvarez',
+      'Grant',
+      'Kovacs',
+      'Lin',
+      'Hayes',
+      'Okafor',
+      'Vega',
+    ];
+    final Set<String> used = {};
+    String nextName(CharacterGender g) {
+      final pool = g == CharacterGender.boy ? maleNames : femaleNames;
+      for (int i = 0; i < 20; i++) {
+        final c =
+            '${pool[_random.nextInt(pool.length)]} ${lastNames[_random.nextInt(lastNames.length)]}';
+        if (used.add(c)) return c;
+      }
+      return '${pool[_random.nextInt(pool.length)]} ${lastNames[_random.nextInt(lastNames.length)]}';
+    }
+
+    final CharacterGender supGender =
+        _random.nextBool() ? CharacterGender.boy : CharacterGender.girl;
+    final List<_FamilyMember> staff = [
+      _FamilyMember(
+        name: nextName(supGender),
+        relation: 'Supervisor',
+        gender: supGender,
+        age: 32 + _random.nextInt(20),
+        bond: 40 + _random.nextInt(25),
+      ),
+    ];
+    for (int i = 0; i < 5; i++) {
+      final g = i.isEven ? CharacterGender.girl : CharacterGender.boy;
+      staff.add(
+        _FamilyMember(
+          name: nextName(g),
+          relation: 'Colleague',
+          gender: g,
+          age: 20 + _random.nextInt(24),
+          bond: 38 + _random.nextInt(32),
+        ),
+      );
+    }
+    return staff;
   }
 
   int _jobSchemeSuccessChance(_JobRole job) {
@@ -2559,7 +3008,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       12 => 'Stage 2 — Promoted to City High School! Meet your new High School Bonds & unlock Secret Mana Training.',
       14 => 'Tier 2 ${_origin.signaturePower.name} ability unlocked in Powers!',
       16 => 'Careers & Jobs unlocked in Activities! You can now get a job and use your power at work.',
-      18 => 'Graduated High School! Open School to choose your Final Academy (Magician, Cyber Tech, Combat, or Royal Governance) for Skills & Future Work bonuses!',
+      18 => 'You are now an adult (Age 18)! Yearly allowance has ended and annual taxes now apply — get a job, raid dungeons, or manage your finances! Open School to choose your Final Academy for career degrees.',
       _ => null,
     };
   }
@@ -3735,16 +4184,89 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     );
   }
 
+  bool _isSchoolStudent(_FamilyMember person) {
+    final _AcademyOption? academy = _currentAcademy;
+    if (academy != null) {
+      return person.relation == academy.studentTitle;
+    }
+    return person.relation == 'Classmate' || person.relation == 'Student';
+  }
+
   void _openSchoolBondsSheet({required bool fromSchool}) {
     final _AcademyOption? academy = _currentAcademy;
+    final List<_FamilyMember> faculty =
+        _schoolPeople.where((p) => !_isSchoolStudent(p)).toList();
+    final List<_FamilyMember> students =
+        _schoolPeople.where(_isSchoolStudent).toList();
+
     _showActionSheet(
       title: '${academy?.name ?? 'School'} Bonds',
       subtitle:
-          'Build bonds with your ${academy?.principalTitle ?? 'Principal'}, ${academy?.teacherTitle ?? 'Teacher'}, and classmates.',
+          'Choose a group to interact with your ${academy?.principalTitle ?? 'Principal'}, ${academy?.teacherTitle ?? 'Teachers'}, or ${academy?.studentTitle ?? 'Students'}.',
       icon: academy?.icon ?? Icons.school_rounded,
       accentColor: academy?.accentColor ?? AppTheme.accentCyan,
-      onBack: fromSchool ? _openSchoolSheet : _openBondSheet,
-      children: _schoolPeople.map((person) {
+      onBack: fromSchool ? _openSchoolCampusCategorySheet : _openBondSheet,
+      children: [
+        _SheetActionTile(
+          icon: Icons.badge_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Principal & Faculty (${faculty.length})',
+          subtitle:
+              '${academy?.principalTitle ?? 'Principal'} & ${academy?.teacherTitle ?? 'Teachers'}',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openSchoolGroupListSheet(
+              title: 'Principal & Faculty (${faculty.length})',
+              subtitle:
+                  '${academy?.principalTitle ?? 'Principal'} & ${academy?.teacherTitle ?? 'Teachers'} at ${academy?.name ?? 'School'}',
+              icon: Icons.badge_rounded,
+              color: const Color(0xFFFFD166),
+              people: faculty,
+              fromSchool: fromSchool,
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.groups_rounded,
+          color: academy?.accentColor ?? AppTheme.accentCyan,
+          title: 'Students & Classmates (${students.length})',
+          subtitle:
+              '${students.where((s) => s.isAlive).length} ${academy?.studentTitle ?? 'Students'} — hang out, gift, or fight',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openSchoolGroupListSheet(
+              title: 'Students & Classmates (${students.length})',
+              subtitle:
+                  'Your fellow ${academy?.studentTitle ?? 'Students'} at ${academy?.name ?? 'School'}',
+              icon: Icons.groups_rounded,
+              color: academy?.accentColor ?? AppTheme.accentCyan,
+              people: students,
+              fromSchool: fromSchool,
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  void _openSchoolGroupListSheet({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color color,
+    required List<_FamilyMember> people,
+    required bool fromSchool,
+  }) {
+    final _AcademyOption? academy = _currentAcademy;
+    _showActionSheet(
+      title: title,
+      subtitle: subtitle,
+      icon: icon,
+      accentColor: color,
+      onBack: () => _openSchoolBondsSheet(fromSchool: fromSchool),
+      children: people.map((person) {
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Material(
@@ -4010,6 +4532,8 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     _FamilyMember target, {
     required bool fromSchool,
     bool fromBond = false,
+    bool fromWork = false,
+    bool fromWorkBond = false,
   }) {
     final bool canPowerStrike = _age >= 8 && _stats.powers >= 15;
     _showActionSheet(
@@ -4020,7 +4544,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       accentColor: AppTheme.exitCoral,
       onBack: fromBond
           ? () => _openFamilyMemberActions(target)
-          : () => _openSchoolPersonActions(target, fromSchool: fromSchool),
+          : fromWork
+              ? () => _openWorkPersonActions(target, fromBond: fromWorkBond)
+              : () => _openSchoolPersonActions(target, fromSchool: fromSchool),
       children: [
         _SheetActionTile(
           icon: Icons.front_hand_rounded,
@@ -4037,6 +4563,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               arrestChance: 35,
               manaCost: 0,
               selfDamage: 4,
+              fromWork: fromWork,
             );
           },
         ),
@@ -4055,6 +4582,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               arrestChance: 50,
               manaCost: 0,
               selfDamage: 6,
+              fromWork: fromWork,
             );
           },
         ),
@@ -4079,6 +4607,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               arrestChance: 65,
               manaCost: 15,
               selfDamage: 5,
+              fromWork: fromWork,
             );
           },
         ),
@@ -4093,6 +4622,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     required int arrestChance,
     required int manaCost,
     required int selfDamage,
+    bool fromWork = false,
   }) {
     setState(() {
       target.talkedThisYear = true;
@@ -4101,7 +4631,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
     final bool killed = _random.nextInt(100) < lethalChance;
     if (killed) {
-      setState(() => target.isAlive = false);
+      setState(() {
+        target.isAlive = false;
+        if (fromWork) {
+          _currentJob = null;
+          _jobRankLevel = 0;
+          _jobShiftsWorked = 0;
+          _workPeople.clear();
+        }
+      });
       final bool arrested = _random.nextInt(100) < 82;
       _applyChanges(
         health: -selfDamage,
@@ -4109,7 +4647,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         skills: 2,
         title: 'Killed ${target.name} (${target.relation})!',
         detail:
-            'Your $moveName proved fatal! ${target.name} collapsed and died on the spot.',
+            'Your $moveName proved fatal! ${target.name} collapsed and died on the spot.${fromWork ? ' You were immediately fired!' : ''}',
         accentColor: AppTheme.exitCoral,
       );
       if (arrested) {
@@ -4124,13 +4662,22 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     }
 
     final bool arrested = _random.nextInt(100) < arrestChance;
+    final bool fired = fromWork && _random.nextInt(100) < 75;
+    if (fired) {
+      setState(() {
+        _currentJob = null;
+        _jobRankLevel = 0;
+        _jobShiftsWorked = 0;
+        _workPeople.clear();
+      });
+    }
     _applyChanges(
       health: -selfDamage,
       powers: -manaCost,
       skills: 1,
       title: 'Attacked ${target.name} with $moveName',
       detail:
-          'You landed a brutal $moveName on ${target.name} (${target.relation})! They fought back briefly. (-$selfDamage Health, Bond ${target.bond}%)',
+          'You landed a brutal $moveName on ${target.name} (${target.relation})! They fought back briefly. (-$selfDamage Health, Bond ${target.bond}%)${fired ? ' HR immediately fired you!' : ''}',
       accentColor: const Color(0xFFFF9F68),
     );
     if (arrested) {
@@ -4138,7 +4685,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         crime: 'Assault',
         juvenileYears: 1 + _random.nextInt(2),
         adultYears: 2 + _random.nextInt(3),
-        extraDetail: 'School security called the police after your attack on ${target.name}.',
+        extraDetail: fromWork
+            ? 'Workplace security called the police after your attack on ${target.name}.'
+            : 'School security called the police after your attack on ${target.name}.',
       );
     }
   }
@@ -5448,9 +5997,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         _SheetActionTile(
           icon: Icons.self_improvement_rounded,
           color: AppTheme.accentCyan,
-          title: 'Rest & Mana Recovery',
+          title: 'Rest & Stress Relief',
           costText: '\$40 (Once/year)',
-          effectText: '+4 Health • +6 Mana',
+          effectText: '+6 Health • +6 Mana • -25 Stress',
           subtitle: _restedThisYear
               ? 'Already rested this year — tap + Age'
               : !hasActions
@@ -5468,12 +6017,43 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             });
             _applyChanges(
               cash: -40,
-              health: 4,
+              health: 6,
               powers: 6,
-              title: 'Rest & Mana Recovery',
+              stress: -25,
+              title: 'Rest & Stress Relief',
               detail:
-                  'Spent \$40 on herbal remedies and meditation to recover health and Mana. (+4 Health, +6 Mana)',
+                  'Spent \$40 on herbal remedies and meditation to recover health, Mana, and calm your mind. (+6 Health, +6 Mana, -25 Stress)',
               accentColor: AppTheme.accentCyan,
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.spa_rounded,
+          color: const Color(0xFF5CF2C7),
+          title: 'Therapy & Spa Retreat',
+          costText: '\$180',
+          effectText: '-40 Stress • +8 Health',
+          subtitle: _age < 12
+              ? 'Unlocks at Age 12'
+              : !hasActions
+                  ? 'No actions left this year — tap + Age'
+                  : _cash < 180
+                      ? 'Not enough cash'
+                      : 'Deep wellness cure for severe stress & burnout',
+          enabled: _age >= 12 && hasActions && _cash >= 180,
+          lockLabel: _age < 12 ? 'Age 12+' : null,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() => _actionsLeftThisYear--);
+            _applyChanges(
+              cash: -180,
+              health: 8,
+              stress: -40,
+              title: 'Therapy & Spa Retreat',
+              detail:
+                  'You booked a restorative spa & therapy session to wash away anxiety and burnout. (-40 Stress, +8 Health)',
+              accentColor: const Color(0xFF5CF2C7),
             );
           },
         ),
@@ -5958,7 +6538,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                     (i) {
                       final bool selected = _hairStyle == i;
                       return ChoiceChip(
-                        label: Text(AvatarStyleOptions.hairStyles[i]),
+                        label: Text(
+                          AppStrings.t(AvatarStyleOptions.hairStyles[i]),
+                        ),
                         selected: selected,
                         onSelected: (_) {
                           _playTap();
@@ -6008,7 +6590,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                           backgroundColor: item.color,
                           radius: 7,
                         ),
-                        label: Text(item.name),
+                        label: Text(AppStrings.t(item.name)),
                         selected: selected,
                         onSelected: (_) {
                           _playTap();
@@ -6059,7 +6641,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                           backgroundColor: item.primary,
                           radius: 7,
                         ),
-                        label: Text(item.name),
+                        label: Text(AppStrings.t(item.name)),
                         selected: selected,
                         onSelected: (_) {
                           _playTap();
@@ -6105,7 +6687,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                     (i) {
                       final bool selected = (_accessoryStyle ?? 0) == i;
                       return ChoiceChip(
-                        label: Text(AvatarStyleOptions.accessories[i]),
+                        label: Text(
+                          AppStrings.t(AvatarStyleOptions.accessories[i]),
+                        ),
                         selected: selected,
                         onSelected: (_) {
                           _playTap();
@@ -6582,16 +7166,23 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       setState(() => _cash = result.finalCash.clamp(0, 999999999));
       if (result.roundsPlayed > 0) {
         final int net = result.netDelta;
+        final int casinoStress = net < 0
+            ? (6 + (net.abs() ~/ 300)).clamp(6, 22)
+            : (net > 0 ? -6 : 2);
+        final int casinoHealth =
+            net < 0 ? (casinoStress >= 14 ? -4 : -2) : 0;
         _applyChanges(
           wealth: net >= 5000 ? 2 : (net > 0 ? 1 : 0),
+          health: casinoHealth,
+          stress: casinoStress,
           title: net >= 0
               ? 'Casino Win: ${result.gameName}'
               : 'Casino Loss: ${result.gameName}',
           detail: net > 0
-              ? 'Played ${result.roundsPlayed} round${result.roundsPlayed == 1 ? '' : 's'} of ${result.gameName} and walked away with +${_formatCash(net)} profit!'
+              ? 'Played ${result.roundsPlayed} round${result.roundsPlayed == 1 ? '' : 's'} of ${result.gameName} and walked away with +${_formatCash(net)} profit! (-6 Stress)'
               : net == 0
-                  ? 'Played ${result.roundsPlayed} round${result.roundsPlayed == 1 ? '' : 's'} of ${result.gameName} and broke even.'
-                  : 'Played ${result.roundsPlayed} round${result.roundsPlayed == 1 ? '' : 's'} of ${result.gameName} and lost ${_formatCash(net.abs())}.',
+                  ? 'Played ${result.roundsPlayed} round${result.roundsPlayed == 1 ? '' : 's'} of ${result.gameName} and broke even. (+2 Stress)'
+                  : 'Played ${result.roundsPlayed} round${result.roundsPlayed == 1 ? '' : 's'} of ${result.gameName} and lost ${_formatCash(net.abs())}. (+$casinoStress Stress, $casinoHealth Health from gambling stress!)',
           accentColor: net >= 0 ? const Color(0xFF5CF2C7) : AppTheme.exitCoral,
         );
       } else {
@@ -6836,11 +7427,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           ),
         ),
         if (lands.isEmpty)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 12),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
             child: Text(
-              'No land owned.',
-              style: TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
+              AppStrings.t('No land owned.'),
+              style: const TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
             ),
           )
         else
@@ -6880,11 +7471,13 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           ),
         ),
         if (vehicles.isEmpty)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 12),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
             child: Text(
-              'No vehicles owned yet — visit Dealership & Transport in Activities!',
-              style: TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
+              AppStrings.t(
+                'No vehicles owned yet — visit Dealership & Transport in Activities!',
+              ),
+              style: const TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
             ),
           )
         else
@@ -6929,10 +7522,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               color: AppTheme.deepNight.withValues(alpha: 0.5),
               border: Border.all(color: Colors.white12),
             ),
-            child: const Text(
-              'No items yet — buy from Store, clear a Dungeon, or steal to fill your bag!',
+            child: Text(
+              AppStrings.t(
+                'No items yet — buy from Store, clear a Dungeon, or steal to fill your bag!',
+              ),
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
+              style: const TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
             ),
           )
         else
@@ -7143,8 +7738,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     _playTap();
     final int livingFamilyCount = _family.where((m) => m.isAlive).length;
     final int livingSchoolCount = _schoolPeople.where((p) => p.isAlive).length;
+    final int livingWorkCount = _workPeople.where((p) => p.isAlive).length;
     final int deceasedCount = _family.where((m) => !m.isAlive).length +
-        _schoolPeople.where((p) => !p.isAlive).length;
+        _schoolPeople.where((p) => !p.isAlive).length +
+        _workPeople.where((p) => !p.isAlive).length;
     final List<String> partyNames = _isActiveRoyal
         ? const ['Royal Captain', 'Court Battle Mage']
         : _guildParty;
@@ -7182,6 +7779,29 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _playTap();
             Navigator.of(context).pop();
             _openSchoolBondsSheet(fromSchool: false);
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.work_rounded,
+          color: const Color(0xFFFFD166),
+          title: _currentJob != null && _workPeople.isNotEmpty
+              ? 'Workplace Bonds ($livingWorkCount)'
+              : _isActiveRoyal
+                  ? 'Workplace Bonds (Royalty)'
+                  : 'Workplace Bonds (Unemployed)',
+          subtitle: _currentJob != null && _workPeople.isNotEmpty
+              ? '${_currentJob!.title} • Supervisor & Colleagues'
+              : _isActiveRoyal
+                  ? 'Royalty cannot hold regular jobs unless dethroned'
+                  : 'Apply for a job in Activities to meet your Supervisor & Colleagues',
+          enabled: _currentJob != null && _workPeople.isNotEmpty,
+          lockLabel: _currentJob != null && _workPeople.isNotEmpty
+              ? null
+              : (_isActiveRoyal ? 'Royal' : 'No Job'),
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openWorkplaceBondsSheet(fromBond: true);
           },
         ),
         _SheetActionTile(
@@ -7456,8 +8076,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   void _openMorgueSheet({required bool fromBond}) {
     final List<_FamilyMember> deadFamily =
         _family.where((m) => !m.isAlive).toList();
-    final List<_FamilyMember> deadSchool =
-        _schoolPeople.where((p) => !p.isAlive).toList();
+    final List<_FamilyMember> deadSchool = [
+      ..._schoolPeople.where((p) => !p.isAlive),
+      ..._workPeople.where((p) => !p.isAlive),
+    ];
     final int totalDead = deadFamily.length + deadSchool.length;
 
     _showActionSheet(
@@ -7896,9 +8518,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 _applyChanges(
                   cash: -100,
                   health: 3,
+                  stress: -10,
                   title: 'Romantic Date with ${member.name}',
                   detail:
-                      'You took ${member.name} (${member.relation}) out for a candlelit evening. (+14 Bond, +3 Health)',
+                      'You took ${member.name} (${member.relation}) out for a candlelit evening. (+14 Bond, +3 Health, -10 Stress)',
                   accentColor: const Color(0xFFFF6EC7),
                 );
               }
@@ -7910,7 +8533,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           title: 'Talk & Spend Time',
           subtitle: member.talkedThisYear
               ? 'Already spent time together this year — tap + Age'
-              : 'Strengthen your bond (+8 Bond • +1 Health)',
+              : 'Strengthen your bond (+8 Bond • +1 Health • -6 Stress)',
           enabled: !member.talkedThisYear,
           onTap: () {
             _playTap();
@@ -7921,9 +8544,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             });
             _applyChanges(
               health: 1,
+              stress: -6,
               title: 'Talked with ${member.relation}',
               detail:
-                  'You had a warm conversation with ${member.name} (${member.relation}). Bond rose to ${member.bond}%.',
+                  'You had a warm conversation with ${member.name} (${member.relation}). Bond rose to ${member.bond}%. (-6 Stress)',
               accentColor: AppTheme.exitCoral,
             );
           },
@@ -8014,10 +8638,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               _applyChanges(
                 cash: -settlement,
                 health: -4,
+                stress: 16,
                 title: 'Divorced ${member.name}',
                 detail: settlement > 0
-                    ? 'You finalized a divorce from ${member.name}, paying ${_formatCash(settlement)} in settlement.'
-                    : 'You finalized a divorce from ${member.name} and went your separate ways.',
+                    ? 'You finalized a divorce from ${member.name}, paying ${_formatCash(settlement)} in settlement. (-4 Health, +16 Stress)'
+                    : 'You finalized a divorce from ${member.name} and went your separate ways. (-4 Health, +16 Stress)',
                 accentColor: const Color(0xFFFF9F68),
               );
               if (_isActiveRoyal) {
@@ -8039,9 +8664,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               setState(() => _family.remove(member));
               _applyChanges(
                 health: -2,
+                stress: 10,
                 title: 'Broke Up with ${member.name}',
                 detail:
-                    'You ended your relationship with ${member.name} (${member.relation}).',
+                    'You ended your relationship with ${member.name} (${member.relation}). (-2 Health, +10 Stress)',
                 accentColor: const Color(0xFFFF9F68),
               );
             },
@@ -9782,54 +10408,174 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     final bool hasActions = _actionsLeftThisYear > 0;
     if (_currentJob != null) {
       final _JobRole job = _currentJob!;
+      if (_workPeople.isEmpty) {
+        _workPeople = _generateWorkPeople();
+      }
       final int successChance = _jobSchemeSuccessChance(job);
       final bool hasSynergy = _origin.id == job.synergyOriginId;
       final int salary = _effectiveJobSalary(job);
       final int shiftPay = _effectiveShiftPay(job);
+      final bool canPromote = _jobRankLevel < _jobRankTitles.length - 1;
+      final int requiredShifts = (_jobRankLevel + 1) * 2;
+      final _FamilyMember? supervisor = _workPeople
+          .where((p) => p.relation == 'Supervisor' && p.isAlive)
+          .cast<_FamilyMember?>()
+          .firstOrNull;
+      final int supBond = supervisor?.bond ?? 65;
+      final int promoteChance = (28 +
+              (_stats.skills ~/ 4) +
+              (_stats.intelligence ~/ 5) +
+              (supBond ~/ 3) +
+              (_jobShiftsWorked * 3))
+          .clamp(18, 92);
+      final String nextRankTitle = canPromote
+          ? _jobRankTitles[_jobRankLevel + 1]
+          : _currentJobRankTitle;
+      final int livingWorkCount = _workPeople.where((p) => p.isAlive).length;
 
       _showActionSheet(
-        title: job.title,
+        title: '${job.title} ($_currentJobRankTitle)',
         subtitle:
-            '${job.sector} • ${_formatCash(salary)}/yr • Resign first to apply for another job',
+            '${job.sector} • ${_formatCash(salary)}/yr • Shifts: $_jobShiftsWorked',
         icon: job.icon,
         accentColor: const Color(0xFF5CF2C7),
-        onBack: _openActivitiesSheet,
+        onBack: _openCareerLifestyleCategorySheet,
         children: [
+          _SheetActionTile(
+            icon: Icons.groups_rounded,
+            color: AppTheme.accentCyan,
+            title: 'Workplace Bonds: Supervisor & Colleagues ($livingWorkCount)',
+            subtitle: _jobRankLevel >= 3
+                ? 'You are a $_currentJobRankTitle! Mentor & manage your team of Colleagues'
+                : 'Build bond with your Supervisor (${supervisor?.bond ?? 0}%) & Colleagues to boost promotion!',
+            onTap: () {
+              _playTap();
+              Navigator.of(context).pop();
+              _openWorkplaceBondsSheet();
+            },
+          ),
           _SheetActionTile(
             icon: Icons.work_outline_rounded,
             color: const Color(0xFF5CF2C7),
-            title: 'Work Shift  •  +${_formatCash(shiftPay)}',
-            subtitle: !hasActions
-                ? 'No actions left this year — tap + Age'
-                : '-7 Health • +${_formatCash(shiftPay)} • +3 Skills',
+            title: 'Work Shift',
+            costText: '7 Health',
+            effectText: '+${_formatCash(shiftPay)} • +3 Skills • +1 Shift Progress',
+            subtitle: !hasActions ? 'No actions left this year — tap + Age' : '',
             enabled: hasActions,
             onTap: () {
               _playTap();
               Navigator.of(context).pop();
-              setState(() => _actionsLeftThisYear--);
+              setState(() {
+                _actionsLeftThisYear--;
+                _jobShiftsWorked++;
+              });
               _applyChanges(
                 cash: shiftPay,
                 skills: 3,
                 health: -7,
                 wealth: 1,
-                title: 'Worked as ${job.title}',
+                stress: 5,
+                title: 'Worked as ${job.title} ($_currentJobRankTitle)',
                 detail:
-                    'You put in a solid shift in ${job.sector}. (-7 Health, +${_formatCash(shiftPay)}, +3 Skills)',
+                    'You put in a solid shift in ${job.sector}. (-7 Health, +5 Stress, +${_formatCash(shiftPay)}, +3 Skills)',
                 accentColor: const Color(0xFF5CF2C7),
               );
             },
           ),
+          if (canPromote)
+            _SheetActionTile(
+              icon: Icons.trending_up_rounded,
+              color: const Color(0xFFFFD166),
+              title: 'Apply for Promotion → $nextRankTitle ($promoteChance%)',
+              costText: 'Need $requiredShifts Shifts (Have $_jobShiftsWorked)',
+              effectText:
+                  'Climb to $nextRankTitle (+30%–40% Salary & Shift Pay!)',
+              subtitle: !hasActions
+                  ? 'No actions left this year — tap + Age'
+                  : _jobShiftsWorked < requiredShifts
+                      ? 'Work ${requiredShifts - _jobShiftsWorked} more shift(s) first'
+                      : 'Higher Supervisor Bond, Skills & Intelligence raise success!',
+              enabled: hasActions && _jobShiftsWorked >= requiredShifts,
+              onTap: () {
+                _playTap(ButtonSoundType.primary);
+                Navigator.of(context).pop();
+                setState(() => _actionsLeftThisYear--);
+                if (_random.nextInt(100) < promoteChance) {
+                  setState(() {
+                    _jobRankLevel++;
+                    if (_jobRankLevel == 3 && supervisor != null) {
+                      supervisor.relation = 'Senior Director';
+                    }
+                  });
+                  final int newSal = _effectiveJobSalary(job);
+                  _applyChanges(
+                    wealth: 3,
+                    skills: 2,
+                    stress: -12,
+                    title: 'Promoted to $_currentJobRankTitle!',
+                    detail:
+                        'Congratulations! You climbed the career ladder at ${job.title} and became $_currentJobRankTitle! New salary: ${_formatCash(newSal)}/yr. (-12 Stress)',
+                    accentColor: const Color(0xFFFFD166),
+                  );
+                } else {
+                  _applyChanges(
+                    health: -2,
+                    stress: 10,
+                    title: 'Promotion Denied',
+                    detail:
+                        'Management turned down your promotion to $nextRankTitle ($promoteChance% chance). Build a stronger bond with your Supervisor and keep working shifts! (+10 Stress, -2 Health)',
+                    accentColor: AppTheme.mutedText,
+                  );
+                }
+              },
+            ),
+          if (_jobRankLevel >= 3)
+            _SheetActionTile(
+              icon: Icons.supervisor_account_rounded,
+              color: const Color(0xFFFFD166),
+              title: 'Lead Team & Supervise Staff',
+              costText: '5 Health',
+              effectText:
+                  '+${_formatCash((shiftPay * 1.25).round())} Leadership Bonus • +4 Skills • +6 Team Bond',
+              subtitle:
+                  !hasActions ? 'No actions left this year — tap + Age' : '',
+              enabled: hasActions,
+              onTap: () {
+                _playTap(ButtonSoundType.primary);
+                Navigator.of(context).pop();
+                setState(() {
+                  _actionsLeftThisYear--;
+                  for (final w in _workPeople) {
+                    if (w.isAlive) w.bond = (w.bond + 6).clamp(0, 100);
+                  }
+                });
+                final int bonus = (shiftPay * 1.25).round();
+                _applyChanges(
+                  cash: bonus,
+                  health: -5,
+                  skills: 4,
+                  wealth: 2,
+                  title: 'Led Department as $_currentJobRankTitle',
+                  detail:
+                      'Your team crushed their quarterly goals under your supervision! (+${_formatCash(bonus)}, +4 Skills, +6 Bond with all coworkers)',
+                  accentColor: const Color(0xFFFFD166),
+                );
+              },
+            ),
           _SheetActionTile(
             icon: _origin.signaturePower.icon,
-            color: _stats.powers >= 18 ? _origin.accentColor : AppTheme.mutedText,
-            title: '${job.schemeTitle} ($successChance% • 18 Mana)',
+            color:
+                _stats.powers >= 18 ? _origin.accentColor : AppTheme.mutedText,
+            title: '${job.schemeTitle} ($successChance%)',
+            costText: '18 Mana • 5 Health',
+            effectText: hasSynergy
+                ? 'POWER SYNERGY! +${_formatCash(job.schemeReward)} • +4 Wealth'
+                : '+${_formatCash(job.schemeReward)} • Risk: Fired & fined',
             subtitle: !hasActions
                 ? 'No actions left this year — tap + Age'
                 : _stats.powers < 18
                     ? 'Need 18 Mana (You have ${_stats.powers})'
-                    : hasSynergy
-                        ? 'POWER SYNERGY! Reward: ${_formatCash(job.schemeReward)} • Risk: Fired & fined'
-                        : 'No origin synergy • Reward: ${_formatCash(job.schemeReward)} • High risk of getting caught!',
+                    : '',
             enabled: hasActions && _stats.powers >= 18,
             onTap: () {
               _playTap(ButtonSoundType.primary);
@@ -9848,7 +10594,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   accentColor: _origin.accentColor,
                 );
               } else {
-                setState(() => _currentJob = null);
+                setState(() {
+                  _currentJob = null;
+                  _jobRankLevel = 0;
+                  _jobShiftsWorked = 0;
+                  _workPeople = [];
+                });
                 _applyChanges(
                   cash: -450,
                   health: -12,
@@ -9863,7 +10614,8 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                     crime: 'Corporate Fraud',
                     juvenileYears: 1 + _random.nextInt(2),
                     adultYears: 2 + _random.nextInt(3),
-                    extraDetail: 'Authorities prosecuted you after the incident at ${job.title}.',
+                    extraDetail:
+                        'Authorities prosecuted you after the incident at ${job.title}.',
                   );
                 }
               }
@@ -9877,7 +10629,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             onTap: () {
               _playTap(ButtonSoundType.danger);
               Navigator.of(context).pop();
-              setState(() => _currentJob = null);
+              setState(() {
+                _currentJob = null;
+                _jobRankLevel = 0;
+                _jobShiftsWorked = 0;
+                _workPeople = [];
+              });
               _applyChanges(
                 title: 'Resigned from ${job.title}',
                 detail:
@@ -9891,61 +10648,402 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       return;
     }
 
+    // Category Hub when applying for a new job!
+    final int degreeCount =
+        _availableJobs.where((j) => j.requiredAcademyId != null).length;
+    final int nonDegreeCount =
+        _availableJobs.where((j) => j.requiredAcademyId == null).length;
+
     _showActionSheet(
       title: 'Careers & Jobs',
       subtitle:
-          'Pick a job — matching your ${_origin.name} power gives a huge success boost!',
+          'Academy: ${_currentAcademy?.name ?? 'None'} • Choose Academy Degree Careers or Non-Degree Work!',
       icon: Icons.work_rounded,
       accentColor: const Color(0xFF5CF2C7),
-      onBack: _openActivitiesSheet,
-      children: _availableJobs.map((job) {
+      onBack: _openCareerLifestyleCategorySheet,
+      children: [
+        _SheetActionTile(
+          icon: Icons.school_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Academy Degree Careers ($degreeCount)',
+          subtitle: _blockedFromHigherEd
+              ? 'Barred from Higher Education careers due to legal-age criminal record'
+              : 'High-paying careers matched to Cyber Tech, Magician, Combat & Governance Academies',
+          enabled: !_blockedFromHigherEd,
+          lockLabel: _blockedFromHigherEd ? 'Barred' : null,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openJobCategoryListSheet(degreeJobs: true);
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.work_outline_rounded,
+          color: const Color(0xFF5CF2C7),
+          title: 'Non-Degree Jobs ($nonDegreeCount)',
+          subtitle:
+              'Open at Age 16+ without a degree — Cafe, Retail, Dock, Delivery, Sanctuary & Broker',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openJobCategoryListSheet(degreeJobs: false);
+          },
+        ),
+      ],
+    );
+  }
+
+  void _openJobCategoryListSheet({required bool degreeJobs}) {
+    final List<_JobRole> jobs = _availableJobs
+        .where((j) => degreeJobs
+            ? j.requiredAcademyId != null
+            : j.requiredAcademyId == null)
+        .toList();
+
+    String academyNameFor(String? id) {
+      if (id == null) return '';
+      for (final a in _availableAcademies) {
+        if (a.id == id) return a.name;
+      }
+      return id;
+    }
+
+    _showActionSheet(
+      title: degreeJobs ? 'Academy Degree Careers' : 'Non-Degree Jobs',
+      subtitle: degreeJobs
+          ? 'Your Academy: ${_currentAcademy?.name ?? 'None'} — enroll in matching Final Academy at Age 18+'
+          : 'No degree required — climb from Staff all the way to Supervisor & Director!',
+      icon: degreeJobs ? Icons.school_rounded : Icons.work_outline_rounded,
+      accentColor: degreeJobs ? AppTheme.accentCyan : const Color(0xFF5CF2C7),
+      onBack: _openJobsSheet,
+      children: jobs.map((job) {
         final bool meetsAge = _age >= job.minAge;
         final bool blockedByRecord =
             _blockedFromHigherEd && job.requiresHigherEd;
-        final bool canApply = meetsAge && !blockedByRecord;
+        final bool meetsAcademy = job.requiredAcademyId == null ||
+            _currentAcademy?.id == job.requiredAcademyId;
+        final bool canApply = meetsAge && !blockedByRecord && meetsAcademy;
         final bool hasSynergy = _origin.id == job.synergyOriginId;
-        final bool hasAcademyBonus = _academyBoostsJob(job);
         final int salary = _effectiveJobSalary(job);
-        final int chance = _jobSchemeSuccessChance(job);
+        final String reqAcademyName = academyNameFor(job.requiredAcademyId);
+
         return _SheetActionTile(
           icon: job.icon,
-          color: blockedByRecord
-              ? AppTheme.exitCoral
-              : (hasSynergy || hasAcademyBonus)
+          color: !canApply
+              ? AppTheme.mutedText
+              : hasSynergy
                   ? _origin.accentColor
                   : const Color(0xFF5CF2C7),
-          title: hasSynergy
-              ? '${job.title} ★ (${job.sector})'
-              : '${job.title} (${job.sector})',
+          title: hasSynergy ? '${job.title} ★' : job.title,
+          costText: job.requiredAcademyId != null
+              ? 'Requires: $reqAcademyName'
+              : 'No Degree Required (Age ${job.minAge}+)',
+          effectText:
+              'Salary: ${_formatCash(salary)}/yr • Promotable to Supervisor!',
           subtitle: blockedByRecord
-              ? 'Requires Higher Education / clean record — choose non-academic work'
+              ? 'Barred by criminal record'
               : !meetsAge
-                  ? 'Salary ${_formatCash(salary)}/yr • Unlocks at Age ${job.minAge}'
-                  : hasAcademyBonus
-                      ? 'ACADEMY BONUS (+25% pay, $chance% scheme) • ${_formatCash(salary)}/yr'
-                      : hasSynergy
-                          ? 'SYNERGY ($chance% power scheme) • Salary ${_formatCash(salary)}/yr'
-                          : 'Salary ${_formatCash(salary)}/yr • Scheme chance: $chance%',
+                  ? 'Unlocks at Age ${job.minAge}'
+                  : !meetsAcademy
+                      ? 'Enroll in $reqAcademyName in School first'
+                      : '',
           enabled: canApply,
           lockLabel: blockedByRecord
               ? 'Barred'
               : !meetsAge
                   ? 'Age ${job.minAge}+'
-                  : null,
+                  : !meetsAcademy
+                      ? 'Academy'
+                      : null,
           onTap: () {
             _playTap(ButtonSoundType.primary);
             Navigator.of(context).pop();
-            setState(() => _currentJob = job);
+            setState(() {
+              _currentJob = job;
+              _jobRankLevel = 0;
+              _jobShiftsWorked = 0;
+              _workPeople = _generateWorkPeople();
+            });
             _applyChanges(
               title: 'Hired as ${job.title}',
               detail:
-                  'You joined ${job.sector} earning ${_formatCash(salary)}/yr. Open Activities → Job to work or unleash ${_origin.signaturePower.name}!',
+                  'You started as Staff in ${job.title} (${_formatCash(salary)}/yr)! Meet your Supervisor & 5 Colleagues in Workplace Bonds and work shifts to climb to Supervisor!',
               accentColor:
                   hasSynergy ? _origin.accentColor : const Color(0xFF5CF2C7),
             );
           },
         );
       }).toList(),
+    );
+  }
+
+  void _openWorkplaceBondsSheet({bool fromBond = false}) {
+    final List<_FamilyMember> supervisors =
+        _workPeople.where((p) => p.relation != 'Colleague').toList();
+    final List<_FamilyMember> colleagues =
+        _workPeople.where((p) => p.relation == 'Colleague').toList();
+
+    _showActionSheet(
+      title: 'Workplace Bonds',
+      subtitle:
+          '${_currentJob?.title ?? 'Job'} • Choose Supervisor or Colleagues to interact!',
+      icon: Icons.groups_rounded,
+      accentColor: AppTheme.accentCyan,
+      onBack: fromBond ? _openBondSheet : _openJobsSheet,
+      children: [
+        _SheetActionTile(
+          icon: Icons.supervisor_account_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Supervisor & Management (${supervisors.length})',
+          subtitle: 'Build bond to boost your Promotion chance!',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openWorkGroupListSheet(
+              title: 'Supervisor & Management',
+              people: supervisors,
+              color: const Color(0xFFFFD166),
+              fromBond: fromBond,
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.groups_rounded,
+          color: const Color(0xFF5CF2C7),
+          title: 'Colleagues (${colleagues.length})',
+          subtitle: 'Chat, gift, befriend, argue, or clash with coworkers',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openWorkGroupListSheet(
+              title: 'Colleagues (${colleagues.length})',
+              people: colleagues,
+              color: const Color(0xFF5CF2C7),
+              fromBond: fromBond,
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  void _openWorkGroupListSheet({
+    required String title,
+    required List<_FamilyMember> people,
+    required Color color,
+    bool fromBond = false,
+  }) {
+    _showActionSheet(
+      title: title,
+      subtitle: 'Tap anyone at ${_currentJob?.title ?? 'work'} to interact.',
+      icon: Icons.groups_rounded,
+      accentColor: color,
+      onBack: () => _openWorkplaceBondsSheet(fromBond: fromBond),
+      children: people.map((person) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Material(
+            color: AppTheme.deepNight.withValues(alpha: 0.68),
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: person.isAlive
+                  ? () {
+                      _playTap();
+                      Navigator.of(context).pop();
+                      _openWorkPersonActions(person, fromBond: fromBond);
+                    }
+                  : null,
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: person.isAlive
+                        ? color.withValues(alpha: 0.35)
+                        : Colors.white12,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    CharacterAvatar(
+                      gender: person.gender,
+                      age: person.age,
+                      size: 46,
+                      isAlive: person.isAlive,
+                      seed: person.name.hashCode,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  person.name,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: person.isAlive
+                                        ? AppTheme.softWhite
+                                        : AppTheme.mutedText,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(8),
+                                  color: color.withValues(alpha: 0.16),
+                                ),
+                                child: Text(
+                                  AppStrings.t(person.relation.toUpperCase()),
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: color,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            AppStrings.t(
+                              person.isAlive
+                                  ? 'Age ${person.age} • Bond ${person.bond}%'
+                                  : 'Deceased at Age ${person.age}',
+                            ),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.mutedText,
+                            ),
+                          ),
+                          if (person.isAlive) ...[
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: person.bond / 100,
+                                minHeight: 5,
+                                backgroundColor: Colors.white10,
+                                valueColor:
+                                    AlwaysStoppedAnimation<Color>(color),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (person.isAlive)
+                      Icon(Icons.chevron_right_rounded, color: color),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  void _openWorkPersonActions(_FamilyMember person, {bool fromBond = false}) {
+    final bool canInteract = !person.talkedThisYear;
+    _showActionSheet(
+      title: '${person.name} (${person.relation})',
+      subtitle:
+          '${person.gender.label} • Age ${person.age} • Bond: ${person.bond}%',
+      icon: person.gender.icon,
+      leadingWidget: CharacterAvatar(
+        gender: person.gender,
+        age: person.age,
+        size: 38,
+        seed: person.name.hashCode,
+      ),
+      accentColor: person.relation == 'Supervisor'
+          ? const Color(0xFFFFD166)
+          : const Color(0xFF5CF2C7),
+      onBack: () => _openWorkplaceBondsSheet(fromBond: fromBond),
+      children: [
+        _SheetActionTile(
+          icon: Icons.chat_bubble_outline_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Chat & Network',
+          costText: 'Free',
+          effectText: '+10 Bond • +1 Skills (Helps Promotion!)',
+          subtitle: !canInteract ? 'Already interacted this year — tap + Age' : '',
+          enabled: canInteract,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            setState(() {
+              person.talkedThisYear = true;
+              person.bond = (person.bond + 10).clamp(0, 100);
+            });
+            _applyChanges(
+              skills: 1,
+              title: 'Networked with ${person.name} (${person.relation})',
+              detail:
+                  'You shared lunch and discussed work goals with ${person.name}. Bond rose to ${person.bond}%! (+1 Skills)',
+              accentColor: AppTheme.accentCyan,
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.card_giftcard_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Buy Coffee / Gift',
+          costText: '\$60',
+          effectText: '+18 Bond',
+          subtitle: !canInteract
+              ? 'Already interacted this year — tap + Age'
+              : _cash < 60
+                  ? 'Not enough cash'
+                  : '',
+          enabled: canInteract && _cash >= 60,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() {
+              person.talkedThisYear = true;
+              person.bond = (person.bond + 18).clamp(0, 100);
+            });
+            _applyChanges(
+              cash: -60,
+              title: 'Gifted ${person.name} (${person.relation})',
+              detail:
+                  'You treated ${person.name} to premium coffee & gifts! Bond surged to ${person.bond}%.',
+              accentColor: const Color(0xFFFFD166),
+            );
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.sports_martial_arts_rounded,
+          color: AppTheme.exitCoral,
+          title: 'Attack / Fight ${person.name}',
+          costText: 'Risk of Firing & Jail!',
+          effectText: 'Punch, Kick, or Power Strike',
+          subtitle: !canInteract ? 'Already interacted this year — tap + Age' : '',
+          enabled: canInteract,
+          onTap: () {
+            _playTap(ButtonSoundType.danger);
+            Navigator.of(context).pop();
+            _openAttackSheet(
+              person,
+              fromSchool: false,
+              fromWork: true,
+              fromWorkBond: fromBond,
+            );
+          },
+        ),
+      ],
     );
   }
 
@@ -10420,91 +11518,107 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       ),
       builder: (sheetContext) {
         return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.white24,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (onBack != null) ...[
-                      IconButton(
-                        key: const Key('sheet_back_button'),
-                        tooltip: 'Back',
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(
-                          minWidth: 34,
-                          minHeight: 34,
-                        ),
-                        icon: const Icon(
-                          Icons.arrow_back_rounded,
-                          color: AppTheme.softWhite,
-                          size: 22,
-                        ),
-                        onPressed: () {
-                          _playTap();
-                          Navigator.of(sheetContext).pop();
-                          onBack();
-                        },
-                      ),
-                      const SizedBox(width: 4),
-                    ],
-                    leadingWidget ?? Icon(icon, color: accentColor, size: 24),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        AppStrings.t(title),
-                        style: const TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.softWhite,
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.white24,
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
                     ),
-                    IconButton(
-                      key: const Key('sheet_close_button'),
-                      tooltip: 'Close',
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 34,
-                        minHeight: 34,
-                      ),
-                      icon: const Icon(
-                        Icons.close_rounded,
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        if (onBack != null) ...[
+                          IconButton(
+                            key: const Key('sheet_back_button'),
+                            tooltip: 'Back',
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 34,
+                              minHeight: 34,
+                            ),
+                            icon: const Icon(
+                              Icons.arrow_back_rounded,
+                              color: AppTheme.softWhite,
+                              size: 22,
+                            ),
+                            onPressed: () {
+                              _playTap();
+                              Navigator.of(sheetContext).pop();
+                              onBack();
+                            },
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        leadingWidget ??
+                            Icon(icon, color: accentColor, size: 24),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            AppStrings.t(title),
+                            style: const TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.softWhite,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          key: const Key('sheet_close_button'),
+                          tooltip: 'Close',
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 34,
+                            minHeight: 34,
+                          ),
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: AppTheme.mutedText,
+                            size: 22,
+                          ),
+                          onPressed: () {
+                            _playTap();
+                            Navigator.of(sheetContext).pop();
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      AppStrings.t(subtitle),
+                      style: const TextStyle(
+                        fontSize: 13,
                         color: AppTheme.mutedText,
-                        size: 22,
                       ),
-                      onPressed: () {
-                        _playTap();
-                        Navigator.of(sheetContext).pop();
-                      },
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  AppStrings.t(subtitle),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppTheme.mutedText,
+              ),
+              const Divider(height: 1, color: Colors.white12),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: children,
                   ),
                 ),
-                const SizedBox(height: 14),
-                ...children,
-              ],
-            ),
+              ),
+            ],
           ),
         );
       },
@@ -10860,17 +11974,25 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                       ),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(12),
-                        color: const Color(0xFFFFD166).withValues(alpha: 0.16),
+                        color: (_cash < 0
+                                ? AppTheme.exitCoral
+                                : const Color(0xFFFFD166))
+                            .withValues(alpha: 0.16),
                         border: Border.all(
-                          color: const Color(0xFFFFD166).withValues(alpha: 0.5),
+                          color: (_cash < 0
+                                  ? AppTheme.exitCoral
+                                  : const Color(0xFFFFD166))
+                              .withValues(alpha: 0.5),
                         ),
                       ),
                       child: Text(
                         _formatCash(_cash),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFFFFD166),
+                          color: _cash < 0
+                              ? AppTheme.exitCoral
+                              : const Color(0xFFFFD166),
                         ),
                       ),
                     ),
@@ -11064,6 +12186,18 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                                 label: s.statIntelligence,
                                 value: _stats.intelligence,
                                 color: AppTheme.accentCyan,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _CompactStat(
+                                label: AppStrings.t('Stress'),
+                                value: _stress,
+                                color: _stress >= 65
+                                    ? AppTheme.exitCoral
+                                    : _stress >= 36
+                                        ? const Color(0xFFFFD166)
+                                        : const Color(0xFF5CF2C7),
                               ),
                             ),
                             if (_isActiveRoyal) ...[
