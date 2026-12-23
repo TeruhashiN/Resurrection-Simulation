@@ -64,6 +64,11 @@ class _FamilyMember {
     required this.age,
     required this.bond,
     this.traitId,
+    this.netCash = 0,
+    this.debt = 0,
+    this.propertyName,
+    this.propertyValue = 0,
+    this.isSoulmate = false,
   });
 
   final String name;
@@ -72,8 +77,15 @@ class _FamilyMember {
   int age;
   int bond;
   final String? traitId;
+  int netCash;
+  int debt;
+  String? propertyName;
+  int propertyValue;
+  bool isSoulmate;
   bool isAlive = true;
   bool talkedThisYear = false;
+
+  int get totalNetWorth => netCash + propertyValue - debt;
 }
 
 class _LifeLogEntry {
@@ -614,9 +626,20 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 age: m.age,
                 bond: m.bond,
                 traitId: m.traitId,
+                netCash: m.netCash,
+                debt: m.debt,
+                propertyName: m.propertyName,
+                propertyValue: m.propertyValue,
+                isSoulmate: m.isSoulmate,
               );
               member.isAlive = m.isAlive;
               member.talkedThisYear = m.talkedThisYear;
+              if (member.age >= 18 &&
+                  member.netCash == 0 &&
+                  member.debt == 0 &&
+                  member.propertyName == null) {
+                _assignRandomFinances(member);
+              }
               return member;
             }).toList()
           : _generateRandomFamily();
@@ -691,6 +714,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       _stats = widget.destiny.finalStats;
       _cash = _startingCashForOrigin(_origin.id);
       _family = _generateRandomFamily();
+      for (final m in _family) {
+        if (m.age >= 18) {
+          _assignRandomFinances(m, richBias: _origin.id == 'royalty');
+        }
+      }
       _schoolPeople = [];
       _neighbors = _generateNeighbors();
       _inventory = [_startingLandForOrigin(_origin.id)];
@@ -750,6 +778,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   isAlive: m.isAlive,
                   talkedThisYear: m.talkedThisYear,
                   traitId: m.traitId,
+                  netCash: m.netCash,
+                  debt: m.debt,
+                  propertyName: m.propertyName,
+                  propertyValue: m.propertyValue,
+                  isSoulmate: m.isSoulmate,
                 ),
               )
               .toList(),
@@ -3000,6 +3033,104 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         ? job.shiftPay * 1.25
         : job.shiftPay.toDouble();
     return (base * _jobRankMultiplier).round();
+  }
+
+  /// Assign realistic randomized cash, debt, and property to any adult NPC.
+  void _assignRandomFinances(_FamilyMember person, {bool richBias = false}) {
+    if (person.age < 18) {
+      person.netCash = 0;
+      person.debt = 0;
+      person.propertyName = null;
+      person.propertyValue = 0;
+      return;
+    }
+    final int tierRoll = _random.nextInt(100) + (richBias ? 25 : 0);
+    if (tierRoll >= 92) {
+      person.netCash = 35000 + _random.nextInt(115000);
+      person.debt = _random.nextInt(100) < 25 ? (2000 + _random.nextInt(12000)) : 0;
+      person.propertyName = _random.nextBool()
+          ? 'Luxury Penthouse'
+          : 'Lakefront Villa';
+      person.propertyValue = 110000 + _random.nextInt(110000);
+    } else if (tierRoll >= 65) {
+      person.netCash = 8000 + _random.nextInt(28000);
+      person.debt = _random.nextInt(100) < 45 ? (1500 + _random.nextInt(16000)) : 0;
+      person.propertyName =
+          _random.nextBool() ? 'Suburban House' : 'Townhouse';
+      person.propertyValue = 45000 + _random.nextInt(45000);
+    } else if (tierRoll >= 32) {
+      person.netCash = 1200 + _random.nextInt(8500);
+      person.debt = _random.nextInt(100) < 60 ? (1000 + _random.nextInt(18000)) : 0;
+      if (_random.nextInt(100) < 40) {
+        person.propertyName = 'City Studio';
+        person.propertyValue = 22000 + _random.nextInt(15000);
+      } else {
+        person.propertyName = null;
+        person.propertyValue = 0;
+      }
+    } else {
+      person.netCash = 150 + _random.nextInt(1400);
+      person.debt = 4000 + _random.nextInt(38000);
+      person.propertyName = null;
+      person.propertyValue = 0;
+    }
+  }
+
+  _FamilyMember? get _currentSpouse {
+    for (final m in _family) {
+      if (m.isAlive &&
+          (m.relation == 'Wife' ||
+              m.relation == 'Husband' ||
+              m.relation == 'Royal Wife' ||
+              m.relation == 'Royal Husband')) {
+        return m;
+      }
+    }
+    return null;
+  }
+
+  /// Checks illegal adultery risk if currently married.
+  /// Returns `true` if CAUGHT (triggers automatic divorce, 50/50 split of BOTH
+  /// spouses' money, and arrest/jail for Adultery!).
+  bool _checkAndTriggerAdultery({
+    required String loverName,
+    required int caughtChancePercent,
+  }) {
+    final _FamilyMember? spouse = _currentSpouse;
+    if (spouse == null) return false;
+    if (_random.nextInt(100) >= caughtChancePercent) return false;
+
+    final int oldCash = _cash;
+    final int spouseNet = spouse.totalNetWorth;
+    final int combinedPool = oldCash + spouseNet;
+    final int eachShare = (combinedPool / 2).round();
+    final int cashDelta = eachShare - oldCash;
+
+    setState(() {
+      _family.remove(spouse);
+      _cash = eachShare.clamp(-999999999, 999999999);
+      _stress = (_stress + 22).clamp(0, 100);
+    });
+
+    final String splitDetail =
+        'Combined assets (Your ${_formatCash(oldCash)} + ${spouse.name}\'s ${_formatCash(spouseNet)}) were split 50/50 → you kept ${_formatCash(eachShare)} (${cashDelta >= 0 ? '+' : ''}${_formatCash(cashDelta)}).';
+
+    _applyChanges(
+      health: -6,
+      title: 'CAUGHT COMMITTING ADULTERY!',
+      detail:
+          '${spouse.name} caught you cheating with $loverName and immediately divorced you! $splitDetail (+22 Stress, -6 Health)',
+      accentColor: AppTheme.exitCoral,
+    );
+
+    _sentenceToJail(
+      crime: 'Adultery',
+      juvenileYears: 1,
+      adultYears: 1 + _random.nextInt(3),
+      extraDetail:
+          'Adultery is illegal! Police arrested you following ${spouse.name}\'s report.',
+    );
+    return true;
   }
 
   List<_FamilyMember> _generateNeighbors() {
@@ -6314,6 +6445,33 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           },
         ),
         _SheetActionTile(
+          icon: Icons.favorite_border_rounded,
+          color: const Color(0xFFFF85C0),
+          title: 'Love & Dating (Find Your Soulmate)',
+          subtitle: _age < 16
+              ? 'Unlocks at Age 16 — meet matches, inspect their Cash, Debt & Property, and find your Soulmate!'
+              : _currentSpouse != null
+                  ? '⚠️ Married to ${_currentSpouse!.name} — Adultery is ILLEGAL (Risk of Divorce, 50/50 Split & Jail!)'
+                  : 'Browse matches with randomized Cash, Debt, Property & Soulmate Compatibility!',
+          enabled: _age >= 16,
+          lockLabel: _age < 16
+              ? 'Age 16+'
+              : _currentSpouse != null
+                  ? 'Adultery Risk'
+                  : null,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            _rememberActivity(
+              title: 'Love & Dating',
+              icon: Icons.favorite_border_rounded,
+              color: const Color(0xFFFF85C0),
+              action: _openDatingSheet,
+            );
+            Navigator.of(context).pop();
+            _openDatingSheet();
+          },
+        ),
+        _SheetActionTile(
           icon: Icons.nightlife_rounded,
           color: const Color(0xFFFF6EC7),
           title: 'Neon Club & Lounge',
@@ -6647,6 +6805,20 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             },
           );
         }),
+        _SheetActionTile(
+          icon: Icons.storefront_rounded,
+          color: AppTheme.accentLavender,
+          title: ownedForSlot.isEmpty
+              ? 'Go to Grimoire & Armory Store (Buy ${slot.label})'
+              : 'Buy More ${slot.label} at Grimoire & Armory Store',
+          subtitle:
+              'Browse & forge Weapons, Armor, Relics & Grimoires • Balance: ${_formatCash(_cash)}',
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            _openGrimoireArmorySheet();
+          },
+        ),
       ],
     );
   }
@@ -6710,6 +6882,18 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             },
           );
         }),
+        _SheetActionTile(
+          icon: Icons.storefront_rounded,
+          color: AppTheme.accentLavender,
+          title: 'Buy More Skills at Grimoire & Armory Store',
+          subtitle:
+              'Learn new Isekai Grimoire fighting spells • Balance: ${_formatCash(_cash)}',
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            _openGrimoireArmorySheet();
+          },
+        ),
       ],
     );
   }
@@ -6953,6 +7137,388 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 ),
               ],
             );
+          },
+        ),
+      ],
+    );
+  }
+
+  void _openDatingSheet({bool fromBond = false}) {
+    _playTap();
+    const List<String> boyNames = [
+      'Ethan',
+      'Sebastian',
+      'Kieran',
+      'Gabriel',
+      'Caleb',
+      'Leo',
+      'Xavier',
+      'Rafael',
+      'Theo',
+      'Miles',
+    ];
+    const List<String> girlNames = [
+      'Sophia',
+      'Isabella',
+      'Clara',
+      'Audrey',
+      'Maya',
+      'Yuki',
+      'Serena',
+      'Amara',
+      'Elena',
+      'Nora',
+    ];
+    const List<String> surnames = [
+      'Valen',
+      'Kensington',
+      'Morales',
+      'Lin',
+      'Aurelius',
+      'Sinclair',
+      'Chen',
+      'Delgado',
+      'Hart',
+      'Mercer',
+    ];
+    const List<String> jobs = [
+      'Software Engineer',
+      'Doctor',
+      'Architect',
+      'Cafe Owner',
+      'Artist',
+      'Guild Adventurer',
+      'Lawyer',
+      'Entrepreneur',
+      'Musician',
+      'Financial Analyst',
+    ];
+
+    final Set<String> used = {};
+    final List<({
+      _FamilyMember person,
+      String job,
+      int compatibility,
+    })> matches = [];
+
+    for (int i = 0; i < 6; i++) {
+      final CharacterGender g =
+          i.isEven ? CharacterGender.girl : CharacterGender.boy;
+      final List<String> pool = g == CharacterGender.girl ? girlNames : boyNames;
+      String fullName =
+          '${pool[_random.nextInt(pool.length)]} ${surnames[_random.nextInt(surnames.length)]}';
+      while (!used.add(fullName)) {
+        fullName =
+            '${pool[_random.nextInt(pool.length)]} ${surnames[_random.nextInt(surnames.length)]}';
+      }
+      final int candAge = (_age - 3 + _random.nextInt(10)).clamp(16, 55);
+      final bool isSoulmate = _random.nextInt(100) < 22;
+      final int compat = isSoulmate
+          ? (91 + _random.nextInt(9))
+          : (48 + _random.nextInt(40));
+      final _FamilyMember person = _FamilyMember(
+        name: fullName,
+        relation: g == CharacterGender.girl ? 'Girlfriend' : 'Boyfriend',
+        gender: g,
+        age: candAge,
+        bond: compat,
+        isSoulmate: isSoulmate,
+      );
+      _assignRandomFinances(person);
+      matches.add((
+        person: person,
+        job: jobs[_random.nextInt(jobs.length)],
+        compatibility: compat,
+      ));
+    }
+
+    final _FamilyMember? spouse = _currentSpouse;
+
+    _showActionSheet(
+      title: 'Love & Dating',
+      subtitle: spouse != null
+          ? '⚠️ MARRIED to ${spouse.name} — Adultery is ILLEGAL! Getting caught = Divorce, 50/50 Money Split & Jail!'
+          : 'Find your Soulmate! Check each match\'s Cash, Debt & Property before dating!',
+      icon: Icons.favorite_rounded,
+      accentColor: const Color(0xFFFF85C0),
+      onBack: fromBond ? _openBondSheet : _openCareerLifestyleCategorySheet,
+      children: [
+        _SheetActionTile(
+          icon: Icons.refresh_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Browse New Matches',
+          subtitle: 'Refresh dating profiles to look for a Soulmate',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openDatingSheet(fromBond: fromBond);
+          },
+        ),
+        ...matches.map((m) {
+          final _FamilyMember p = m.person;
+          final bool alreadyKnown = _family.any((f) => f.name == p.name);
+          final Color accent = p.isSoulmate
+              ? const Color(0xFFFFD166)
+              : const Color(0xFFFF85C0);
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Material(
+              color: AppTheme.deepNight.withValues(alpha: 0.68),
+              borderRadius: BorderRadius.circular(16),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: alreadyKnown
+                    ? null
+                    : () {
+                        _playTap();
+                        Navigator.of(context).pop();
+                        _openDatingCandidateActions(
+                          person: p,
+                          job: m.job,
+                          compatibility: m.compatibility,
+                          fromBond: fromBond,
+                        );
+                      },
+                child: Container(
+                  padding: const EdgeInsets.all(13),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: accent.withValues(alpha: p.isSoulmate ? 0.75 : 0.35),
+                      width: p.isSoulmate ? 1.5 : 1.0,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      CharacterAvatar(
+                        gender: p.gender,
+                        age: p.age,
+                        size: 46,
+                        seed: p.name.hashCode,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    p.name,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppTheme.softWhite,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                if (p.isSoulmate)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(6),
+                                      color: const Color(0xFFFFD166)
+                                          .withValues(alpha: 0.22),
+                                      border: Border.all(
+                                        color: const Color(0xFFFFD166),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      AppStrings.t('✨ SOULMATE'),
+                                      style: const TextStyle(
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w900,
+                                        color: Color(0xFFFFD166),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              AppStrings.t(
+                                'Age ${p.age} • ${m.job} • Match ${m.compatibility}%',
+                              ),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppTheme.mutedText,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              AppStrings.t(
+                                'Cash ${_formatCash(p.netCash)} • Debt ${p.debt > 0 ? '-${_formatCash(p.debt)}' : '\$0'} • ${p.propertyName != null ? '${p.propertyName} (${_formatCash(p.propertyValue)})' : 'Renting'}',
+                              ),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: p.debt > p.netCash
+                                    ? AppTheme.exitCoral
+                                    : const Color(0xFF5CF2C7),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(Icons.chevron_right_rounded, color: accent),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  void _openDatingCandidateActions({
+    required _FamilyMember person,
+    required String job,
+    required int compatibility,
+    required bool fromBond,
+  }) {
+    final _FamilyMember? spouse = _currentSpouse;
+    final String partnerTitle =
+        person.gender == CharacterGender.girl ? 'Girlfriend' : 'Boyfriend';
+
+    _showActionSheet(
+      title: '${person.name}${person.isSoulmate ? ' ✨' : ''}',
+      subtitle:
+          'Age ${person.age} • $job • Match $compatibility% • Net Worth: ${_formatCash(person.totalNetWorth)}',
+      icon: Icons.favorite_rounded,
+      accentColor:
+          person.isSoulmate ? const Color(0xFFFFD166) : const Color(0xFFFF85C0),
+      leadingWidget: CharacterAvatar(
+        gender: person.gender,
+        age: person.age,
+        size: 38,
+        seed: person.name.hashCode,
+      ),
+      onBack: () => _openDatingSheet(fromBond: fromBond),
+      children: [
+        Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            color: AppTheme.deepNight.withValues(alpha: 0.72),
+            border: Border.all(color: Colors.white12),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                AppStrings.t('FINANCIAL & ASSET PROFILE'),
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.accentCyan,
+                  letterSpacing: 1.1,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                AppStrings.t(
+                  'Cash: ${_formatCash(person.netCash)}   •   Debt: ${person.debt > 0 ? '-${_formatCash(person.debt)}' : '\$0'}',
+                ),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: person.debt > person.netCash
+                      ? AppTheme.exitCoral
+                      : const Color(0xFF5CF2C7),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                AppStrings.t(
+                  'Property: ${person.propertyName != null ? '${person.propertyName} (${_formatCash(person.propertyValue)})' : 'None (Renting)'}',
+                ),
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.softWhite,
+                ),
+              ),
+              if (spouse != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  AppStrings.t(
+                    '⚠️ ADULTERY WARNING: Married to ${spouse.name}! 40% chance of getting caught → Divorce, 50/50 Money Split & Jail!',
+                  ),
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.exitCoral,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        _SheetActionTile(
+          icon: Icons.favorite_rounded,
+          color: person.isSoulmate
+              ? const Color(0xFFFFD166)
+              : const Color(0xFFFF85C0),
+          title: spouse != null
+              ? 'Secret Affair: Date ${person.name} (Illegal!)'
+              : 'Ask ${person.name} to Be Your $partnerTitle',
+          costText: '\$100${spouse != null ? ' • 40% Adultery Arrest Risk!' : ''}',
+          effectText: person.isSoulmate
+              ? '✨ Soulmate Bond! Huge happiness & -15 Stress!'
+              : 'Start dating & add to Bonds (Marriage & Baby available!)',
+          subtitle: _cash < 100 ? 'Not enough cash' : '',
+          enabled: _cash >= 100,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() => _cash -= 100);
+
+            if (spouse != null) {
+              final bool caught = _checkAndTriggerAdultery(
+                loverName: person.name,
+                caughtChancePercent: 40,
+              );
+              if (caught) return;
+            }
+
+            final int chance =
+                (compatibility + (_isActiveRoyal ? 12 : 0)).clamp(35, 98);
+            if (_random.nextInt(100) < chance) {
+              person.relation = partnerTitle;
+              person.bond = (compatibility + 8).clamp(60, 100);
+              setState(() => _family.add(person));
+              _applyChanges(
+                health: person.isSoulmate ? 5 : 3,
+                stress: person.isSoulmate ? -15 : -8,
+                title: person.isSoulmate
+                    ? '✨ Found Your Soulmate: ${person.name}!'
+                    : 'Started Dating ${person.name}!',
+                detail: spouse != null
+                    ? 'You secretly started an affair with ${person.name} behind ${spouse.name}\'s back! (Not caught this time!)'
+                    : person.isSoulmate
+                        ? 'An instant soul-deep connection! ${person.name} is your Soulmate ($partnerTitle, Net Worth ${_formatCash(person.totalNetWorth)}). (-15 Stress)'
+                        : 'Your date went great! ${person.name} is now your $partnerTitle (Net Worth ${_formatCash(person.totalNetWorth)}). (-8 Stress)',
+                accentColor: person.isSoulmate
+                    ? const Color(0xFFFFD166)
+                    : const Color(0xFFFF85C0),
+              );
+            } else {
+              _applyChanges(
+                stress: 4,
+                title: '${person.name} Declined',
+                detail:
+                    '${person.name} thanked you for dinner but didn\'t feel the spark ($chance% chance). (+4 Stress)',
+                accentColor: AppTheme.mutedText,
+              );
+            }
           },
         ),
       ],
@@ -7280,27 +7846,35 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           onTap: () {
             _playTap(ButtonSoundType.primary);
             Navigator.of(context).pop();
+            if (_currentSpouse != null) {
+              setState(() => _cash -= 120);
+              final bool caught = _checkAndTriggerAdultery(
+                loverName: name,
+                caughtChancePercent: 40,
+              );
+              if (caught) return;
+              setState(() => _cash += 120);
+            }
             final int chance =
                 (chemistry + (_stats.wealth ~/ 5) + (_isActiveRoyal ? 15 : 0))
                     .clamp(25, 95);
             if (_random.nextInt(100) < chance) {
-              setState(() {
-                _family.add(
-                  _FamilyMember(
-                    name: name,
-                    relation: partnerTitle,
-                    gender: gender,
-                    age: age,
-                    bond: (chemistry + 15).clamp(55, 98),
-                  ),
-                );
-              });
+              final _FamilyMember created = _FamilyMember(
+                name: name,
+                relation: partnerTitle,
+                gender: gender,
+                age: age,
+                bond: (chemistry + 15).clamp(55, 98),
+              );
+              _assignRandomFinances(created);
+              setState(() => _family.add(created));
               _applyChanges(
                 cash: -120,
                 health: 3,
+                stress: -6,
                 title: 'Started Dating $name!',
                 detail:
-                    'Sparks flew on the dance floor! $name is now your $partnerTitle — open Bonds to go on dates, propose, or try for a baby!',
+                    'Sparks flew on the dance floor! $name is now your $partnerTitle (Net Worth ${_formatCash(created.totalNetWorth)}) — open Bonds to go on dates, propose, or try for a baby!',
                 accentColor: const Color(0xFFFF85C0),
               );
             } else {
@@ -7317,14 +7891,25 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         _SheetActionTile(
           icon: Icons.whatshot_rounded,
           color: AppTheme.exitCoral,
-          title: 'Hook Up / Wild Night',
-          costText: '\$80',
+          title: _currentSpouse != null
+              ? 'Hook Up / Wild Night (Adultery Risk!)'
+              : 'Hook Up / Wild Night',
+          costText: '\$80${_currentSpouse != null ? ' • 55% Caught Risk!' : ''}',
           effectText: '+3 Health • +2 Mana • 35% Pregnancy Chance!',
           subtitle: _cash < 80 ? 'Not enough cash' : '',
           enabled: _cash >= 80,
           onTap: () {
             _playTap(ButtonSoundType.primary);
             Navigator.of(context).pop();
+            if (_currentSpouse != null) {
+              setState(() => _cash -= 80);
+              final bool caught = _checkAndTriggerAdultery(
+                loverName: name,
+                caughtChancePercent: 55,
+              );
+              if (caught) return;
+              setState(() => _cash += 80);
+            }
             final bool agreed = _random.nextInt(100) < (chemistry + 18);
             if (!agreed) {
               _applyChanges(
@@ -7361,6 +7946,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                     age: age,
                     bond: (chemistry + 10).clamp(55, 95),
                   );
+                  _assignRandomFinances(created);
                   setState(() => _family.add(created));
                   return created;
                 },
@@ -7453,6 +8039,33 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             );
             Navigator.of(context).pop();
             _openDressUpSheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.favorite_border_rounded,
+          color: const Color(0xFFFF85C0),
+          title: 'Love & Dating (Find Your Soulmate)',
+          subtitle: _age < 16
+              ? 'Unlocks at Age 16 — meet matches, inspect their Cash, Debt & Property, and find your Soulmate!'
+              : _currentSpouse != null
+                  ? '⚠️ Married to ${_currentSpouse!.name} — Adultery is ILLEGAL (Risk of Divorce, 50/50 Split & Jail!)'
+                  : 'Browse matches with randomized Cash, Debt, Property & Soulmate Compatibility!',
+          enabled: _age >= 16,
+          lockLabel: _age < 16
+              ? 'Age 16+'
+              : _currentSpouse != null
+                  ? 'Adultery Risk'
+                  : null,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            _rememberActivity(
+              title: 'Love & Dating',
+              icon: Icons.favorite_border_rounded,
+              color: const Color(0xFFFF85C0),
+              action: _openDatingSheet,
+            );
+            Navigator.of(context).pop();
+            _openDatingSheet();
           },
         ),
         _SheetActionTile(
@@ -7706,14 +8319,20 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           ),
         ),
         if (vehicles.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              AppStrings.t(
-                'No vehicles owned yet — visit Dealership & Transport in Activities!',
-              ),
-              style: const TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
-            ),
+          _SheetActionTile(
+            icon: Icons.directions_car_rounded,
+            color: AppTheme.accentCyan,
+            title: 'No Vehicles Owned — Visit Dealership & Transport',
+            subtitle: _age < 16
+                ? 'Unlocks at Age 16 (or steal a car from a Neighbor\'s Garage at Age 14+!)'
+                : 'Tap to go directly to Dealership & Transport • ${_formatCash(_cash)}',
+            enabled: _age >= 16,
+            lockLabel: _age < 16 ? 'Age 16+' : null,
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              _openTransportSheet();
+            },
           )
         else
           ...vehicles.map((item) {
@@ -7749,21 +8368,17 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           ),
         ),
         if (goods.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              color: AppTheme.deepNight.withValues(alpha: 0.5),
-              border: Border.all(color: Colors.white12),
-            ),
-            child: Text(
-              AppStrings.t(
-                'No items yet — buy from Store, clear a Dungeon, or steal to fill your bag!',
-              ),
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
-            ),
+          _SheetActionTile(
+            icon: Icons.storefront_rounded,
+            color: const Color(0xFFFFD166),
+            title: 'Bag is Empty — Visit Normal Store',
+            subtitle:
+                'Tap to go straight to the Store, or raid Dungeons & Neighbors for loot!',
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              _openStoreSheet();
+            },
           )
         else
           ...goods.map((item) {
@@ -8029,6 +8644,23 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _playTap();
             Navigator.of(context).pop();
             _openWorkplaceBondsSheet(fromBond: true);
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.favorite_border_rounded,
+          color: const Color(0xFFFF85C0),
+          title: 'Love & Dating (Find Your Soulmate)',
+          subtitle: _age < 16
+              ? 'Unlocks at Age 16 — meet matches & find your Soulmate!'
+              : _currentSpouse != null
+                  ? '⚠️ Married to ${_currentSpouse!.name} — Adultery is illegal!'
+                  : 'Meet randomized matches with Cash, Debt, Property & Soulmate %',
+          enabled: _age >= 16,
+          lockLabel: _age < 16 ? 'Age 16+' : null,
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openDatingSheet(fromBond: true);
           },
         ),
         _SheetActionTile(
@@ -8584,9 +9216,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     final bool canPassThrone = _isActiveRoyal && isChild && member.age >= 18;
 
     _showActionSheet(
-      title: '${member.name} (${member.relation})',
-      subtitle:
-          '${member.gender.label} • Age ${member.age} • Bond: ${member.bond}%',
+      title:
+          '${member.name} (${member.relation})${member.isSoulmate ? ' ✨' : ''}',
+      subtitle: member.age >= 18
+          ? '${member.gender.label} • Age ${member.age} • Bond ${member.bond}% • Cash ${_formatCash(member.netCash)}${member.debt > 0 ? ' • Debt -${_formatCash(member.debt)}' : ''}${member.propertyName != null ? ' • ${member.propertyName}' : ''}'
+          : '${member.gender.label} • Age ${member.age} • Bond: ${member.bond}%',
       icon: member.gender.icon,
       leadingWidget: CharacterAvatar(
         gender: member.gender,
@@ -8622,13 +9256,16 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             title: 'Propose Marriage',
             costText: '\$500',
             effectText:
-                'Marry ${member.name} (${member.gender == CharacterGender.girl ? 'Wife' : 'Husband'}) • +15 Bond',
-            subtitle: _cash < 500
-                ? 'Not enough cash'
-                : member.bond < 65
-                    ? 'Requires 65%+ Bond (Current: ${member.bond}%)'
-                    : '',
-            enabled: _cash >= 500 && member.bond >= 65,
+                'Marry ${member.name} (${member.gender == CharacterGender.girl ? 'Wife' : 'Husband'}) • Net Worth ${_formatCash(member.totalNetWorth)}',
+            subtitle: _currentSpouse != null
+                ? 'Already married to ${_currentSpouse!.name} — Divorce first!'
+                : _cash < 500
+                    ? 'Not enough cash'
+                    : member.bond < 65
+                        ? 'Requires 65%+ Bond (Current: ${member.bond}%)'
+                        : '',
+            enabled: _currentSpouse == null && _cash >= 500 && member.bond >= 65,
+            lockLabel: _currentSpouse != null ? 'Married' : null,
             onTap: () {
               _playTap(ButtonSoundType.primary);
               Navigator.of(context).pop();
@@ -8641,9 +9278,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               _applyChanges(
                 cash: -500,
                 health: 4,
+                stress: -10,
                 title: 'Married ${member.name}!',
                 detail:
-                    '${member.name} said YES! You celebrated a joyful wedding and ${member.name} is now your $spouseTitle!',
+                    '${member.name} said YES! You celebrated a joyful wedding and ${member.name} is now your $spouseTitle! (Their Assets: Cash ${_formatCash(member.netCash)}, Debt ${_formatCash(member.debt)}${member.propertyName != null ? ', ${member.propertyName}' : ''})',
                 accentColor: const Color(0xFFFFD166),
               );
             },
@@ -8867,22 +9505,25 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             color: const Color(0xFFFF9F68),
             title: 'Divorce ${member.name}',
             costText:
-                '${_formatCash((_cash * 0.15).round().clamp(0, 15000))} Settlement${_isActiveRoyal ? ' • -10% Approval' : ''}',
-            effectText: 'End marriage and remove ${member.name} as spouse',
+                '50/50 Combined Money Split → You keep ${_formatCash(((_cash + member.totalNetWorth) / 2).round())}${_isActiveRoyal ? ' • -10% Approval' : ''}',
+            effectText:
+                'Divides BOTH finances (Your ${_formatCash(_cash)} + Their ${_formatCash(member.totalNetWorth)}) 50/50',
             subtitle: '',
             onTap: () {
               _playTap(ButtonSoundType.danger);
               Navigator.of(context).pop();
-              final int settlement = (_cash * 0.15).round().clamp(0, 15000);
+              final int oldCash = _cash;
+              final int spouseNet = member.totalNetWorth;
+              final int eachShare = ((oldCash + spouseNet) / 2).round();
+              final int delta = eachShare - oldCash;
               setState(() => _family.remove(member));
               _applyChanges(
-                cash: -settlement,
+                cash: delta,
                 health: -4,
                 stress: 16,
                 title: 'Divorced ${member.name}',
-                detail: settlement > 0
-                    ? 'You finalized a divorce from ${member.name}, paying ${_formatCash(settlement)} in settlement. (-4 Health, +16 Stress)'
-                    : 'You finalized a divorce from ${member.name} and went your separate ways. (-4 Health, +16 Stress)',
+                detail:
+                    'You divorced ${member.name} and split BOTH of your combined finances 50/50 (Your ${_formatCash(oldCash)} + Their ${_formatCash(spouseNet)} → ${_formatCash(eachShare)} each, ${delta >= 0 ? '+' : ''}${_formatCash(delta)}). (-4 Health, +16 Stress)',
                 accentColor: const Color(0xFFFF9F68),
               );
               if (_isActiveRoyal) {

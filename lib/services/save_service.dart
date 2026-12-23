@@ -12,6 +12,11 @@ class SavedFamilyMember {
     required this.isAlive,
     required this.talkedThisYear,
     this.traitId,
+    this.netCash = 0,
+    this.debt = 0,
+    this.propertyName,
+    this.propertyValue = 0,
+    this.isSoulmate = false,
   });
 
   final String name;
@@ -22,6 +27,11 @@ class SavedFamilyMember {
   final bool isAlive;
   final bool talkedThisYear;
   final String? traitId;
+  final int netCash;
+  final int debt;
+  final String? propertyName;
+  final int propertyValue;
+  final bool isSoulmate;
 
   Map<String, dynamic> toJson() => {
         'name': name,
@@ -32,6 +42,11 @@ class SavedFamilyMember {
         'isAlive': isAlive,
         'talkedThisYear': talkedThisYear,
         'traitId': traitId,
+        'netCash': netCash,
+        'debt': debt,
+        'propertyName': propertyName,
+        'propertyValue': propertyValue,
+        'isSoulmate': isSoulmate,
       };
 
   factory SavedFamilyMember.fromJson(Map<String, dynamic> json) {
@@ -44,6 +59,11 @@ class SavedFamilyMember {
       isAlive: json['isAlive'] as bool? ?? true,
       talkedThisYear: json['talkedThisYear'] as bool? ?? false,
       traitId: json['traitId'] as String?,
+      netCash: json['netCash'] as int? ?? 0,
+      debt: json['debt'] as int? ?? 0,
+      propertyName: json['propertyName'] as String?,
+      propertyValue: json['propertyValue'] as int? ?? 0,
+      isSoulmate: json['isSoulmate'] as bool? ?? false,
     );
   }
 }
