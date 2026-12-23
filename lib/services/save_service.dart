@@ -417,7 +417,7 @@ class GameSaveData {
       powerUsedThisYear: json['powerUsedThisYear'] as bool? ?? false,
       restedThisYear: json['restedThisYear'] as bool? ?? false,
       parentsDivorced: json['parentsDivorced'] as bool? ?? false,
-      actionsLeftThisYear: json['actionsLeftThisYear'] as int? ?? 2,
+      actionsLeftThisYear: json['actionsLeftThisYear'] as int? ?? 5,
       currentJobId: json['currentJobId'] as String?,
       family: (json['family'] as List<dynamic>? ?? const [])
           .whereType<Map<String, dynamic>>()

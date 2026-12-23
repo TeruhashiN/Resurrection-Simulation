@@ -14,6 +14,7 @@ import '../widgets/character_avatar.dart';
 import '../widgets/dream_background.dart';
 import '../widgets/dungeon_raid_dialog.dart';
 import '../widgets/prison_escape_game.dart';
+import '../widgets/racing_game_dialog.dart';
 import '../widgets/royal_chess_game.dart';
 import '../widgets/steal_minigame_dialog.dart';
 import 'simulation_screen.dart';
@@ -312,7 +313,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   bool _powerUsedThisYear = false;
   bool _restedThisYear = false;
   bool _parentsDivorced = false;
-  int _actionsLeftThisYear = 2;
+  int _actionsLeftThisYear = 5;
   int _jailYearsRemaining = 0;
   String? _jailCrime;
   int _elementaryYearsDone = 0;
@@ -485,7 +486,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   _JobRole? _currentJob;
   _AcademyOption? _currentAcademy;
 
-  static const int _maxActionsPerYear = 2;
+  static const int _maxActionsPerYear = 5;
   static const int _elementaryRequiredYears = 7;
   static const int _highSchoolRequiredYears = 6;
 
@@ -3802,24 +3803,68 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   ];
 
   static const List<_StoreItem> _transportItems = [
+    // --- MOTORCYCLES ---
     _StoreItem(
-      id: 'veh_motorcycle',
-      name: 'Street Motorcycle',
-      subtitle: '+3 Wealth • +2 Skills',
-      price: 3500,
+      id: 'veh_commuter_bike',
+      name: 'Urban Commuter Bike',
+      subtitle: 'SPD 66 • HDL 82 • NTR 70 • +2 Wealth • +2 Skills',
+      price: 2800,
       minAge: 16,
       iconKey: 'bike',
       icon: Icons.two_wheeler_rounded,
       healthDelta: 0,
       intelligenceDelta: 0,
-      wealthDelta: 3,
+      wealthDelta: 2,
       skillsDelta: 2,
       powersDelta: 0,
     ),
     _StoreItem(
+      id: 'veh_motorcycle',
+      name: 'Street Motorcycle',
+      subtitle: 'SPD 76 • HDL 86 • NTR 76 • +4 Wealth • +3 Skills',
+      price: 6500,
+      minAge: 16,
+      iconKey: 'bike',
+      icon: Icons.two_wheeler_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 0,
+      wealthDelta: 4,
+      skillsDelta: 3,
+      powersDelta: 0,
+    ),
+    _StoreItem(
+      id: 'veh_superbike',
+      name: 'Carbon Superbike R1',
+      subtitle: 'SPD 88 • HDL 92 • NTR 88 • +9 Wealth • +5 Skills',
+      price: 24000,
+      minAge: 18,
+      iconKey: 'bike',
+      icon: Icons.two_wheeler_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 0,
+      wealthDelta: 9,
+      skillsDelta: 5,
+      powersDelta: 0,
+    ),
+    _StoreItem(
+      id: 'veh_hypermoto',
+      name: 'Phantom Hyper-Moto X',
+      subtitle: 'SPD 96 • HDL 95 • NTR 96 • +16 Wealth • +8 Skills',
+      price: 68000,
+      minAge: 18,
+      iconKey: 'bike',
+      icon: Icons.two_wheeler_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 0,
+      wealthDelta: 16,
+      skillsDelta: 8,
+      powersDelta: 0,
+    ),
+    // --- CARS ---
+    _StoreItem(
       id: 'veh_sedan',
       name: 'City Sedan Car',
-      subtitle: '+6 Wealth • +2 Health',
+      subtitle: 'SPD 72 • HDL 78 • NTR 70 • +6 Wealth • +2 Health',
       price: 12000,
       minAge: 16,
       iconKey: 'car',
@@ -3831,23 +3876,80 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       powersDelta: 0,
     ),
     _StoreItem(
+      id: 'veh_drift_coupe',
+      name: 'Turbo Drift Coupe',
+      subtitle: 'SPD 82 • HDL 88 • NTR 82 • +10 Wealth • +4 Skills',
+      price: 28000,
+      minAge: 16,
+      iconKey: 'car',
+      icon: Icons.directions_car_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 0,
+      wealthDelta: 10,
+      skillsDelta: 4,
+      powersDelta: 0,
+    ),
+    _StoreItem(
       id: 'veh_sports_car',
       name: 'Luxury Sports Car',
-      subtitle: '+12 Wealth • +4 Skills',
-      price: 45000,
+      subtitle: 'SPD 89 • HDL 86 • NTR 88 • +14 Wealth • +5 Skills',
+      price: 58000,
       minAge: 18,
       iconKey: 'car',
       icon: Icons.sports_score_rounded,
       healthDelta: 0,
       intelligenceDelta: 0,
-      wealthDelta: 12,
-      skillsDelta: 4,
+      wealthDelta: 14,
+      skillsDelta: 5,
+      powersDelta: 0,
+    ),
+    _StoreItem(
+      id: 'veh_apex_gt',
+      name: 'Apex GT Supercar',
+      subtitle: 'SPD 95 • HDL 92 • NTR 94 • +22 Wealth • +7 Skills',
+      price: 135000,
+      minAge: 18,
+      iconKey: 'car',
+      icon: Icons.sports_score_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 0,
+      wealthDelta: 22,
+      skillsDelta: 7,
+      powersDelta: 0,
+    ),
+    _StoreItem(
+      id: 'veh_valkyrie_v12',
+      name: 'Valkyrie Hypercar V12',
+      subtitle: 'SPD 99 • HDL 96 • NTR 99 • +32 Wealth • +10 Skills',
+      price: 280000,
+      minAge: 18,
+      iconKey: 'car',
+      icon: Icons.sports_score_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 0,
+      wealthDelta: 32,
+      skillsDelta: 10,
+      powersDelta: 0,
+    ),
+    // --- BOATS & YACHTS ---
+    _StoreItem(
+      id: 'veh_jetski',
+      name: 'Coastal Jet Ski',
+      subtitle: 'SPD 78 • HDL 90 • NTR 76 • +7 Wealth • +3 Health',
+      price: 14000,
+      minAge: 16,
+      iconKey: 'boat',
+      icon: Icons.directions_boat_rounded,
+      healthDelta: 3,
+      intelligenceDelta: 0,
+      wealthDelta: 7,
+      skillsDelta: 2,
       powersDelta: 0,
     ),
     _StoreItem(
       id: 'veh_speedboat',
       name: 'Ocean Speedboat',
-      subtitle: '+14 Wealth • +4 Health',
+      subtitle: 'SPD 88 • HDL 84 • NTR 86 • +14 Wealth • +4 Health',
       price: 65000,
       minAge: 18,
       iconKey: 'boat',
@@ -3855,13 +3957,42 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       healthDelta: 4,
       intelligenceDelta: 0,
       wealthDelta: 14,
-      skillsDelta: 0,
+      skillsDelta: 3,
       powersDelta: 0,
     ),
     _StoreItem(
+      id: 'veh_hydrofoil',
+      name: 'Hydrofoil Racing Boat',
+      subtitle: 'SPD 95 • HDL 92 • NTR 95 • +22 Wealth • +6 Skills',
+      price: 150000,
+      minAge: 18,
+      iconKey: 'boat',
+      icon: Icons.sailing_rounded,
+      healthDelta: 4,
+      intelligenceDelta: 0,
+      wealthDelta: 22,
+      skillsDelta: 6,
+      powersDelta: 0,
+    ),
+    _StoreItem(
+      id: 'veh_luxury_yacht',
+      name: 'Mega Luxury Yacht',
+      subtitle: 'SPD 98 • HDL 88 • NTR 96 • +30 Wealth • +8 Health',
+      price: 340000,
+      minAge: 18,
+      iconKey: 'boat',
+      icon: Icons.sailing_rounded,
+      healthDelta: 8,
+      intelligenceDelta: 0,
+      wealthDelta: 30,
+      skillsDelta: 4,
+      powersDelta: 0,
+    ),
+    // --- HELICOPTERS & JETS ---
+    _StoreItem(
       id: 'veh_helicopter',
       name: 'Private Helicopter',
-      subtitle: '+22 Wealth • +6 Skills',
+      subtitle: 'SPD 90 • HDL 94 • NTR 88 • +22 Wealth • +6 Skills',
       price: 180000,
       minAge: 18,
       iconKey: 'helicopter',
@@ -3873,30 +4004,30 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       powersDelta: 0,
     ),
     _StoreItem(
-      id: 'veh_luxury_yacht',
-      name: 'Mega Luxury Yacht',
-      subtitle: '+28 Wealth • +8 Health',
-      price: 320000,
-      minAge: 18,
-      iconKey: 'boat',
-      icon: Icons.sailing_rounded,
-      healthDelta: 8,
-      intelligenceDelta: 0,
-      wealthDelta: 28,
-      skillsDelta: 0,
-      powersDelta: 0,
-    ),
-    _StoreItem(
-      id: 'veh_private_jet',
-      name: 'Private Jet Plane',
-      subtitle: '+38 Wealth • +10 Skills • +8 Mana',
-      price: 650000,
+      id: 'veh_supersonic_jet',
+      name: 'Supersonic Business Jet',
+      subtitle: 'SPD 96 • HDL 90 • NTR 95 • +32 Wealth • +8 Skills',
+      price: 420000,
       minAge: 18,
       iconKey: 'jet',
       icon: Icons.airplanemode_active_rounded,
       healthDelta: 0,
       intelligenceDelta: 0,
-      wealthDelta: 38,
+      wealthDelta: 32,
+      skillsDelta: 8,
+      powersDelta: 4,
+    ),
+    _StoreItem(
+      id: 'veh_private_jet',
+      name: 'Private Jet Plane (Mach-2)',
+      subtitle: 'SPD 100 • HDL 95 • NTR 100 • +42 Wealth • +10 Skills • +8 Mana',
+      price: 720000,
+      minAge: 18,
+      iconKey: 'jet',
+      icon: Icons.airplanemode_active_rounded,
+      healthDelta: 0,
+      intelligenceDelta: 0,
+      wealthDelta: 42,
       skillsDelta: 10,
       powersDelta: 8,
     ),
@@ -5553,26 +5684,118 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     _showActionSheet(
       title: 'Dealership & Transport',
       subtitle: _age < 16
-          ? 'Buy vehicles starting at Age 16 • Balance: ${_formatCash(_cash)}'
-          : 'Cars, Boats, Helicopters & Private Jets • Balance: ${_formatCash(_cash)}',
+          ? 'Vehicles unlock at Age 16 • Balance: ${_formatCash(_cash)}'
+          : 'Choose a Showroom — each vehicle has Speed, Handling & Nitro for Racing! • ${_formatCash(_cash)}',
       icon: Icons.directions_car_rounded,
       accentColor: AppTheme.accentCyan,
-      onBack: _openActivitiesSheet,
-      children: _transportItems.map((item) {
+      onBack: _openGearMarketCategorySheet,
+      children: [
+        _SheetActionTile(
+          icon: Icons.sports_score_rounded,
+          color: const Color(0xFFFFD166),
+          title: '🏁 Grand Prix Racing League (Car • Moto • Water • Air)',
+          subtitle: _age < 16
+              ? 'Unlocks at Age 16 — race owned or stolen vehicles!'
+              : 'Enter matching vehicles into Car, Moto, Water & Air races for up to \$260,000!',
+          enabled: _age >= 16,
+          lockLabel: _age < 16 ? 'Age 16+' : null,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            _openRacingLeagueSheet(fromTransport: true);
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.directions_car_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Car Showroom (5 Models)',
+          subtitle: 'City Sedan, Drift Coupe, Sports Car, Apex GT & Valkyrie Hypercar V12',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openTransportCategoryShowroom(RaceDomain.car);
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.two_wheeler_rounded,
+          color: const Color(0xFFFF9F68),
+          title: 'Motorcycle Showroom (4 Models)',
+          subtitle: 'Commuter Bike, Street Motorcycle, Carbon Superbike R1 & Hyper-Moto X',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openTransportCategoryShowroom(RaceDomain.moto);
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.sailing_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Boats & Yachts Marina (4 Models)',
+          subtitle: 'Coastal Jet Ski, Ocean Speedboat, Hydrofoil Racer & Mega Luxury Yacht',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openTransportCategoryShowroom(RaceDomain.water);
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.airplanemode_active_rounded,
+          color: const Color(0xFFFF6EC7),
+          title: 'Aviation Hangar: Helicopters & Jets (3 Models)',
+          subtitle: 'Private Helicopter, Supersonic Business Jet & Private Jet Plane (Mach-2)',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openTransportCategoryShowroom(RaceDomain.air);
+          },
+        ),
+      ],
+    );
+  }
+
+  void _openTransportCategoryShowroom(
+    RaceDomain domain, {
+    bool fromRacing = false,
+  }) {
+    final List<_StoreItem> items = _transportItems.where((item) {
+      return switch (domain) {
+        RaceDomain.moto => item.iconKey == 'bike',
+        RaceDomain.car => item.iconKey == 'car',
+        RaceDomain.water => item.iconKey == 'boat',
+        RaceDomain.air =>
+          item.iconKey == 'helicopter' || item.iconKey == 'jet',
+      };
+    }).toList();
+
+    final String title = switch (domain) {
+      RaceDomain.car => 'Car Showroom',
+      RaceDomain.moto => 'Motorcycle Showroom',
+      RaceDomain.water => 'Boats & Yachts Marina',
+      RaceDomain.air => 'Aviation Hangar (Air)',
+    };
+
+    _showActionSheet(
+      title: title,
+      subtitle:
+          'Eligible for ${domain.title} • Balance: ${_formatCash(_cash)}',
+      icon: domain.icon,
+      accentColor: domain.color,
+      onBack: fromRacing ? _openRacingLeagueSheet : _openTransportSheet,
+      children: items.map((item) {
         final bool meetsAge = _age >= item.minAge;
         final bool canAfford = _cash >= item.price;
         final bool enabled = meetsAge && canAfford;
 
         return _SheetActionTile(
           icon: item.icon,
-          color: enabled ? AppTheme.accentCyan : AppTheme.mutedText,
+          color: enabled ? domain.color : AppTheme.mutedText,
           title: item.name,
           costText: _formatCash(item.price),
           effectText: item.subtitle,
           subtitle: !meetsAge
               ? 'Unlocks at Age ${item.minAge}'
               : canAfford
-                  ? 'Stored in Vehicles & Transport (Resale 72%)'
+                  ? 'Raceable in ${domain.shortLabel} League • Resale 72%'
                   : 'Not enough cash',
           enabled: enabled,
           lockLabel: meetsAge ? null : 'Age ${item.minAge}+',
@@ -5584,7 +5807,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 _InventoryItem(
                   id: item.id,
                   name: item.name,
-                  description: 'Vehicle • ${item.subtitle}',
+                  description: '${domain.shortLabel} Vehicle • ${item.subtitle}',
                   category: 'Vehicle',
                   iconKey: item.iconKey,
                   sellValue: (item.price * 0.72).round(),
@@ -5602,12 +5825,376 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               title: 'Purchased ${item.name}',
               detail:
                   'Bought ${item.name} for ${_formatCash(item.price)} and parked it in Vehicles & Transport! (${item.subtitle})',
-              accentColor: AppTheme.accentCyan,
+              accentColor: domain.color,
             );
           },
         );
       }).toList(),
     );
+  }
+
+  RaceDomain _raceDomainForVehicle(_InventoryItem item) {
+    final String lower = item.name.toLowerCase();
+    if (item.iconKey == 'boat' ||
+        lower.contains('boat') ||
+        lower.contains('yacht') ||
+        lower.contains('jet ski') ||
+        lower.contains('hydrofoil')) {
+      return RaceDomain.water;
+    }
+    if (item.iconKey == 'helicopter' ||
+        item.iconKey == 'jet' ||
+        lower.contains('helicopter') ||
+        lower.contains('jet') ||
+        lower.contains('plane')) {
+      return RaceDomain.air;
+    }
+    if (item.iconKey == 'bike' ||
+        lower.contains('motorcycle') ||
+        lower.contains('moped') ||
+        lower.contains('bike') ||
+        lower.contains('moto') ||
+        lower.contains('scooter')) {
+      return RaceDomain.moto;
+    }
+    return RaceDomain.car;
+  }
+
+  ({int speed, int handling, int nitro}) _vehiclePerformance(_InventoryItem item) {
+    final String lower = item.name.toLowerCase();
+    if (lower.contains('mach-2') || lower.contains('private jet')) {
+      return (speed: 100, handling: 95, nitro: 100);
+    }
+    if (lower.contains('valkyrie')) return (speed: 99, handling: 96, nitro: 99);
+    if (lower.contains('hyperion')) return (speed: 97, handling: 93, nitro: 96);
+    if (lower.contains('mega luxury yacht')) {
+      return (speed: 98, handling: 88, nitro: 96);
+    }
+    if (lower.contains('supersonic')) return (speed: 96, handling: 90, nitro: 95);
+    if (lower.contains('hyper-moto')) return (speed: 96, handling: 95, nitro: 96);
+    if (lower.contains('apex gt')) return (speed: 95, handling: 92, nitro: 94);
+    if (lower.contains('hydrofoil')) return (speed: 95, handling: 92, nitro: 95);
+    if (lower.contains('twin-turbo')) return (speed: 92, handling: 90, nitro: 91);
+    if (lower.contains('helicopter')) return (speed: 90, handling: 94, nitro: 88);
+    if (lower.contains('sports car')) return (speed: 89, handling: 86, nitro: 88);
+    if (lower.contains('superbike')) return (speed: 88, handling: 92, nitro: 88);
+    if (lower.contains('speedboat')) return (speed: 88, handling: 84, nitro: 86);
+    if (lower.contains('executive suv')) {
+      return (speed: 83, handling: 80, nitro: 82);
+    }
+    if (lower.contains('drift coupe')) return (speed: 82, handling: 88, nitro: 82);
+    if (lower.contains('custom street motorcycle')) {
+      return (speed: 84, handling: 90, nitro: 84);
+    }
+    if (lower.contains('jet ski')) return (speed: 78, handling: 90, nitro: 76);
+    if (lower.contains('street motorcycle')) {
+      return (speed: 76, handling: 86, nitro: 76);
+    }
+    if (lower.contains('sedan')) return (speed: 72, handling: 78, nitro: 70);
+    if (lower.contains('commuter bike')) {
+      return (speed: 66, handling: 82, nitro: 70);
+    }
+    if (lower.contains('moped')) return (speed: 62, handling: 84, nitro: 64);
+    // Fallback scaling by sellValue
+    if (item.sellValue >= 200000) return (speed: 97, handling: 92, nitro: 95);
+    if (item.sellValue >= 60000) return (speed: 90, handling: 88, nitro: 88);
+    if (item.sellValue >= 15000) return (speed: 82, handling: 84, nitro: 80);
+    return (speed: 72, handling: 78, nitro: 72);
+  }
+
+  int _speedRatingForVehicle(_InventoryItem item) =>
+      _vehiclePerformance(item).speed;
+
+  int _raceEntryFee(RaceDomain domain) => switch (domain) {
+        RaceDomain.moto => 500,
+        RaceDomain.car => 800,
+        RaceDomain.water => 2500,
+        RaceDomain.air => 6000,
+      };
+
+  int _raceFirstPrize(RaceDomain domain, _InventoryItem vehicle) {
+    final int spd = _speedRatingForVehicle(vehicle);
+    return switch (domain) {
+      RaceDomain.moto => spd >= 94
+          ? 45000
+          : spd >= 84
+              ? 22000
+              : spd >= 74
+                  ? 11000
+                  : 6000,
+      RaceDomain.car => spd >= 96
+          ? 85000
+          : spd >= 90
+              ? 48000
+              : spd >= 82
+                  ? 24000
+                  : 9000,
+      RaceDomain.water => spd >= 96
+          ? 140000
+          : spd >= 92
+              ? 82000
+              : spd >= 85
+                  ? 48000
+                  : 28000,
+      RaceDomain.air => spd >= 98
+          ? 260000
+          : spd >= 94
+              ? 165000
+              : 85000,
+    };
+  }
+
+  void _openRacingLeagueSheet({bool fromTransport = false}) {
+    final List<_InventoryItem> allVehicles =
+        _inventory.where((i) => i.category == 'Vehicle').toList();
+    final List<_InventoryItem> carVehs = allVehicles
+        .where((v) => _raceDomainForVehicle(v) == RaceDomain.car)
+        .toList();
+    final List<_InventoryItem> motoVehs = allVehicles
+        .where((v) => _raceDomainForVehicle(v) == RaceDomain.moto)
+        .toList();
+    final List<_InventoryItem> waterVehs = allVehicles
+        .where((v) => _raceDomainForVehicle(v) == RaceDomain.water)
+        .toList();
+    final List<_InventoryItem> airVehs = allVehicles
+        .where((v) => _raceDomainForVehicle(v) == RaceDomain.air)
+        .toList();
+
+    Widget buildLeagueTile({
+      required RaceDomain domain,
+      required List<_InventoryItem> matching,
+      required String requiredLabel,
+      required String prizeRange,
+      required String fatalRisk,
+    }) {
+      final int fee = _raceEntryFee(domain);
+      return _SheetActionTile(
+        icon: domain.icon,
+        color: domain.color,
+        title: '${domain.title} [${domain.shortLabel}]',
+        costText: 'Entry ${_formatCash(fee)} • 1 Action • Crash Risk: $fatalRisk Fatal!',
+        effectText: '1st Place: $prizeRange • +4 Skills • -10 Stress',
+        subtitle: matching.isEmpty
+            ? 'Requires $requiredLabel — tap to browse ${domain.shortLabel} Showroom!'
+            : 'Matching ${domain.shortLabel}s (${matching.length}): ${matching.map((v) => v.name).join(', ')}',
+        onTap: () {
+          _playTap(ButtonSoundType.primary);
+          Navigator.of(context).pop();
+          if (matching.isEmpty) {
+            _openTransportCategoryShowroom(domain, fromRacing: true);
+          } else {
+            _openRaceVehiclePicker(
+              domain: domain,
+              vehicles: matching,
+              fromTransport: fromTransport,
+            );
+          }
+        },
+      );
+    }
+
+    _showActionSheet(
+      title: 'Grand Prix Racing League',
+      subtitle:
+          'Only matching vehicles (bought OR stolen!) can enter each league • Actions: $_actionsLeftThisYear/$_maxActionsPerYear',
+      icon: Icons.sports_score_rounded,
+      accentColor: const Color(0xFFFFD166),
+      onBack: fromTransport
+          ? _openTransportSheet
+          : _openCareerLifestyleCategorySheet,
+      children: [
+        buildLeagueTile(
+          domain: RaceDomain.car,
+          matching: carVehs,
+          requiredLabel: 'Car / Coupe / Supercar (Bought or Stolen)',
+          prizeRange: '\$9,000–\$85,000',
+          fatalRisk: '8%',
+        ),
+        buildLeagueTile(
+          domain: RaceDomain.moto,
+          matching: motoVehs,
+          requiredLabel: 'Motorcycle / Superbike / Moped',
+          prizeRange: '\$6,000–\$45,000',
+          fatalRisk: '10%',
+        ),
+        buildLeagueTile(
+          domain: RaceDomain.water,
+          matching: waterVehs,
+          requiredLabel: 'Jet Ski / Speedboat / Hydrofoil / Yacht',
+          prizeRange: '\$28,000–\$140,000',
+          fatalRisk: '10%',
+        ),
+        buildLeagueTile(
+          domain: RaceDomain.air,
+          matching: airVehs,
+          requiredLabel: 'Helicopter or Private Jet',
+          prizeRange: '\$85,000–\$260,000',
+          fatalRisk: '14%',
+        ),
+      ],
+    );
+  }
+
+  void _openRaceVehiclePicker({
+    required RaceDomain domain,
+    required List<_InventoryItem> vehicles,
+    required bool fromTransport,
+  }) {
+    final int fee = _raceEntryFee(domain);
+    final bool hasActions = _actionsLeftThisYear > 0;
+
+    _showActionSheet(
+      title: 'Select ${domain.shortLabel} • ${domain.title}',
+      subtitle:
+          'Only your matching ${domain.shortLabel} vehicles are shown • Higher SPD/HDL/NTR = Bigger Prizes!',
+      icon: domain.icon,
+      accentColor: domain.color,
+      onBack: () => _openRacingLeagueSheet(fromTransport: fromTransport),
+      children: [
+        ...vehicles.map((v) {
+          final perf = _vehiclePerformance(v);
+          final int prize = _raceFirstPrize(domain, v);
+          final bool canRace = hasActions && _cash >= fee;
+          return _SheetActionTile(
+            icon: v.icon,
+            color: domain.color,
+            title: '${v.name}  [SPD ${perf.speed} • HDL ${perf.handling} • NTR ${perf.nitro}]',
+            costText: 'Entry ${_formatCash(fee)}',
+            effectText:
+                '1st: ${_formatCash(prize)} • 2nd: ${_formatCash((prize * 0.45).round())} • 3rd: ${_formatCash((prize * 0.20).round())}',
+            subtitle: !hasActions
+                ? 'No actions left this year — tap + Age'
+                : _cash < fee
+                    ? 'Not enough cash for entry fee'
+                    : 'Avoid red hazards — crashing risks severe injury or death!',
+            enabled: canRace,
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              _launchVehicleRace(v, domain: domain);
+            },
+          );
+        }),
+        _SheetActionTile(
+          icon: Icons.storefront_rounded,
+          color: AppTheme.accentLavender,
+          title: 'Buy Faster ${domain.shortLabel} in Showroom',
+          subtitle: 'Upgrade Speed, Handling & Nitro for higher race prizes!',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openTransportCategoryShowroom(domain, fromRacing: true);
+          },
+        ),
+      ],
+    );
+  }
+
+  Future<void> _launchVehicleRace(
+    _InventoryItem vehicle, {
+    required RaceDomain domain,
+  }) async {
+    final int fee = _raceEntryFee(domain);
+    if (_actionsLeftThisYear <= 0 || _cash < fee) return;
+    final perf = _vehiclePerformance(vehicle);
+    final int firstPrize = _raceFirstPrize(domain, vehicle);
+
+    setState(() {
+      _cash -= fee;
+      _actionsLeftThisYear--;
+    });
+
+    final RaceResult? result = await showDialog<RaceResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => RacingGameDialog(
+        domain: domain,
+        vehicleName: vehicle.name,
+        vehicleIcon: vehicle.icon,
+        vehicleSpeedRating: perf.speed,
+        vehicleHandlingRating: perf.handling,
+        vehicleNitroRating: perf.nitro,
+        playerSkills: _stats.skills,
+        firstPrize: firstPrize,
+        soundEnabled: widget.settings.soundEnabled,
+      ),
+    );
+    if (!mounted || result == null) return;
+
+    if (result.crashed) {
+      final int fatalChance = switch (domain) {
+        RaceDomain.air => 14,
+        RaceDomain.moto || RaceDomain.water => 10,
+        RaceDomain.car => 8,
+      };
+      final bool isFatal = _random.nextInt(100) < fatalChance;
+      if (isFatal) {
+        _applyChanges(
+          health: -100,
+          stress: 25,
+          title: 'FATAL CRASH in ${domain.title}!',
+          detail:
+              'Catastrophic impact! After colliding with too many red hazards at top speed, your ${result.vehicleName} exploded on impact. You did not survive the crash.',
+          accentColor: AppTheme.exitCoral,
+        );
+        return;
+      }
+      final int crashDmg = 18 + _random.nextInt(11);
+      _applyChanges(
+        health: -crashDmg,
+        stress: 16,
+        title: 'Violent Crash in ${domain.title}!',
+        detail:
+            'Your ${result.vehicleName} slammed into too many red hazards and wrecked! Barely survived — lost ${_formatCash(fee)} entry fee. (-$crashDmg Health, +16 Stress)',
+        accentColor: AppTheme.exitCoral,
+      );
+    } else if (result.placement == 1) {
+      final int roughHitDmg = result.hitsTaken >= 3 ? -6 : 0;
+      _applyChanges(
+        cash: result.prizeMoney,
+        health: roughHitDmg,
+        skills: 4,
+        wealth: 2,
+        stress: -10,
+        title: '🏆 1st Place in ${domain.title}!',
+        detail:
+            'You piloted your ${result.vehicleName} to VICTORY in the ${domain.shortLabel} Grand Prix and won ${_formatCash(result.prizeMoney)}! (+4 Skills, +2 Wealth, -10 Stress${roughHitDmg < 0 ? ', $roughHitDmg Health from collisions' : ''})',
+        accentColor: const Color(0xFF5CF2C7),
+      );
+    } else if (result.placement == 2) {
+      final int roughHitDmg = result.hitsTaken >= 3 ? -6 : 0;
+      _applyChanges(
+        cash: result.prizeMoney,
+        health: roughHitDmg,
+        skills: 2,
+        stress: -4,
+        title: '🥈 2nd Place in ${domain.title}!',
+        detail:
+            'Strong finish in your ${result.vehicleName}! Earned ${_formatCash(result.prizeMoney)} runner-up prize. (+2 Skills, -4 Stress${roughHitDmg < 0 ? ', $roughHitDmg Health from collisions' : ''})',
+        accentColor: const Color(0xFFFFD166),
+      );
+    } else if (result.placement == 3) {
+      final int roughHitDmg = result.hitsTaken >= 3 ? -6 : 0;
+      _applyChanges(
+        cash: result.prizeMoney,
+        health: roughHitDmg,
+        skills: 1,
+        title: '🥉 3rd Place in ${domain.title}',
+        detail:
+            'You claimed podium 3rd in your ${result.vehicleName} and won ${_formatCash(result.prizeMoney)}. (+1 Skills${roughHitDmg < 0 ? ', $roughHitDmg Health from collisions' : ''})',
+        accentColor: AppTheme.accentCyan,
+      );
+    } else {
+      final int roughHitDmg = result.hitsTaken >= 3 ? -8 : 0;
+      _applyChanges(
+        health: roughHitDmg,
+        stress: 6,
+        title: '4th Place in ${domain.title}',
+        detail:
+            'Finished 4th in your ${result.vehicleName} — no prize money this time. Upgrade to a faster vehicle or boost Skills! (+6 Stress${roughHitDmg < 0 ? ', $roughHitDmg Health from collisions' : ''})',
+        accentColor: AppTheme.mutedText,
+      );
+    }
   }
 
   void _openPowersSheet() {
@@ -6490,6 +7077,27 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             );
             Navigator.of(context).pop();
             _openNightclubSheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.sports_score_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Grand Prix Racing (Land • Water • Air)',
+          subtitle: _age < 16
+              ? 'Unlocks at Age 16 — race owned Cars, Motorcycles, Boats, Yachts, Helicopters & Jets!'
+              : 'Race your vehicles in 3-lane arcade Grand Prix circuits for up to \$120,000!',
+          enabled: _age >= 16,
+          lockLabel: _age < 16 ? 'Age 16+' : null,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            _rememberActivity(
+              title: 'Grand Prix Racing',
+              icon: Icons.sports_score_rounded,
+              color: const Color(0xFFFFD166),
+              action: _openRacingLeagueSheet,
+            );
+            Navigator.of(context).pop();
+            _openRacingLeagueSheet();
           },
         ),
         _SheetActionTile(
@@ -8090,6 +8698,27 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           },
         ),
         _SheetActionTile(
+          icon: Icons.sports_score_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Grand Prix Racing (Land • Water • Air)',
+          subtitle: _age < 16
+              ? 'Unlocks at Age 16 — race owned Cars, Motorcycles, Boats, Yachts, Helicopters & Jets!'
+              : 'Race your vehicles in 3-lane arcade Grand Prix circuits for up to \$120,000!',
+          enabled: _age >= 16,
+          lockLabel: _age < 16 ? 'Age 16+' : null,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            _rememberActivity(
+              title: 'Grand Prix Racing',
+              icon: Icons.sports_score_rounded,
+              color: const Color(0xFFFFD166),
+              action: _openRacingLeagueSheet,
+            );
+            Navigator.of(context).pop();
+            _openRacingLeagueSheet();
+          },
+        ),
+        _SheetActionTile(
           icon: Icons.casino_rounded,
           color: const Color(0xFFFFD166),
           title: 'Starlight Slot Machine',
@@ -8418,6 +9047,32 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       accentColor: item.categoryColor,
       onBack: () => _openInventorySheet(fromActivities: fromActivities),
       children: [
+        if (item.category == 'Vehicle' && _age >= 16)
+          _SheetActionTile(
+            icon: Icons.sports_score_rounded,
+            color: const Color(0xFFFFD166),
+            title:
+                '🏁 Race ${item.name} (${_raceDomainForVehicle(item).shortLabel} League)',
+            costText:
+                'Entry ${_formatCash(_raceEntryFee(_raceDomainForVehicle(item)))} • 1 Action',
+            effectText:
+                'SPD ${_speedRatingForVehicle(item)} • 1st Place: ${_formatCash(_raceFirstPrize(_raceDomainForVehicle(item), item))}',
+            subtitle: _actionsLeftThisYear <= 0
+                ? 'No actions left this year — tap + Age'
+                : _cash < _raceEntryFee(_raceDomainForVehicle(item))
+                    ? 'Not enough cash for entry fee'
+                    : 'Enter this vehicle directly into the Racing Mini-Game!',
+            enabled: _actionsLeftThisYear > 0 &&
+                _cash >= _raceEntryFee(_raceDomainForVehicle(item)),
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              _launchVehicleRace(
+                item,
+                domain: _raceDomainForVehicle(item),
+              );
+            },
+          ),
         if (item.consumable)
           _SheetActionTile(
             icon: Icons.auto_awesome_rounded,
@@ -12151,10 +12806,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                     id: itemId,
                     name: cfg.itemName,
                     description: isGarage
-                        ? 'Hotwired from ${neighbor.name}\'s Garage! Worth ${_formatCash(cfg.value)}.'
+                        ? 'Hotwired from ${neighbor.name}\'s Garage! Raceable in Grand Prix! Worth ${_formatCash(cfg.value)}.'
                         : 'Stolen from ${neighbor.name}\'s Home! Worth ${_formatCash(cfg.value)}.',
                     category: isGarage ? 'Vehicle' : 'Stolen',
-                    iconKey: isGarage ? 'watch' : 'diamond',
+                    iconKey: isGarage
+                        ? ((cfg.itemName.toLowerCase().contains('moped') ||
+                                cfg.itemName.toLowerCase().contains('motorcycle'))
+                            ? 'bike'
+                            : 'car')
+                        : 'diamond',
                     sellValue: cfg.value,
                     consumable: false,
                     wealthDelta: cfg.value >= 40000 ? 4 : 2,
@@ -13119,7 +13779,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 color: AppTheme.accentCyan,
                 title: '1. 成长与每年行动 (+ 成长)',
                 body:
-                    '你每年拥有 2 次行动机会。点击底部中央的「+ 成长」进入下一年，领取年薪与税收、恢复魔力，并触发随机世界新闻与人生事件。',
+                    '你每年拥有 5 次行动机会。点击底部中央的「+ 成长」进入下一年，领取年薪与税收、恢复魔力，并触发随机世界新闻与人生事件。',
               ),
               guideCard(
                 icon: Icons.bar_chart_rounded,
@@ -13163,7 +13823,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 color: AppTheme.accentCyan,
                 title: '1. Aging & Yearly Actions',
                 body:
-                    'You get 2 Actions each year. Tap + Age in the center dock to grow older, collect yearly income & taxes, regenerate Mana, and trigger random world events.',
+                    'You get 5 Actions each year. Tap + Age in the center dock to grow older, collect yearly income & taxes, regenerate Mana, and trigger random world events.',
               ),
               guideCard(
                 icon: Icons.bar_chart_rounded,
