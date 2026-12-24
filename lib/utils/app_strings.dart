@@ -23,7 +23,7 @@ class AppStrings {
   String get settings => isZh ? '设置' : 'Settings';
   String get exit => isZh ? '退出' : 'Exit';
   String get autoSaveFooter =>
-      isZh ? 'v1.0.0 • 已开启自动存档' : 'v1.0.0 • Auto-Save Enabled';
+      isZh ? 'v.1.3 • 已开启自动存档' : 'v.1.3 • Auto-Save Enabled';
   String get exitDialogTitle =>
       isZh ? '退出重生模拟' : 'Exit Resurrection Simulation';
   String get exitDialogBody => isZh

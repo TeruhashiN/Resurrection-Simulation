@@ -7138,7 +7138,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         })> items = [
       (
         name: 'Cafeteria Hot Meal',
-        price: 25,
+        price: 180,
         icon: Icons.lunch_dining_rounded,
         color: const Color(0xFF5CF2C7),
         effectText: '+6 Health • -4 Stress',
@@ -7151,7 +7151,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       ),
       (
         name: 'Energy Noodles & Coffee',
-        price: 60,
+        price: 420,
         icon: Icons.local_cafe_rounded,
         color: AppTheme.accentCyan,
         effectText: '+8 Health • +6 Mana • -6 Stress',
@@ -7164,7 +7164,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       ),
       (
         name: 'Prison Library Textbook',
-        price: 120,
+        price: 850,
         icon: Icons.menu_book_rounded,
         color: AppTheme.accentLavender,
         effectText: '+4 Intelligence • -4 Stress',
@@ -7177,7 +7177,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       ),
       (
         name: 'Protein Shake & Weights Pass',
-        price: 180,
+        price: 1200,
         icon: Icons.fitness_center_rounded,
         color: const Color(0xFFFFD166),
         effectText: '+8 Health • +4 Skills • +4% Respect',
@@ -7190,7 +7190,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       ),
       (
         name: 'Infirmary First-Aid Kit',
-        price: 350,
+        price: 2400,
         icon: Icons.medical_services_rounded,
         color: const Color(0xFF4ADE80),
         effectText: '+18 Health • -8 Stress',
@@ -7203,7 +7203,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       ),
       (
         name: 'Smuggled Contraband Tonic',
-        price: 650,
+        price: 4800,
         icon: Icons.science_rounded,
         color: AppTheme.exitCoral,
         effectText: '+14 Health • +12 Mana • +4 Skills (18% guard bust risk!)',
@@ -7229,7 +7229,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           color: const Color(0xFFFFD166),
           title: 'Work Canteen Kitchen Shift',
           costText: '1 Action • 4 Health',
-          effectText: '+\$140 Cash • +1 Skills • +3% Respect',
+          effectText: '+\$220 Cash • +1 Skills • +3% Respect',
           subtitle: !hasActions ? 'No actions left this year — tap + Age' : '',
           enabled: hasActions,
           onTap: () {
@@ -7240,12 +7240,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               _prisonRespect = (_prisonRespect + 3).clamp(0, 100);
             });
             _applyChanges(
-              cash: 140,
+              cash: 220,
               health: -4,
               skills: 1,
               title: 'Prison Kitchen Shift',
               detail:
-                  'You worked the hot stove in the $_jailFacilityName canteen and earned +\$140 commissary pay! (-4 Health, +1 Skills)',
+                  'You worked the hot stove in the $_jailFacilityName canteen and earned +\$220 commissary pay! (-4 Health, +1 Skills)',
               accentColor: const Color(0xFFFFD166),
             );
           },
