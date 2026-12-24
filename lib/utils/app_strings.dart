@@ -1361,6 +1361,18 @@ class AppStrings {
     'MOTO': '摩托',
     'CAR': '汽车',
     'FATAL CRASH in ': '致命车祸：',
+    'School Bonds (Graduated — Empty)': '校园羁绊（已毕业 — 空）',
+    'Finished High School — enroll in a Final Academy in School to meet new Academy Bonds':
+        '已从高中毕业 — 在学校报名终极学院后可结识新同学与导师',
+    'Graduated High School • Choose your Final Academy!':
+        '已从高中毕业 • 前往选择你的终极学院！',
+    'Graduated': '已毕业',
+    'WEAPONS, ARMOR & GRIMOIRES': '武器、防具与魔导书',
+    'No Weapons, Armor or Grimoires — Visit Armory Store':
+        '暂无武器、防具或魔导书 — 前往装备店',
+    'Manage in Skill Set Loadout (Equipped)': '在技能配置中管理（已装备）',
+    'Equip in Skill Set Loadout': '前往技能配置装备',
+    'Sold Grimoire: ': '出售了魔导书：',
     'Resumed Life': '继续人生',
     'Born as ': '诞生：',
   };

@@ -99,8 +99,8 @@ void main() {
     expect(find.text('Classes & Training'), findsOneWidget);
     expect(find.text('Age 5+'), findsNWidgets(2));
 
-    // Dismiss School sheet and open Activities Category Hub
-    await tester.tapAt(const Offset(10, 10));
+    // Dismiss full-screen School view and open Activities Category Hub
+    await tester.tap(find.byKey(const Key('sheet_close_button')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byKey(const Key('dock_activities_button')));
@@ -119,7 +119,7 @@ void main() {
     expect(find.text('Black Market'), findsOneWidget);
 
     // Dismiss Activities and open Bond to verify random family members
-    await tester.tapAt(const Offset(10, 10));
+    await tester.tap(find.byKey(const Key('sheet_close_button')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byKey(const Key('dock_bond_button')));
@@ -128,7 +128,7 @@ void main() {
     expect(find.textContaining('Bonds • Family'), findsOneWidget);
 
     // Dismiss Bond and open Powers to verify Age 8+ awakening lock
-    await tester.tapAt(const Offset(10, 10));
+    await tester.tap(find.byKey(const Key('sheet_close_button')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byKey(const Key('dock_powers_button')));

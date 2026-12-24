@@ -351,6 +351,56 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     'Director',
   ];
 
+  int get _gearHpCapBonus =>
+      (findEquipmentById(_equippedArmorId)?.hpBonus ?? 0) +
+      (findEquipmentById(_equippedRelicId)?.hpBonus ?? 0);
+
+  int get _gearMpCapBonus =>
+      (findEquipmentById(_equippedWeaponId)?.mpBonus ?? 0) +
+      (findEquipmentById(_equippedRelicId)?.mpBonus ?? 0);
+
+  int get _gearSkillCapBonus =>
+      (findEquipmentById(_equippedWeaponId)?.atkBonus ?? 0) +
+      (findEquipmentById(_equippedRelicId)?.atkBonus ?? 0);
+
+  int get _gearIntCapBonus =>
+      (findEquipmentById(_equippedRelicId)?.mpBonus ?? 0) ~/ 2;
+
+  int get _maxHealthCap => 100 + _gearHpCapBonus;
+  int get _maxPowersCap => 100 + _gearMpCapBonus;
+  int get _maxSkillsCap => 100 + _gearSkillCapBonus;
+  int get _maxIntelligenceCap => 100 + _gearIntCapBonus;
+  int get _maxWealthCap =>
+      100 +
+      (_inventory
+              .where((i) => i.category == 'Land' || i.category == 'Vehicle')
+              .length *
+          10);
+
+  void _syncEquipmentStatChange({
+    required int oldMaxHp,
+    required int oldMaxMp,
+    required int oldMaxSkills,
+    required int oldMaxInt,
+  }) {
+    final int hpDelta = _maxHealthCap - oldMaxHp;
+    final int mpDelta = _maxPowersCap - oldMaxMp;
+    final int skillDelta = _maxSkillsCap - oldMaxSkills;
+    final int intDelta = _maxIntelligenceCap - oldMaxInt;
+
+    _stats = LifeStats(
+      health: (_stats.health + (hpDelta > 0 ? hpDelta : 0))
+          .clamp(1, _maxHealthCap),
+      intelligence: (_stats.intelligence + (intDelta > 0 ? intDelta : 0))
+          .clamp(0, _maxIntelligenceCap),
+      wealth: _stats.wealth.clamp(0, _maxWealthCap),
+      skills: (_stats.skills + (skillDelta > 0 ? skillDelta : 0))
+          .clamp(0, _maxSkillsCap),
+      powers: (_stats.powers + (mpDelta > 0 ? mpDelta : 0))
+          .clamp(0, _maxPowersCap),
+    );
+  }
+
   String get _currentJobRankTitle =>
       _jobRankTitles[_jobRankLevel.clamp(0, _jobRankTitles.length - 1)];
 
@@ -376,7 +426,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     if (_isGuildMember) {
       return 'Rank ${_guildRank.replaceAll('-Rank', '')} Adventurer';
     }
-    if (_currentAcademy != null) {
+    if (_currentAcademy != null && _isCurrentlyEnrolledInSchool) {
       return switch (_currentAcademy!.id) {
         'tech_academy' => 'Cyber Tech Student',
         'arcane_academy' => 'Arcane Academy Apprentice',
@@ -495,6 +545,16 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   bool get _hasGraduatedHighSchool =>
       _elementaryYearsDone >= _elementaryRequiredYears &&
       _highSchoolYearsDone >= _highSchoolRequiredYears;
+
+  bool get _isCurrentlyEnrolledInSchool {
+    if (_age < 5 || _currentAcademy == null) return false;
+    final String id = _currentAcademy!.id;
+    if (_hasGraduatedHighSchool &&
+        (id == 'elementary_school' || id == 'high_school')) {
+      return false;
+    }
+    return true;
+  }
 
   bool get _isInJail => _jailYearsRemaining > 0;
   String get _jailFacilityName {
@@ -616,6 +676,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         member.talkedThisYear = m.talkedThisYear;
         return member;
       }).toList();
+      if (!_isCurrentlyEnrolledInSchool) {
+        _schoolPeople.removeWhere((p) => p.isAlive);
+      }
       _family = save.family.isNotEmpty
           ? save.family.map((m) {
               final member = _FamilyMember(
@@ -1103,8 +1166,13 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     );
   }
 
+  int get _ownedGrimoireCount =>
+      kGrimoireStoreSkills.where((s) => _ownedSkillIds.contains(s.id)).length;
+
   int get _totalInventoryCount =>
-      _inventory.fold<int>(0, (sum, item) => sum + item.quantity);
+      _inventory.fold<int>(0, (sum, item) => sum + item.quantity) +
+      _ownedEquipmentIds.length +
+      _ownedGrimoireCount;
 
   void _addInventoryItem(_InventoryItem newItem) {
     final int existingIdx = _inventory.indexWhere((i) => i.id == newItem.id);
@@ -1138,11 +1206,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     setState(() {
       _stress = (_stress + stress).clamp(0, 100);
       _stats = LifeStats(
-        health: (_stats.health + health).clamp(0, 100),
-        intelligence: (_stats.intelligence + intelligence).clamp(0, 100),
-        wealth: (_stats.wealth + wealth).clamp(0, 100),
-        skills: (_stats.skills + skills).clamp(0, 100),
-        powers: (_stats.powers + powers).clamp(0, 100),
+        health: (_stats.health + health).clamp(0, _maxHealthCap),
+        intelligence:
+            (_stats.intelligence + intelligence).clamp(0, _maxIntelligenceCap),
+        wealth: (_stats.wealth + wealth).clamp(0, _maxWealthCap),
+        skills: (_stats.skills + skills).clamp(0, _maxSkillsCap),
+        powers: (_stats.powers + powers).clamp(0, _maxPowersCap),
       );
       _cash = (_cash + cash).clamp(-999999999, 999999999);
       _logs.add(
@@ -1308,6 +1377,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           }
           _highSchoolYearsDone++;
           if (_highSchoolYearsDone == _highSchoolRequiredYears) {
+            _schoolPeople.removeWhere((p) => p.isAlive);
             schoolProgressNote =
                 'Graduated High School! Open School to choose your Final Academy for Skills & Future Work.';
           }
@@ -1458,11 +1528,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 prisonHealthDrain +
                 stressHealthDelta +
                 natHealth)
-            .clamp(0, 100),
-        intelligence: (_stats.intelligence + natInt).clamp(0, 100),
-        wealth: (_stats.wealth + natWealth).clamp(0, 100),
-        skills: (_stats.skills + natSkills).clamp(0, 100),
-        powers: (_stats.powers + manaRegen).clamp(0, 100),
+            .clamp(0, _maxHealthCap),
+        intelligence:
+            (_stats.intelligence + natInt).clamp(0, _maxIntelligenceCap),
+        wealth: (_stats.wealth + natWealth).clamp(0, _maxWealthCap),
+        skills: (_stats.skills + natSkills).clamp(0, _maxSkillsCap),
+        powers: (_stats.powers + manaRegen).clamp(0, _maxPowersCap),
       );
 
       final List<String> driftParts = [];
@@ -1556,7 +1627,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _cash -= bill;
             _stress = (_stress + 14).clamp(0, 100);
             _stats = LifeStats(
-              health: (_stats.health - 10).clamp(0, 100),
+              health: (_stats.health - 10).clamp(0, _maxHealthCap),
               intelligence: _stats.intelligence,
               wealth: _stats.wealth,
               skills: _stats.skills,
@@ -1576,7 +1647,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             // 1% Unexpected Accident
             _stress = (_stress + 15).clamp(0, 100);
             _stats = LifeStats(
-              health: (_stats.health - 15).clamp(0, 100),
+              health: (_stats.health - 15).clamp(0, _maxHealthCap),
               intelligence: _stats.intelligence,
               wealth: _stats.wealth,
               skills: _stats.skills,
@@ -1611,7 +1682,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _stats = LifeStats(
               health: _stats.health,
               intelligence: _stats.intelligence,
-              wealth: (_stats.wealth + 1).clamp(0, 100),
+              wealth: (_stats.wealth + 1).clamp(0, _maxWealthCap),
               skills: _stats.skills,
               powers: _stats.powers,
             );
@@ -3316,7 +3387,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'store_herbal_tea',
       name: 'Fresh Herbal Tea',
       subtitle: '+2 Health',
-      price: 75,
+      price: 250,
       minAge: 6,
       iconKey: 'healing',
       icon: Icons.local_cafe_rounded,
@@ -3330,7 +3401,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'store_herb_kit',
       name: 'Bandage & Herb Kit',
       subtitle: '+4 Health',
-      price: 180,
+      price: 650,
       minAge: 6,
       iconKey: 'healing',
       icon: Icons.medical_services_rounded,
@@ -3344,7 +3415,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'store_vitamin_tonic',
       name: 'Vitamin & Tonic Pack',
       subtitle: '+6 Health • +2 Mana',
-      price: 320,
+      price: 1400,
       minAge: 6,
       iconKey: 'healing',
       icon: Icons.vaccines_rounded,
@@ -3358,7 +3429,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'store_vitality_elixir',
       name: 'Vitality Elixir',
       subtitle: '+8 Health',
-      price: 450,
+      price: 2200,
       minAge: 6,
       iconKey: 'healing',
       icon: Icons.healing_rounded,
@@ -3372,7 +3443,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'store_apothecary_salve',
       name: 'Royal Apothecary Salve',
       subtitle: '+14 Health',
-      price: 950,
+      price: 4800,
       minAge: 10,
       iconKey: 'healing',
       icon: Icons.health_and_safety_rounded,
@@ -3388,7 +3459,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'store_mana_dust',
       name: 'Mana Dust Pouch',
       subtitle: '+10 Mana (Powers)',
-      price: 350,
+      price: 1800,
       minAge: 8,
       iconKey: 'bolt',
       icon: Icons.auto_awesome_rounded,
@@ -3402,7 +3473,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'store_runic_crystal',
       name: 'Runic Mana Crystal',
       subtitle: '+15 Mana (Powers)',
-      price: 750,
+      price: 3800,
       minAge: 10,
       iconKey: 'bolt',
       icon: Icons.diamond_outlined,
@@ -3416,7 +3487,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'store_aether_core',
       name: 'Aether Power Core',
       subtitle: '+18 Mana (Powers)',
-      price: 1200,
+      price: 6500,
       minAge: 12,
       iconKey: 'bolt',
       icon: Icons.bolt_rounded,
@@ -3432,7 +3503,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'store_study_guide',
       name: 'Pocket Study Guide',
       subtitle: '+3 Intelligence',
-      price: 220,
+      price: 950,
       minAge: 6,
       iconKey: 'book',
       icon: Icons.book_rounded,
@@ -3446,7 +3517,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'store_survival_manual',
       name: 'Street Survival Manual',
       subtitle: '+4 Skills',
-      price: 300,
+      price: 1400,
       minAge: 6,
       iconKey: 'book',
       icon: Icons.hiking_rounded,
@@ -3460,7 +3531,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'store_training_bracers',
       name: 'Weighted Training Bracers',
       subtitle: '+6 Skills • +2 Health',
-      price: 680,
+      price: 3500,
       minAge: 10,
       iconKey: 'blade',
       icon: Icons.fitness_center_rounded,
@@ -3474,7 +3545,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'store_encyclopedia',
       name: 'Scholar\'s Encyclopedia',
       subtitle: '+7 Intelligence • +2 Skills',
-      price: 850,
+      price: 4800,
       minAge: 10,
       iconKey: 'book',
       icon: Icons.library_books_rounded,
@@ -3488,7 +3559,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'store_ancient_grimoire',
       name: 'Ancient Grimoire',
       subtitle: '+6 Intelligence • +3 Skills • +4 Mana',
-      price: 1100,
+      price: 9500,
       minAge: 12,
       iconKey: 'book',
       icon: Icons.auto_stories_rounded,
@@ -3504,7 +3575,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'store_silver_watch',
       name: 'Silver Pocket Watch',
       subtitle: '+4 Wealth',
-      price: 600,
+      price: 3200,
       minAge: 10,
       iconKey: 'watch',
       icon: Icons.watch_rounded,
@@ -3518,7 +3589,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'store_designer_suit',
       name: 'Tailored Designer Suit',
       subtitle: '+6 Wealth • +3 Skills',
-      price: 1400,
+      price: 11000,
       minAge: 14,
       iconKey: 'watch',
       icon: Icons.checkroom_rounded,
@@ -3532,7 +3603,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'store_investment_deed',
       name: 'Rare Investment Deed',
       subtitle: '+10 Wealth',
-      price: 2500,
+      price: 28000,
       minAge: 18,
       iconKey: 'diamond',
       icon: Icons.diamond_rounded,
@@ -3549,7 +3620,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'bm_shadow_daggers',
       name: 'Shadow Dagger Set',
       subtitle: '+9 Skills • +2 Health',
-      price: 1500,
+      price: 25000,
       minAge: 12,
       iconKey: 'blade',
       icon: Icons.sports_martial_arts_rounded,
@@ -3563,7 +3634,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'bm_phoenix_tear',
       name: 'Phoenix Tear Vial',
       subtitle: '+18 Health • +5 Mana',
-      price: 1800,
+      price: 38000,
       minAge: 12,
       iconKey: 'healing',
       icon: Icons.local_fire_department_rounded,
@@ -3577,7 +3648,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'bm_crypto_ledger',
       name: 'Encrypted Crypto Ledger',
       subtitle: '+7 Wealth • +4 Intelligence',
-      price: 1900,
+      price: 52000,
       minAge: 14,
       iconKey: 'diamond',
       icon: Icons.currency_bitcoin_rounded,
@@ -3591,7 +3662,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'bm_crystal_staff',
       name: 'Crystal Staff Fragment',
       subtitle: '+22 Mana • +4 Intelligence',
-      price: 2400,
+      price: 68000,
       minAge: 14,
       iconKey: 'wand',
       icon: Icons.auto_fix_high_rounded,
@@ -3605,7 +3676,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'bm_neural_chip',
       name: 'Quantum Neural Chip',
       subtitle: '+12 Intelligence • +5 Skills',
-      price: 3000,
+      price: 88000,
       minAge: 14,
       iconKey: 'bolt',
       icon: Icons.memory_rounded,
@@ -3619,7 +3690,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'bm_void_orb',
       name: 'Void Resonator Orb',
       subtitle: '+30 Mana • +6 Skills',
-      price: 4200,
+      price: 115000,
       minAge: 16,
       iconKey: 'bolt',
       icon: Icons.blur_on_rounded,
@@ -3633,7 +3704,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'bm_tactician_codex',
       name: 'Master Tactician\'s Codex',
       subtitle: '+10 Intelligence • +12 Skills',
-      price: 4800,
+      price: 140000,
       minAge: 16,
       iconKey: 'book',
       icon: Icons.psychology_rounded,
@@ -3647,7 +3718,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'bm_immortal_nectar',
       name: 'Immortal Nectar',
       subtitle: '+30 Health • +10 Mana',
-      price: 5000,
+      price: 175000,
       minAge: 18,
       iconKey: 'healing',
       icon: Icons.favorite_rounded,
@@ -3661,7 +3732,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'bm_blood_ruby',
       name: 'Royal Blood Ruby',
       subtitle: '+14 Wealth • +8 Mana',
-      price: 5800,
+      price: 210000,
       minAge: 18,
       iconKey: 'diamond',
       icon: Icons.hexagon_rounded,
@@ -3675,7 +3746,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'bm_archmage_grimoire',
       name: 'Archmage\'s Grimoire',
       subtitle: '+35 Mana • +10 Intelligence',
-      price: 7500,
+      price: 265000,
       minAge: 18,
       iconKey: 'book',
       icon: Icons.menu_book_rounded,
@@ -3689,7 +3760,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'bm_phantom_cloak',
       name: 'Phantom Assassin\'s Cloak',
       subtitle: '+16 Skills • +15 Mana • +6 Health',
-      price: 9500,
+      price: 330000,
       minAge: 18,
       iconKey: 'blade',
       icon: Icons.visibility_off_rounded,
@@ -3703,7 +3774,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       id: 'bm_black_crown',
       name: 'Forbidden Black Market Crown',
       subtitle: '+18 Wealth • +10 Skills • +15 Mana',
-      price: 12000,
+      price: 450000,
       minAge: 18,
       iconKey: 'crown',
       icon: Icons.workspace_premium_rounded,
@@ -4078,7 +4149,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       careerBonusSummary: '+25% pay & +12% scheme on Sanctuary & Corporate jobs',
       boostedJobIds: ['sanctuary_director', 'corporate_aide'],
       minAge: 18,
-      tuition: 300,
+      tuition: 4500,
       principalTitle: 'Archmage Principal',
       teacherTitle: 'Spellcraft Master',
       studentTitle: 'Apprentice Mage',
@@ -4096,7 +4167,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       careerBonusSummary: '+25% pay & +12% scheme on Computer Systems job',
       boostedJobIds: ['computer_systems'],
       minAge: 18,
-      tuition: 300,
+      tuition: 4500,
       principalTitle: 'Tech Dean',
       teacherTitle: 'Cyber Professor',
       studentTitle: 'Tech Prodigy',
@@ -4114,7 +4185,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       careerBonusSummary: '+25% pay on Underground Broker & +10 Dungeon combat',
       boostedJobIds: ['underground_broker'],
       minAge: 18,
-      tuition: 300,
+      tuition: 4500,
       principalTitle: 'Grandmaster',
       teacherTitle: 'Combat Instructor',
       studentTitle: 'Combat Cadet',
@@ -4132,7 +4203,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       careerBonusSummary: '+25% pay & +12% scheme on Royal Court & Executive jobs',
       boostedJobIds: ['court_advisor', 'corporate_aide'],
       minAge: 18,
-      tuition: 300,
+      tuition: 4500,
       principalTitle: 'Chancellor',
       teacherTitle: 'Court Mentor',
       studentTitle: 'Noble Scholar',
@@ -4366,7 +4437,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           title: 'Education & Campus',
           subtitle: _age < 5
               ? 'Unlocks at Age 5 • School Bonds & Final Academy selection'
-              : 'School Bonds (${_schoolPeople.length}) & Choose Final Academy',
+              : _isCurrentlyEnrolledInSchool
+                  ? 'School Bonds (${_schoolPeople.where((p) => p.isAlive).length}) & Choose Final Academy'
+                  : 'Graduated High School • Choose your Final Academy!',
           enabled: _age >= 5,
           lockLabel: _age < 5 ? 'Age 5+' : null,
           onTap: () {
@@ -4403,11 +4476,13 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       accentColor: AppTheme.accentLavender,
       onBack: _openSchoolSheet,
       children: [
-        if (_age >= 5 && _schoolPeople.isNotEmpty)
+        if (_isCurrentlyEnrolledInSchool &&
+            _schoolPeople.any((p) => p.isAlive))
           _SheetActionTile(
             icon: Icons.groups_2_rounded,
             color: academy?.accentColor ?? AppTheme.accentCyan,
-            title: 'School Bonds (${_schoolPeople.length})',
+            title:
+                'School Bonds (${_schoolPeople.where((p) => p.isAlive).length})',
             subtitle:
                 'Talk to your ${academy?.principalTitle ?? 'Principal'}, ${academy?.teacherTitle ?? 'Teacher'} & ${academy?.studentTitle ?? 'Students'}',
             onTap: () {
@@ -4445,9 +4520,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
   void _openSchoolClassesCategorySheet() {
     final bool hasActions = _actionsLeftThisYear > 0;
-    final bool canStudy = _age >= 5 && hasActions && _cash >= 50;
-    final bool canClub = _age >= 10 && hasActions && _cash >= 120;
-    final bool canTrainPower = _age >= 12 && hasActions && _cash >= 250;
+    final bool canStudy = _age >= 5 && hasActions && _cash >= 350;
+    final bool canClub = _age >= 10 && hasActions && _cash >= 900;
+    final bool canTrainPower = _age >= 12 && hasActions && _cash >= 2200;
     final _AcademyOption? academy = _currentAcademy;
 
     final int intGain = academy?.studyIntBonus ?? 3;
@@ -4470,11 +4545,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           icon: Icons.menu_book_rounded,
           color: AppTheme.accentCyan,
           title: 'Study Hard',
-          costText: '\$50 • 3 Health',
+          costText: '\$350 • 3 Health',
           effectText: studyEffectText,
           subtitle: !hasActions
               ? 'No actions left this year — tap + Age'
-              : _age >= 5 && _cash < 50
+              : _age >= 5 && _cash < 350
                   ? 'Not enough cash'
                   : '',
           enabled: canStudy,
@@ -4484,14 +4559,14 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             Navigator.of(context).pop();
             setState(() => _actionsLeftThisYear--);
             _applyChanges(
-              cash: -50,
+              cash: -350,
               health: -3,
               intelligence: intGain,
               skills: skillGain,
               powers: manaGain,
               title: 'Studied at ${academy?.name ?? 'School'}',
               detail:
-                  'Paid \$50 for materials and studied hard at ${academy?.name ?? 'School'}. ($studyBonusText)',
+                  'Paid \$350 for materials and studied hard at ${academy?.name ?? 'School'}. ($studyBonusText)',
               accentColor: academy?.accentColor ?? AppTheme.accentCyan,
             );
           },
@@ -4500,11 +4575,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           icon: Icons.groups_rounded,
           color: AppTheme.accentLavender,
           title: 'Join Tactics & Debate Club',
-          costText: '\$120 • 4 Health',
+          costText: '\$900 • 4 Health',
           effectText: '+4 Skills • +2 Intelligence',
           subtitle: !hasActions
               ? 'No actions left this year — tap + Age'
-              : _age >= 10 && _cash < 120
+              : _age >= 10 && _cash < 900
                   ? 'Not enough cash'
                   : '',
           enabled: canClub,
@@ -4514,13 +4589,13 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             Navigator.of(context).pop();
             setState(() => _actionsLeftThisYear--);
             _applyChanges(
-              cash: -120,
+              cash: -900,
               health: -4,
               skills: 4,
               intelligence: 2,
               title: 'Joined Tactics Club',
               detail:
-                  'Paid \$120 dues and sharpened your strategy against tough rivals. (-4 Health, +4 Skills, +2 Intelligence)',
+                  'Paid \$900 dues and sharpened your strategy against tough rivals. (-4 Health, +4 Skills, +2 Intelligence)',
               accentColor: AppTheme.accentLavender,
             );
           },
@@ -4529,11 +4604,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           icon: Icons.bolt_rounded,
           color: _origin.accentColor,
           title: 'Secret Mana Training',
-          costText: '\$250 • 5 Health',
+          costText: '\$2,200 • 5 Health',
           effectText: '+12 Mana • +2 Intelligence',
           subtitle: !hasActions
               ? 'No actions left this year — tap + Age'
-              : _age >= 12 && _cash < 250
+              : _age >= 12 && _cash < 2200
                   ? 'Not enough cash'
                   : '',
           enabled: canTrainPower,
@@ -4543,13 +4618,13 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             Navigator.of(context).pop();
             setState(() => _actionsLeftThisYear--);
             _applyChanges(
-              cash: -250,
+              cash: -2200,
               health: -5,
               powers: 12,
               intelligence: 2,
               title: 'Trained ${_origin.signaturePower.name} Mana',
               detail:
-                  'Spent \$250 on training supplies and expanded your Mana pool. (-5 Health, +12 Mana, +2 Intelligence)',
+                  'Spent \$2,200 on training supplies and expanded your Mana pool. (-5 Health, +12 Mana, +2 Intelligence)',
               accentColor: _origin.accentColor,
             );
           },
@@ -6752,7 +6827,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                       ? 'Recruit party members, rank up, or Retire to switch to a regular Job!'
                       : _currentJob != null
                           ? 'You hold a Job (${_currentJob!.title}) — Resign first to become an Adventurer!'
-                          : 'Apply to the Guild (\$150) to become an Adventurer & raid Dungeons',
+                          : 'Apply to the Guild (\$1,500) to become an Adventurer & raid Dungeons',
           enabled: _age >= 10,
           lockLabel: _age < 10
               ? 'Age 10+'
@@ -7241,6 +7316,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               _playTap(ButtonSoundType.primary);
               Navigator.of(context).pop();
               setState(() {
+                final int oldHp = _maxHealthCap;
+                final int oldMp = _maxPowersCap;
+                final int oldSk = _maxSkillsCap;
+                final int oldIn = _maxIntelligenceCap;
                 _ownedEquipmentIds.add(eq.id);
                 // Auto-equip if that slot is currently empty!
                 if (eq.slot == EquipmentSlot.weapon &&
@@ -7253,6 +7332,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                     _equippedRelicId == null) {
                   _equippedRelicId = eq.id;
                 }
+                _syncEquipmentStatChange(
+                  oldMaxHp: oldHp,
+                  oldMaxMp: oldMp,
+                  oldMaxSkills: oldSk,
+                  oldMaxInt: oldIn,
+                );
               });
               _applyChanges(
                 cash: -eq.price,
@@ -7384,9 +7469,19 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               _playTap();
               Navigator.of(context).pop();
               setState(() {
+                final int oldHp = _maxHealthCap;
+                final int oldMp = _maxPowersCap;
+                final int oldSk = _maxSkillsCap;
+                final int oldIn = _maxIntelligenceCap;
                 if (slot == EquipmentSlot.weapon) _equippedWeaponId = null;
                 if (slot == EquipmentSlot.armor) _equippedArmorId = null;
                 if (slot == EquipmentSlot.relic) _equippedRelicId = null;
+                _syncEquipmentStatChange(
+                  oldMaxHp: oldHp,
+                  oldMaxMp: oldMp,
+                  oldMaxSkills: oldSk,
+                  oldMaxInt: oldIn,
+                );
               });
               _persistSave();
               _openLoadoutSheet();
@@ -7404,9 +7499,19 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               _playTap(ButtonSoundType.primary);
               Navigator.of(context).pop();
               setState(() {
+                final int oldHp = _maxHealthCap;
+                final int oldMp = _maxPowersCap;
+                final int oldSk = _maxSkillsCap;
+                final int oldIn = _maxIntelligenceCap;
                 if (slot == EquipmentSlot.weapon) _equippedWeaponId = eq.id;
                 if (slot == EquipmentSlot.armor) _equippedArmorId = eq.id;
                 if (slot == EquipmentSlot.relic) _equippedRelicId = eq.id;
+                _syncEquipmentStatChange(
+                  oldMaxHp: oldHp,
+                  oldMaxMp: oldMp,
+                  oldMaxSkills: oldSk,
+                  oldMaxInt: oldIn,
+                );
               });
               _persistSave();
               _openLoadoutSheet();
@@ -8879,6 +8984,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         _inventory.where((i) => i.category == 'Land').toList();
     final List<_InventoryItem> vehicles =
         _inventory.where((i) => i.category == 'Vehicle').toList();
+    final List<EquipmentItem> ownedGear = kArmoryEquipment
+        .where((e) => _ownedEquipmentIds.contains(e.id))
+        .toList();
+    final List<CombatSkill> ownedGrimoires = kGrimoireStoreSkills
+        .where((s) => _ownedSkillIds.contains(s.id))
+        .toList();
     final List<_InventoryItem> goods = _inventory
         .where((i) => i.category != 'Land' && i.category != 'Vehicle')
         .toList();
@@ -8886,7 +8997,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     _showActionSheet(
       title: 'Inventory ($_totalInventoryCount)',
       subtitle:
-          'View your Land & Houses, Vehicles, Store gear, Stolen goods, and Dungeon drops.',
+          'View, equip, or sell your Land, Vehicles, Weapons, Armor, Grimoires & Dungeon loot.',
       icon: Icons.inventory_2_rounded,
       accentColor: AppTheme.accentCyan,
       onBack: fromActivities ? _openActivitiesSheet : null,
@@ -8987,6 +9098,81 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Text(
+            AppStrings.t('WEAPONS, ARMOR & GRIMOIRES'),
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.accentLavender,
+              letterSpacing: 1.4,
+            ),
+          ),
+        ),
+        if (ownedGear.isEmpty && ownedGrimoires.isEmpty)
+          _SheetActionTile(
+            icon: Icons.auto_stories_rounded,
+            color: AppTheme.accentLavender,
+            title: 'No Weapons, Armor or Grimoires — Visit Armory Store',
+            subtitle: _age < 10
+                ? 'Unlocks at Age 10 — buy or loot Dungeon gear & Grimoire skill books!'
+                : 'Tap to browse Grimoire & Armory Store • ${_formatCash(_cash)}',
+            enabled: _age >= 10,
+            lockLabel: _age < 10 ? 'Age 10+' : null,
+            onTap: () {
+              _playTap(ButtonSoundType.primary);
+              Navigator.of(context).pop();
+              _openGrimoireArmorySheet();
+            },
+          )
+        else ...[
+          ...ownedGear.map((eq) {
+            final bool isEquipped = eq.id == _equippedWeaponId ||
+                eq.id == _equippedArmorId ||
+                eq.id == _equippedRelicId;
+            final int sellPrice = (eq.price * 0.65).round();
+            return _SheetActionTile(
+              icon: eq.slot.icon,
+              color: eq.color,
+              title: isEquipped
+                  ? '${eq.name}  [${eq.rarityLabel} • EQUIPPED]'
+                  : '${eq.name}  [${eq.rarityLabel}]',
+              subtitle:
+                  '${eq.slot.label} • ${eq.statsSummary}  •  Sell: ${_formatCash(sellPrice)}',
+              onTap: () {
+                _playTap();
+                Navigator.of(context).pop();
+                _openOwnedEquipmentInventoryActions(
+                  eq,
+                  fromActivities: fromActivities,
+                );
+              },
+            );
+          }),
+          ...ownedGrimoires.map((skill) {
+            final bool isEquipped = _equippedSkillIds.contains(skill.id);
+            final int sellPrice = (skill.price * 0.65).round();
+            return _SheetActionTile(
+              icon: Icons.auto_stories_rounded,
+              color: skill.element.color,
+              title: isEquipped
+                  ? '${skill.name}  [GRIMOIRE • EQUIPPED]'
+                  : '${skill.name}  [${skill.rarityLabel} GRIMOIRE]',
+              subtitle:
+                  '${skill.element.label} • ${skill.manaCost} MP • PWR ${skill.power}  •  Sell: ${_formatCash(sellPrice)}',
+              onTap: () {
+                _playTap();
+                Navigator.of(context).pop();
+                _openOwnedGrimoireInventoryActions(
+                  skill,
+                  fromActivities: fromActivities,
+                );
+              },
+            );
+          }),
+        ],
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
             AppStrings.t('ITEMS & LOOT'),
             style: const TextStyle(
               fontSize: 11,
@@ -9029,6 +9215,158 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               },
             );
           }),
+      ],
+    );
+  }
+
+  void _openOwnedEquipmentInventoryActions(
+    EquipmentItem eq, {
+    required bool fromActivities,
+  }) {
+    final bool isEquipped = eq.id == _equippedWeaponId ||
+        eq.id == _equippedArmorId ||
+        eq.id == _equippedRelicId;
+    final int sellPrice = (eq.price * 0.65).round();
+
+    _showActionSheet(
+      title: '${eq.name} [${eq.rarityLabel}]',
+      subtitle:
+          '${eq.slot.label} • ${eq.statsSummary}${isEquipped ? ' • Currently Equipped' : ''}',
+      icon: eq.slot.icon,
+      accentColor: eq.color,
+      onBack: () => _openInventorySheet(fromActivities: fromActivities),
+      children: [
+        _SheetActionTile(
+          icon: isEquipped
+              ? Icons.remove_circle_outline_rounded
+              : Icons.check_circle_rounded,
+          color: isEquipped ? AppTheme.exitCoral : const Color(0xFF5CF2C7),
+          title: isEquipped ? 'Unequip ${eq.name}' : 'Equip ${eq.name}',
+          subtitle: isEquipped
+              ? 'Remove from your ${eq.slot.label} slot (adjusts max stat caps)'
+              : 'Wear in your ${eq.slot.label} slot (${eq.statsSummary})',
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() {
+              final int oldHp = _maxHealthCap;
+              final int oldMp = _maxPowersCap;
+              final int oldSk = _maxSkillsCap;
+              final int oldIn = _maxIntelligenceCap;
+              if (eq.slot == EquipmentSlot.weapon) {
+                _equippedWeaponId = isEquipped ? null : eq.id;
+              } else if (eq.slot == EquipmentSlot.armor) {
+                _equippedArmorId = isEquipped ? null : eq.id;
+              } else if (eq.slot == EquipmentSlot.relic) {
+                _equippedRelicId = isEquipped ? null : eq.id;
+              }
+              _syncEquipmentStatChange(
+                oldMaxHp: oldHp,
+                oldMaxMp: oldMp,
+                oldMaxSkills: oldSk,
+                oldMaxInt: oldIn,
+              );
+            });
+            _persistSave();
+            _openInventorySheet(fromActivities: fromActivities);
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.sell_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Sell ${eq.name}  •  +${_formatCash(sellPrice)}',
+          costText: isEquipped ? 'Auto-unequips & sells item' : 'Removes from Inventory',
+          effectText: '+${_formatCash(sellPrice)} Cash (65% Market Value)',
+          subtitle: '',
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() {
+              final int oldHp = _maxHealthCap;
+              final int oldMp = _maxPowersCap;
+              final int oldSk = _maxSkillsCap;
+              final int oldIn = _maxIntelligenceCap;
+              _ownedEquipmentIds.remove(eq.id);
+              if (_equippedWeaponId == eq.id) _equippedWeaponId = null;
+              if (_equippedArmorId == eq.id) _equippedArmorId = null;
+              if (_equippedRelicId == eq.id) _equippedRelicId = null;
+              _syncEquipmentStatChange(
+                oldMaxHp: oldHp,
+                oldMaxMp: oldMp,
+                oldMaxSkills: oldSk,
+                oldMaxInt: oldIn,
+              );
+            });
+            _applyChanges(
+              cash: sellPrice,
+              title: 'Sold ${eq.name}',
+              detail:
+                  'Sold your ${eq.rarityLabel} ${eq.slot.label} (${eq.name}) for ${_formatCash(sellPrice)}!',
+              accentColor: const Color(0xFFFFD166),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  void _openOwnedGrimoireInventoryActions(
+    CombatSkill skill, {
+    required bool fromActivities,
+  }) {
+    final bool isEquipped = _equippedSkillIds.contains(skill.id);
+    final int sellPrice = (skill.price * 0.65).round();
+
+    _showActionSheet(
+      title: '${skill.name} [${skill.rarityLabel} Grimoire]',
+      subtitle:
+          '${skill.element.label} • ${skill.manaCost} MP • PWR ${skill.power} • ${skill.description}',
+      icon: Icons.auto_stories_rounded,
+      accentColor: skill.element.color,
+      onBack: () => _openInventorySheet(fromActivities: fromActivities),
+      children: [
+        _SheetActionTile(
+          icon: Icons.military_tech_rounded,
+          color: const Color(0xFF5CF2C7),
+          title: isEquipped
+              ? 'Manage in Skill Set Loadout (Equipped)'
+              : 'Equip in Skill Set Loadout',
+          subtitle: 'Open Skill Set & Equipment Loadout to assign this Grimoire spell',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openLoadoutSheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.sell_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Sell Grimoire: ${skill.name}  •  +${_formatCash(sellPrice)}',
+          costText: isEquipped
+              ? 'Removes from Skill Set & sells Grimoire'
+              : 'Removes Grimoire from Inventory',
+          effectText: '+${_formatCash(sellPrice)} Cash (65% Market Value)',
+          subtitle: '',
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() {
+              _ownedSkillIds.remove(skill.id);
+              _equippedSkillIds.remove(skill.id);
+              if (_equippedSkillIds.isEmpty) {
+                _equippedSkillIds =
+                    defaultSkillsForOrigin(_origin.id).map((s) => s.id).toList();
+              }
+            });
+            _applyChanges(
+              cash: sellPrice,
+              title: 'Sold Grimoire: ${skill.name}',
+              detail:
+                  'Sold your ${skill.rarityLabel} Grimoire Skill Book (${skill.name}) for ${_formatCash(sellPrice)}!',
+              accentColor: const Color(0xFFFFD166),
+            );
+          },
+        ),
       ],
     );
   }
@@ -9263,15 +9601,23 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         ),
         _SheetActionTile(
           icon: _currentAcademy?.icon ?? Icons.school_rounded,
-          color: _currentAcademy?.accentColor ?? AppTheme.accentCyan,
-          title: _schoolPeople.isEmpty
-              ? 'School Bonds (Unlocks at Age 5)'
+          color: _isCurrentlyEnrolledInSchool
+              ? (_currentAcademy?.accentColor ?? AppTheme.accentCyan)
+              : AppTheme.mutedText,
+          title: !_isCurrentlyEnrolledInSchool
+              ? (_hasGraduatedHighSchool
+                  ? 'School Bonds (Graduated — Empty)'
+                  : 'School Bonds (Unlocks at Age 5)')
               : 'School Bonds ($livingSchoolCount)',
-          subtitle: _schoolPeople.isEmpty
-              ? 'Not enrolled in school yet (starts at Age 5)'
+          subtitle: !_isCurrentlyEnrolledInSchool
+              ? (_hasGraduatedHighSchool
+                  ? 'Finished High School — enroll in a Final Academy in School to meet new Academy Bonds'
+                  : 'Not enrolled in school yet (starts at Age 5)')
               : '${_currentAcademy?.name ?? 'School'} • Principal, Teachers & Classmates',
-          enabled: _schoolPeople.isNotEmpty,
-          lockLabel: _schoolPeople.isEmpty ? 'Age 5+' : null,
+          enabled: _isCurrentlyEnrolledInSchool && livingSchoolCount > 0,
+          lockLabel: !_isCurrentlyEnrolledInSchool
+              ? (_hasGraduatedHighSchool ? 'Graduated' : 'Age 5+')
+              : null,
           onTap: () {
             _playTap();
             Navigator.of(context).pop();
@@ -13178,7 +13524,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
     if (!_isGuildMember) {
       final bool hasJob = _currentJob != null;
-      final bool canAfford = _cash >= 150;
+      final bool canAfford = _cash >= 1500;
       final String targetRank = _guildRank.isEmpty ? 'F-Rank' : _guildRank;
       _showActionSheet(
         title: 'Adventurers Guild Hall',
@@ -13193,12 +13539,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             icon: Icons.how_to_reg_rounded,
             color: const Color(0xFF5CF2C7),
             title:
-                'Enlist as Rank ${targetRank.replaceAll('-Rank', '')} Adventurer  •  \$150',
+                'Enlist as Rank ${targetRank.replaceAll('-Rank', '')} Adventurer  •  \$1,500',
             subtitle: hasJob
                 ? 'Locked — Resign from ${_currentJob!.title} first to switch to the Adventurer path!'
                 : canAfford
                     ? 'Unlock Dungeons, Guild Party & your Rank ${targetRank.replaceAll('-Rank', '')} Adventurer title!'
-                    : 'Need \$150 registration fee',
+                    : 'Need \$1,500 registration fee',
             enabled: !hasJob && canAfford,
             lockLabel: hasJob ? 'Has Job' : null,
             onTap: () {
@@ -13209,12 +13555,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 if (_guildRank.isEmpty) _guildRank = 'F-Rank';
               });
               _applyChanges(
-                cash: -150,
+                cash: -1500,
                 skills: 2,
                 title:
                     'Enlisted as Rank ${_guildRank.replaceAll('-Rank', '')} Adventurer!',
                 detail:
-                    'You joined the Adventurers Guild as a Rank ${_guildRank.replaceAll('-Rank', '')} Adventurer! Clear Dungeons to rank up all the way to SSS-Rank!',
+                    'You paid \$1,500 to join the Adventurers Guild as a Rank ${_guildRank.replaceAll('-Rank', '')} Adventurer! Clear Dungeons to rank up all the way to SSS-Rank!',
                 accentColor: const Color(0xFF5CF2C7),
               );
             },
@@ -13238,11 +13584,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     }
 
     const List<({String name, String role, int fee, int minRankIdx})> recruits = [
-      (name: 'Iron Vanguard', role: 'Tank & Shield', fee: 180, minRankIdx: 0),
-      (name: 'Arcane Cleric', role: 'Healer & Barrier', fee: 220, minRankIdx: 0),
-      (name: 'Shadow Rogue', role: 'High Burst DPS', fee: 350, minRankIdx: 2),
-      (name: 'Dragon Slayer', role: 'Elite B-Rank Fighter', fee: 750, minRankIdx: 4),
-      (name: 'S-Rank Archmage', role: 'Mythic Spellcaster', fee: 1800, minRankIdx: 6),
+      (name: 'Iron Vanguard', role: 'Tank & Shield', fee: 2500, minRankIdx: 0),
+      (name: 'Arcane Cleric', role: 'Healer & Barrier', fee: 3500, minRankIdx: 0),
+      (name: 'Shadow Rogue', role: 'High Burst DPS', fee: 12000, minRankIdx: 2),
+      (name: 'Dragon Slayer', role: 'Elite B-Rank Fighter', fee: 42000, minRankIdx: 4),
+      (name: 'S-Rank Archmage', role: 'Mythic Spellcaster', fee: 125000, minRankIdx: 6),
     ];
 
     _showActionSheet(
@@ -13593,11 +13939,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   if (!mounted) return;
                   setState(() {
                     _stats = LifeStats(
-                      health: liveHp.clamp(0, 100),
+                      health: liveHp.clamp(0, _maxHealthCap),
                       intelligence: _stats.intelligence,
                       wealth: _stats.wealth,
                       skills: _stats.skills,
-                      powers: liveMana.clamp(0, 100),
+                      powers: liveMana.clamp(0, _maxPowersCap),
                     );
                   });
                 },
@@ -13608,11 +13954,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             // Sync exact final HP & Mana for player AND all party allies!
             setState(() {
               _stats = LifeStats(
-                health: result.finalHealth.clamp(0, 100),
+                health: result.finalHealth.clamp(0, _maxHealthCap),
                 intelligence: _stats.intelligence,
                 wealth: _stats.wealth,
                 skills: _stats.skills,
-                powers: result.finalMana.clamp(0, 100),
+                powers: result.finalMana.clamp(0, _maxPowersCap),
               );
               _allyHpMap.addAll(result.finalAllyHp);
               _allyManaMap.addAll(result.finalAllyMana);
@@ -13643,6 +13989,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                     );
                   } else {
                     _ownedEquipmentIds.add(eqDrop.id);
+                    final int oldHp = _maxHealthCap;
+                    final int oldMp = _maxPowersCap;
+                    final int oldSk = _maxSkillsCap;
+                    final int oldIn = _maxIntelligenceCap;
                     if (eqDrop.slot == EquipmentSlot.weapon &&
                         _equippedWeaponId == null) {
                       _equippedWeaponId = eqDrop.id;
@@ -13653,6 +14003,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                         _equippedRelicId == null) {
                       _equippedRelicId = eqDrop.id;
                     }
+                    _syncEquipmentStatChange(
+                      oldMaxHp: oldHp,
+                      oldMaxMp: oldMp,
+                      oldMaxSkills: oldSk,
+                      oldMaxInt: oldIn,
+                    );
                     dropNotes.write(
                       ' • [${eqDrop.rarityLabel}] GEAR DROP: ${eqDrop.name}!',
                     );
@@ -13875,113 +14231,121 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   }) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: AppTheme.midnightIndigo,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      isScrollControlled: true,
+      enableDrag: false,
+      backgroundColor: AppTheme.deepNight,
+      constraints: const BoxConstraints.expand(),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       builder: (sheetContext) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+        return Container(
+          width: double.infinity,
+          height: double.infinity,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                AppTheme.midnightIndigo,
+                AppTheme.deepNight,
+              ],
+            ),
+          ),
+          child: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: Colors.white24,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              if (onBack != null) ...[
+                                IconButton(
+                                  key: const Key('sheet_back_button'),
+                                  tooltip: 'Back',
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 36,
+                                    minHeight: 36,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.arrow_back_rounded,
+                                    color: AppTheme.softWhite,
+                                    size: 24,
+                                  ),
+                                  onPressed: () {
+                                    _playTap();
+                                    Navigator.of(sheetContext).pop();
+                                    onBack();
+                                  },
+                                ),
+                                const SizedBox(width: 4),
+                              ],
+                              leadingWidget ??
+                                  Icon(icon, color: accentColor, size: 26),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  AppStrings.t(title),
+                                  style: const TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.softWhite,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                key: const Key('sheet_close_button'),
+                                tooltip: 'Close',
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 36,
+                                  minHeight: 36,
+                                ),
+                                icon: const Icon(
+                                  Icons.close_rounded,
+                                  color: AppTheme.softWhite,
+                                  size: 24,
+                                ),
+                                onPressed: () {
+                                  _playTap();
+                                  Navigator.of(sheetContext).pop();
+                                },
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            AppStrings.t(subtitle),
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              color: AppTheme.mutedText,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        if (onBack != null) ...[
-                          IconButton(
-                            key: const Key('sheet_back_button'),
-                            tooltip: 'Back',
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                              minWidth: 34,
-                              minHeight: 34,
-                            ),
-                            icon: const Icon(
-                              Icons.arrow_back_rounded,
-                              color: AppTheme.softWhite,
-                              size: 22,
-                            ),
-                            onPressed: () {
-                              _playTap();
-                              Navigator.of(sheetContext).pop();
-                              onBack();
-                            },
-                          ),
-                          const SizedBox(width: 4),
-                        ],
-                        leadingWidget ??
-                            Icon(icon, color: accentColor, size: 24),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            AppStrings.t(title),
-                            style: const TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.softWhite,
-                            ),
-                          ),
+                    const Divider(height: 1, color: Colors.white12),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: children,
                         ),
-                        IconButton(
-                          key: const Key('sheet_close_button'),
-                          tooltip: 'Close',
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(
-                            minWidth: 34,
-                            minHeight: 34,
-                          ),
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            color: AppTheme.mutedText,
-                            size: 22,
-                          ),
-                          onPressed: () {
-                            _playTap();
-                            Navigator.of(sheetContext).pop();
-                          },
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      AppStrings.t(subtitle),
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.mutedText,
                       ),
                     ),
                   ],
                 ),
               ),
-              const Divider(height: 1, color: Colors.white12),
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: children,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         );
       },
@@ -14449,74 +14813,112 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                       ),
                     ),
                   ),
-                  // Life journal timeline
+                  // Life journal timeline — strictly clipped inside its own middle viewport
                   Expanded(
-                    child: ListView.separated(
-                      controller: _logScrollController,
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                      itemCount: _logs.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
-                        final _LifeLogEntry entry = _logs[index];
-                        return Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            color: AppTheme.midnightIndigo.withValues(alpha: 0.68),
-                            border: Border.all(
-                              color: entry.accentColor.withValues(alpha: 0.3),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(18),
+                          color: AppTheme.deepNight.withValues(alpha: 0.42),
+                          border: Border.all(
+                            color: AppTheme.accentLavender.withValues(alpha: 0.22),
+                          ),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(17),
+                          child: ShaderMask(
+                            shaderCallback: (Rect bounds) {
+                              return const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.transparent,
+                                  Colors.white,
+                                  Colors.white,
+                                  Colors.transparent,
+                                ],
+                                stops: [0.0, 0.04, 0.96, 1.0],
+                              ).createShader(bounds);
+                            },
+                            blendMode: BlendMode.dstIn,
+                            child: ListView.separated(
+                              controller: _logScrollController,
+                              padding: const EdgeInsets.fromLTRB(10, 12, 10, 16),
+                              itemCount: _logs.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 10),
+                              itemBuilder: (context, index) {
+                                final _LifeLogEntry entry = _logs[index];
+                                return Container(
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(14),
+                                    color: AppTheme.midnightIndigo
+                                        .withValues(alpha: 0.76),
+                                    border: Border.all(
+                                      color: entry.accentColor
+                                          .withValues(alpha: 0.32),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 7,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              color: entry.accentColor
+                                                  .withValues(alpha: 0.16),
+                                            ),
+                                            child: Text(
+                                              s.isZh
+                                                  ? '${entry.age} 岁'
+                                                  : 'AGE ${entry.age}',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w800,
+                                                color: entry.accentColor,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              AppStrings.t(entry.title),
+                                              style: const TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppTheme.softWhite,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        AppStrings.t(entry.detail),
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: AppTheme.mutedText,
+                                          height: 1.45,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
                             ),
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(8),
-                                      color: entry.accentColor
-                                          .withValues(alpha: 0.16),
-                                    ),
-                                    child: Text(
-                                      s.isZh ? '${entry.age} 岁' : 'AGE ${entry.age}',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w800,
-                                        color: entry.accentColor,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      AppStrings.t(entry.title),
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.softWhite,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                AppStrings.t(entry.detail),
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: AppTheme.mutedText,
-                                  height: 1.45,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
+                        ),
+                      ),
                     ),
                   ),
                   // Compact 5-stat bar strip
@@ -14538,6 +14940,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                               child: _CompactStat(
                                 label: s.statHealth,
                                 value: _stats.health,
+                                maxValue: _maxHealthCap,
                                 color: const Color(0xFF5CF2C7),
                               ),
                             ),
@@ -14546,6 +14949,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                               child: _CompactStat(
                                 label: s.statIntelligence,
                                 value: _stats.intelligence,
+                                maxValue: _maxIntelligenceCap,
                                 color: AppTheme.accentCyan,
                               ),
                             ),
@@ -14584,6 +14988,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                               child: _CompactStat(
                                 label: s.statWealth,
                                 value: _stats.wealth,
+                                maxValue: _maxWealthCap,
                                 color: const Color(0xFFFFD166),
                               ),
                             ),
@@ -14592,6 +14997,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                               child: _CompactStat(
                                 label: s.statSkills,
                                 value: _stats.skills,
+                                maxValue: _maxSkillsCap,
                                 color: AppTheme.accentLavender,
                               ),
                             ),
@@ -14600,6 +15006,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                               child: _CompactStat(
                                 label: s.statPowers,
                                 value: _stats.powers,
+                                maxValue: _maxPowersCap,
                                 color: const Color(0xFFFF6EC7),
                               ),
                             ),
@@ -14780,14 +15187,17 @@ class _CompactStat extends StatelessWidget {
     required this.label,
     required this.value,
     required this.color,
+    this.maxValue = 100,
   });
 
   final String label;
   final int value;
   final Color color;
+  final int maxValue;
 
   @override
   Widget build(BuildContext context) {
+    final int safeMax = maxValue > 0 ? maxValue : 100;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -14806,9 +15216,9 @@ class _CompactStat extends StatelessWidget {
               ),
             ),
             Text(
-              '$value',
+              safeMax > 100 ? '$value/$safeMax' : '$value',
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 10.5,
                 fontWeight: FontWeight.w800,
                 color: color,
               ),
@@ -14819,7 +15229,7 @@ class _CompactStat extends StatelessWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(4),
           child: LinearProgressIndicator(
-            value: value / 100,
+            value: (value / safeMax).clamp(0.0, 1.0),
             minHeight: 5,
             backgroundColor: Colors.white10,
             valueColor: AlwaysStoppedAnimation<Color>(color),

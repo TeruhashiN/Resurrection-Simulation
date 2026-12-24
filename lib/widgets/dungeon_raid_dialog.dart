@@ -448,11 +448,9 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         : defaultSkillsForOrigin(widget.originId);
 
     final int playerMaxHp = 100 + _gearHpBonus;
-    final int playerStartHp =
-        (widget.playerHealth + _gearHpBonus).clamp(10, playerMaxHp);
+    final int playerStartHp = widget.playerHealth.clamp(10, playerMaxHp);
     final int playerMaxMp = 100 + _gearMpBonus;
-    final int playerStartMp =
-        (widget.playerMana + _gearMpBonus).clamp(0, playerMaxMp);
+    final int playerStartMp = widget.playerMana.clamp(0, playerMaxMp);
 
     final List<_BattleFighter> roster = [
       _BattleFighter(
@@ -1037,11 +1035,9 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
   }
 
   int get _mappedMainHp =>
-      ((_playerFighter.hp / _playerFighter.maxHp) * 100).round().clamp(0, 100);
+      _playerFighter.hp.clamp(0, _playerFighter.maxHp);
   int get _mappedMainMana =>
-      ((_playerFighter.mana / _playerFighter.maxMana) * 100)
-          .round()
-          .clamp(0, 100);
+      _playerFighter.mana.clamp(0, _playerFighter.maxMana);
 
   void _syncMainStats() {
     widget.onStatsChanged?.call(_mappedMainHp, _mappedMainMana);
