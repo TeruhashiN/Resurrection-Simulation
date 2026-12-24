@@ -185,6 +185,54 @@ class SettingsScreen extends StatelessWidget {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 16),
+                      _SettingsCard(
+                        title: AppStrings.t('Background & Eye Comfort'),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  AppStrings.t(
+                                    'Choose a soothing background theme that feels comfortable for your eyes.',
+                                  ),
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: AppTheme.mutedText,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                GridView.count(
+                                  shrinkWrap: true,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  crossAxisCount: 2,
+                                  crossAxisSpacing: 10,
+                                  mainAxisSpacing: 10,
+                                  childAspectRatio: 2.05,
+                                  children: AppBackgroundTheme.values.map((bg) {
+                                    final bool selected =
+                                        settings.backgroundTheme == bg;
+                                    return _BackgroundThemeCard(
+                                      key: Key('bg_theme_${bg.name}'),
+                                      theme: bg,
+                                      selected: selected,
+                                      onTap: () {
+                                        SoundService.instance.playButton(
+                                          ButtonSoundType.click,
+                                          enabled: settings.soundEnabled,
+                                        );
+                                        settings.setBackgroundTheme(bg);
+                                      },
+                                    );
+                                  }).toList(),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -248,6 +296,100 @@ class _LanguageChip extends StatelessWidget {
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
                   color: selected ? AppTheme.accentCyan : AppTheme.softWhite,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BackgroundThemeCard extends StatelessWidget {
+  const _BackgroundThemeCard({
+    super.key,
+    required this.theme,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final AppBackgroundTheme theme;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: theme.gradientColors,
+            ),
+            border: Border.all(
+              color: selected
+                  ? AppTheme.accentCyan
+                  : theme.glowPrimary.withValues(alpha: 0.4),
+              width: selected ? 1.8 : 1.0,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    colors: [theme.glowPrimary, theme.glowSecondary],
+                  ),
+                  border: Border.all(color: Colors.white24),
+                ),
+                child: selected
+                    ? const Icon(
+                        Icons.check_rounded,
+                        size: 14,
+                        color: Color(0xFF070B1E),
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppStrings.t(theme.label),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: selected
+                            ? AppTheme.accentCyan
+                            : AppTheme.softWhite,
+                      ),
+                    ),
+                    Text(
+                      AppStrings.t(theme.subtitle),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: AppTheme.mutedText,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

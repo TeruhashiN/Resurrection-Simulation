@@ -151,6 +151,12 @@ void main() {
     expect(find.text('Sound Effects'), findsOneWidget);
     expect(find.text('Haptic Feedback'), findsOneWidget);
     expect(find.text('Ambient Particles'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -350));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('Warm Eye-Care'), findsOneWidget);
+    expect(find.text('OLED Pitch Dark'), findsOneWidget);
   });
 
   testWidgets('Tapping Exit opens confirmation dialog',

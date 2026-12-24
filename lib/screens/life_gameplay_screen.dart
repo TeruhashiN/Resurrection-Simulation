@@ -16270,13 +16270,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                     color: accentColor.withValues(alpha: 0.42),
                     width: 1.2,
                   ),
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [
-                      AppTheme.midnightIndigo,
-                      AppTheme.deepNight,
-                    ],
+                    colors: AppSettings.backgroundNotifier.value.sheetColors,
                   ),
                 ),
                 child: ClipRRect(
@@ -16905,7 +16902,16 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   // Life journal timeline — strictly clipped inside its own middle viewport
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        4,
+                        16,
+                        (!_isInJail &&
+                                _lastActivityTitle != null &&
+                                _lastActivityAction != null)
+                            ? 6
+                            : 10,
+                      ),
                       child: Container(
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(18),
@@ -16916,187 +16922,168 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                         ),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(17),
-                          child: Stack(
-                            children: [
-                              ShaderMask(
-                                shaderCallback: (Rect bounds) {
-                                  return const LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Colors.transparent,
-                                      Colors.white,
-                                      Colors.white,
-                                      Colors.transparent,
-                                    ],
-                                    stops: [0.0, 0.04, 0.96, 1.0],
-                                  ).createShader(bounds);
-                                },
-                                blendMode: BlendMode.dstIn,
-                                child: ListView.separated(
-                                  controller: _logScrollController,
-                                  padding: EdgeInsets.fromLTRB(
-                                    10,
-                                    12,
-                                    10,
-                                    (!_isInJail &&
-                                            _lastActivityTitle != null &&
-                                            _lastActivityAction != null)
-                                        ? 58
-                                        : 16,
+                          child: ShaderMask(
+                            shaderCallback: (Rect bounds) {
+                              return const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.transparent,
+                                  Colors.white,
+                                  Colors.white,
+                                  Colors.transparent,
+                                ],
+                                stops: [0.0, 0.04, 0.96, 1.0],
+                              ).createShader(bounds);
+                            },
+                            blendMode: BlendMode.dstIn,
+                            child: ListView.separated(
+                              controller: _logScrollController,
+                              padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+                              itemCount: _logs.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (context, index) {
+                                final _LifeLogEntry entry = _logs[index];
+                                return Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
                                   ),
-                                  itemCount: _logs.length,
-                                  separatorBuilder: (_, __) =>
-                                      const SizedBox(height: 10),
-                                  itemBuilder: (context, index) {
-                                    final _LifeLogEntry entry = _logs[index];
-                                    return Container(
-                                      padding: const EdgeInsets.all(14),
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(14),
-                                        color: AppTheme.midnightIndigo
-                                            .withValues(alpha: 0.76),
-                                        border: Border.all(
-                                          color: entry.accentColor
-                                              .withValues(alpha: 0.32),
-                                        ),
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(13),
+                                    color: AppTheme.midnightIndigo
+                                        .withValues(alpha: 0.76),
+                                    border: Border.all(
+                                      color: entry.accentColor
+                                          .withValues(alpha: 0.32),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
                                         children: [
-                                          Row(
-                                            children: [
-                                              Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 7,
-                                                  vertical: 2,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  borderRadius:
-                                                      BorderRadius.circular(8),
-                                                  color: entry.accentColor
-                                                      .withValues(alpha: 0.16),
-                                                ),
-                                                child: Text(
-                                                  s.isZh
-                                                      ? '${entry.age} 岁'
-                                                      : 'AGE ${entry.age}',
-                                                  style: TextStyle(
-                                                    fontSize: 10,
-                                                    fontWeight: FontWeight.w800,
-                                                    color: entry.accentColor,
-                                                  ),
-                                                ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(7),
+                                              color: entry.accentColor
+                                                  .withValues(alpha: 0.16),
+                                            ),
+                                            child: Text(
+                                              s.isZh
+                                                  ? '${entry.age} 岁'
+                                                  : 'AGE ${entry.age}',
+                                              style: TextStyle(
+                                                fontSize: 9.5,
+                                                fontWeight: FontWeight.w800,
+                                                color: entry.accentColor,
                                               ),
-                                              const SizedBox(width: 8),
-                                              Expanded(
-                                                child: Text(
-                                                  AppStrings.t(entry.title),
-                                                  style: const TextStyle(
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: AppTheme.softWhite,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
+                                            ),
                                           ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            AppStrings.t(entry.detail),
-                                            style: const TextStyle(
-                                              fontSize: 13,
-                                              color: AppTheme.mutedText,
-                                              height: 1.45,
+                                          const SizedBox(width: 7),
+                                          Expanded(
+                                            child: Text(
+                                              AppStrings.t(entry.title),
+                                              style: const TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppTheme.softWhite,
+                                              ),
                                             ),
                                           ),
                                         ],
                                       ),
-                                    );
-                                  },
-                                ),
-                              ),
-                              if (!_isInJail &&
-                                  _lastActivityTitle != null &&
-                                  _lastActivityAction != null)
-                                Positioned(
-                                  right: 10,
-                                  bottom: 10,
-                                  child: Material(
-                                    color: Colors.transparent,
-                                    child: InkWell(
-                                      key: const Key('journal_return_button'),
-                                      borderRadius: BorderRadius.circular(20),
-                                      onTap: () {
-                                        _playTap(ButtonSoundType.primary);
-                                        _lastActivityAction?.call();
-                                      },
-                                      child: Container(
-                                        constraints:
-                                            const BoxConstraints(maxWidth: 230),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 8,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          borderRadius:
-                                              BorderRadius.circular(20),
-                                          color: AppTheme.midnightIndigo
-                                              .withValues(alpha: 0.94),
-                                          border: Border.all(
-                                            color: (_lastActivityColor ??
-                                                    AppTheme.accentCyan)
-                                                .withValues(alpha: 0.72),
-                                            width: 1.3,
-                                          ),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: Colors.black
-                                                  .withValues(alpha: 0.45),
-                                              blurRadius: 10,
-                                              offset: const Offset(0, 3),
-                                            ),
-                                          ],
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              Icons.keyboard_return_rounded,
-                                              size: 15,
-                                              color: _lastActivityColor ??
-                                                  AppTheme.accentCyan,
-                                            ),
-                                            const SizedBox(width: 5),
-                                            Flexible(
-                                              child: Text(
-                                                AppStrings.t(
-                                                  'Return to ${_lastActivityTitle!}',
-                                                ),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  fontSize: 11.5,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: _lastActivityColor ??
-                                                      AppTheme.accentCyan,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
+                                      const SizedBox(height: 5),
+                                      Text(
+                                        AppStrings.t(entry.detail),
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          color: AppTheme.mutedText,
+                                          height: 1.4,
                                         ),
                                       ),
-                                    ),
+                                    ],
                                   ),
-                                ),
-                            ],
+                                );
+                              },
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
+                  if (!_isInJail &&
+                      _lastActivityTitle != null &&
+                      _lastActivityAction != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            key: const Key('journal_return_button'),
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () {
+                              _playTap(ButtonSoundType.primary);
+                              _lastActivityAction?.call();
+                            },
+                            child: Container(
+                              constraints: const BoxConstraints(maxWidth: 165),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(10),
+                                color: AppTheme.midnightIndigo
+                                    .withValues(alpha: 0.9),
+                                border: Border.all(
+                                  color: (_lastActivityColor ??
+                                          AppTheme.accentCyan)
+                                      .withValues(alpha: 0.65),
+                                  width: 1.0,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.keyboard_return_rounded,
+                                    size: 11,
+                                    color: _lastActivityColor ??
+                                        AppTheme.accentCyan,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      AppStrings.t(
+                                        'Return to ${_lastActivityTitle!}',
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                        color: _lastActivityColor ??
+                                            AppTheme.accentCyan,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   // Compact 5-stat bar strip
                   Container(
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),

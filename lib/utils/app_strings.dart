@@ -1524,5 +1524,20 @@ class AppStrings {
     '🎉 Welcome to Adulthood (Age 18)!': '🎉 步入成年（18岁）！',
     'Released from Custody!': '刑满释放！',
     'Transferred to State Prison (Age 18)': '18岁转入州立监狱',
+    'Background & Eye Comfort': '背景主题与护眼模式',
+    'Choose a soothing background theme that feels comfortable for your eyes.':
+        '选择适合你眼睛舒适度的柔和护眼背景主题。',
+    'Cosmic Indigo': '星夜靛蓝',
+    'OLED Pitch Dark': '极夜护眼黑',
+    'Warm Eye-Care': '暖色护眼模式',
+    'Deep Forest Calm': '静谧森林绿',
+    'Soft Ocean Slate': '柔和深海灰',
+    'Velvet Twilight': '丝绒暮紫',
+    'Classic starry indigo': '经典星空靛蓝',
+    'Ultra low glare': '极低眩光省电',
+    'Low blue-light warm': '低蓝光暖色调',
+    'Relaxing pine green': '舒缓护眼松绿',
+    'Balanced matte slate': '柔和哑光深海蓝',
+    'Gentle warm plum': '温和柔紫暮色',
   };
 }
