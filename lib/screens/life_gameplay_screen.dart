@@ -6076,7 +6076,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       accentColor: const Color(0xFFFFD166),
       onBack: fromTransport
           ? _openTransportSheet
-          : _openCareerLifestyleCategorySheet,
+          : _openBetGamesCategorySheet,
       children: [
         buildLeagueTile(
           domain: RaceDomain.car,
@@ -6581,43 +6581,14 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           },
         ),
         _SheetActionTile(
-          icon: Icons.local_hospital_rounded,
-          color: AppTheme.accentCyan,
-          title: 'Dungeon Medical Center (Party Allies ONLY)',
-          subtitle: _age < 10
-              ? 'Unlocks at Age 10 — heal wounded Dungeon party members'
-              : _activePartyMembersList.isEmpty
-                  ? 'No active party members yet (Join Guild & recruit allies)'
-                  : _woundedAllyCount > 0
-                      ? '$_woundedAllyCount wounded/fainted ally! Heavy medical fees — does NOT heal YOU'
-                      : 'All party members healthy • Treats party allies ONLY (NOT you)',
-          enabled: _age >= 10 && _activePartyMembersList.isNotEmpty,
-          lockLabel: _age < 10
-              ? 'Age 10+'
-              : _activePartyMembersList.isEmpty
-                  ? 'No Party'
-                  : _woundedAllyCount > 0
-                      ? '$_woundedAllyCount Hurt'
-                      : null,
-          onTap: () {
-            _playTap();
-            _rememberActivity(
-              title: 'Dungeon Medical Center',
-              icon: Icons.local_hospital_rounded,
-              color: AppTheme.accentCyan,
-              action: _openDungeonMedicalCenterSheet,
-            );
-            Navigator.of(context).pop();
-            _openDungeonMedicalCenterSheet();
-          },
-        ),
-        _SheetActionTile(
           icon: Icons.local_fire_department_rounded,
           color: AppTheme.exitCoral,
           title: 'Adventure & Combat',
           subtitle: _age < 10
               ? 'Unlocks at Age 10 • Grimoire Store, Equipment Loadout, Guild & Dungeons'
-              : 'Grimoire & Armory, Skill Loadout, Guild ($_guildRank) & Isekai Dungeons',
+              : _woundedAllyCount > 0
+                  ? 'Grimoire & Armory, Guild ($_guildRank), Medical Center ($_woundedAllyCount Hurt!) & Dungeons'
+                  : 'Grimoire & Armory, Skill Loadout, Guild ($_guildRank), Medical Center & Dungeons',
           onTap: () {
             _playTap();
             Navigator.of(context).pop();
@@ -6625,15 +6596,51 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           },
         ),
         _SheetActionTile(
-          icon: Icons.explore_rounded,
-          color: AppTheme.accentLavender,
-          title: 'Career & Lifestyle',
-          subtitle:
-              'Jobs, Training, Rest, Dress Up Salon, Neon Club, Casino, Morgue & Surrender',
+          icon: Icons.work_rounded,
+          color: const Color(0xFF5CF2C7),
+          title: 'Career',
+          subtitle: _currentJob != null
+              ? 'Job: ${_currentJob!.title} • High-Stakes Contracts'
+              : 'Jobs & High-Stakes Contracts',
           onTap: () {
             _playTap();
             Navigator.of(context).pop();
-            _openCareerLifestyleCategorySheet();
+            _openCareerCategorySheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.spa_rounded,
+          color: AppTheme.accentLavender,
+          title: 'Lifestyle',
+          subtitle:
+              'Train Skills, Rest, Spa Therapy, Dress Up, Love & Dating, Neon Club & Morgue',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openLifestyleCategorySheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.casino_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Bet & Games',
+          subtitle:
+              'Starlight Casino (Slots, Blackjack, Roulette, Dice) & Grand Prix Racing',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openBetGamesCategorySheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: Icons.flag_rounded,
+          color: AppTheme.exitCoral,
+          title: 'Surrender',
+          subtitle: 'End this life early and start anew (or continue as your heir)',
+          onTap: () {
+            _playTap(ButtonSoundType.danger);
+            Navigator.of(context).pop();
+            _confirmSurrenderDialog();
           },
         ),
       ],
@@ -6848,8 +6855,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         ),
         _SheetActionTile(
           icon: Icons.local_hospital_rounded,
-          color: AppTheme.accentCyan,
-          title: 'Dungeon Medical Center (Party Allies ONLY)',
+          color: _woundedAllyCount > 0 ? AppTheme.exitCoral : AppTheme.accentCyan,
+          title: _woundedAllyCount > 0
+              ? 'Dungeon Medical Center ($_woundedAllyCount Ally Hurt!)'
+              : 'Dungeon Medical Center (Party Allies ONLY)',
           subtitle: _age < 10
               ? 'Unlocks at Age 10 — heal wounded Dungeon party members'
               : _activePartyMembersList.isEmpty
@@ -6862,9 +6871,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               ? 'Age 10+'
               : _activePartyMembersList.isEmpty
                   ? 'No Party'
-                  : _woundedAllyCount > 0
-                      ? '$_woundedAllyCount Hurt'
-                      : null,
+                  : null,
           onTap: () {
             _playTap();
             _rememberActivity(
@@ -6912,18 +6919,16 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     );
   }
 
-  void _openCareerLifestyleCategorySheet() {
+  void _openCareerCategorySheet() {
     final bool hasActions = _actionsLeftThisYear > 0;
-    final bool canRest = !_restedThisYear && hasActions && _cash >= 40;
-    final bool canTrain = _age >= 6 && hasActions && _cash >= 80;
-    final bool canContract = _age >= 18 && hasActions && _cash >= 200;
+    final bool canContract = _age >= 18 && hasActions && _cash >= 1500;
 
     _showActionSheet(
-      title: 'Career & Lifestyle',
+      title: 'Career',
       subtitle:
           'Age $_age • Actions left: $_actionsLeftThisYear/$_maxActionsPerYear',
-      icon: Icons.explore_rounded,
-      accentColor: AppTheme.accentLavender,
+      icon: Icons.work_rounded,
+      accentColor: const Color(0xFF5CF2C7),
       onBack: _openActivitiesSheet,
       children: [
         _SheetActionTile(
@@ -6969,12 +6974,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           icon: Icons.business_center_rounded,
           color: const Color(0xFFFFD166),
           title: 'High-Stakes Contract',
-          costText: '\$200 • 12 Health',
-          effectText: '+\$1,100 • +4 Skills • +2 Wealth',
+          costText: '\$1,500 • 14 Health',
+          effectText: '+\$5,500 • +4 Skills • +2 Wealth',
           subtitle: !hasActions
               ? 'No actions left this year — tap + Age'
-              : _age >= 18 && _cash < 200
-                  ? 'Not enough cash'
+              : _age >= 18 && _cash < 1500
+                  ? 'Not enough cash (Need \$1,500)'
                   : '',
           enabled: canContract,
           lockLabel: _age < 18 ? 'Age 18+' : null,
@@ -6983,27 +6988,44 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             Navigator.of(context).pop();
             setState(() => _actionsLeftThisYear--);
             _applyChanges(
-              cash: 900,
+              cash: 4000,
               skills: 4,
               wealth: 2,
-              health: -12,
+              health: -14,
               title: 'Completed High-Stakes Contract',
               detail:
-                  'Invested \$200 and completed a grueling contract for \$1,100 gross payout. (-12 Health, +\$900 net, +4 Skills)',
+                  'Invested \$1,500 and completed a grueling high-stakes contract for \$5,500 gross payout. (-14 Health, +\$4,000 net, +4 Skills)',
               accentColor: const Color(0xFFFFD166),
             );
           },
         ),
+      ],
+    );
+  }
+
+  void _openLifestyleCategorySheet() {
+    final bool hasActions = _actionsLeftThisYear > 0;
+    final bool canTrain = _age >= 6 && hasActions && _cash >= 450;
+    final bool canRest = !_restedThisYear && hasActions && _cash >= 250;
+
+    _showActionSheet(
+      title: 'Lifestyle',
+      subtitle:
+          'Age $_age • Actions left: $_actionsLeftThisYear/$_maxActionsPerYear',
+      icon: Icons.spa_rounded,
+      accentColor: AppTheme.accentLavender,
+      onBack: _openActivitiesSheet,
+      children: [
         _SheetActionTile(
           icon: Icons.fitness_center_rounded,
           color: AppTheme.accentLavender,
           title: 'Train Skills & Reflexes',
-          costText: '\$80 • 4 Health',
+          costText: '\$450 • 5 Health',
           effectText: '+4 Skills',
           subtitle: !hasActions
               ? 'No actions left this year — tap + Age'
-              : _age >= 6 && _cash < 80
-                  ? 'Not enough cash'
+              : _age >= 6 && _cash < 450
+                  ? 'Not enough cash (Need \$450)'
                   : '',
           enabled: canTrain,
           lockLabel: _age < 6 ? 'Age 6+' : null,
@@ -7012,12 +7034,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             Navigator.of(context).pop();
             setState(() => _actionsLeftThisYear--);
             _applyChanges(
-              cash: -80,
-              health: -4,
+              cash: -450,
+              health: -5,
               skills: 4,
               title: 'Intense Training',
               detail:
-                  'Paid \$80 for combat & reflex drills. (-4 Health, +4 Skills)',
+                  'Paid \$450 for elite combat & reflex drills. (-5 Health, +4 Skills)',
               accentColor: AppTheme.accentLavender,
             );
           },
@@ -7026,14 +7048,14 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           icon: Icons.self_improvement_rounded,
           color: AppTheme.accentCyan,
           title: 'Rest & Stress Relief',
-          costText: '\$40 (Once/year)',
-          effectText: '+6 Health • +6 Mana • -25 Stress',
+          costText: '\$250 (Once/year)',
+          effectText: '+8 Health • +8 Mana • -25 Stress',
           subtitle: _restedThisYear
               ? 'Already rested this year — tap + Age'
               : !hasActions
                   ? 'No actions left this year — tap + Age'
-                  : _cash < 40
-                      ? 'Not enough cash'
+                  : _cash < 250
+                      ? 'Not enough cash (Need \$250)'
                       : '',
           enabled: canRest,
           onTap: () {
@@ -7044,13 +7066,13 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               _actionsLeftThisYear--;
             });
             _applyChanges(
-              cash: -40,
-              health: 6,
-              powers: 6,
+              cash: -250,
+              health: 8,
+              powers: 8,
               stress: -25,
               title: 'Rest & Stress Relief',
               detail:
-                  'Spent \$40 on herbal remedies and meditation to recover health, Mana, and calm your mind. (+6 Health, +6 Mana, -25 Stress)',
+                  'Spent \$250 on herbal remedies and meditation to recover health, Mana, and calm your mind. (+8 Health, +8 Mana, -25 Stress)',
               accentColor: AppTheme.accentCyan,
             );
           },
@@ -7059,28 +7081,28 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           icon: Icons.spa_rounded,
           color: const Color(0xFF5CF2C7),
           title: 'Therapy & Spa Retreat',
-          costText: '\$180',
-          effectText: '-40 Stress • +8 Health',
+          costText: '\$1,200',
+          effectText: '-45 Stress • +10 Health',
           subtitle: _age < 12
               ? 'Unlocks at Age 12'
               : !hasActions
                   ? 'No actions left this year — tap + Age'
-                  : _cash < 180
-                      ? 'Not enough cash'
+                  : _cash < 1200
+                      ? 'Not enough cash (Need \$1,200)'
                       : 'Deep wellness cure for severe stress & burnout',
-          enabled: _age >= 12 && hasActions && _cash >= 180,
+          enabled: _age >= 12 && hasActions && _cash >= 1200,
           lockLabel: _age < 12 ? 'Age 12+' : null,
           onTap: () {
             _playTap(ButtonSoundType.primary);
             Navigator.of(context).pop();
             setState(() => _actionsLeftThisYear--);
             _applyChanges(
-              cash: -180,
-              health: 8,
-              stress: -40,
+              cash: -1200,
+              health: 10,
+              stress: -45,
               title: 'Therapy & Spa Retreat',
               detail:
-                  'You booked a restorative spa & therapy session to wash away anxiety and burnout. (-40 Stress, +8 Health)',
+                  'You booked a luxury spa & therapy retreat for \$1,200 to wash away anxiety and burnout. (-45 Stress, +10 Health)',
               accentColor: const Color(0xFF5CF2C7),
             );
           },
@@ -7116,11 +7138,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   ? '⚠️ Married to ${_currentSpouse!.name} — Adultery is ILLEGAL (Risk of Divorce, 50/50 Split & Jail!)'
                   : 'Browse matches with randomized Cash, Debt, Property & Soulmate Compatibility!',
           enabled: _age >= 16,
-          lockLabel: _age < 16
-              ? 'Age 16+'
-              : _currentSpouse != null
-                  ? 'Adultery Risk'
-                  : null,
+          lockLabel: _age < 16 ? 'Age 16+' : null,
           onTap: () {
             _playTap(ButtonSoundType.primary);
             _rememberActivity(
@@ -7155,26 +7173,36 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           },
         ),
         _SheetActionTile(
-          icon: Icons.sports_score_rounded,
-          color: const Color(0xFFFFD166),
-          title: 'Grand Prix Racing (Land • Water • Air)',
-          subtitle: _age < 16
-              ? 'Unlocks at Age 16 — race owned Cars, Motorcycles, Boats, Yachts, Helicopters & Jets!'
-              : 'Race your vehicles in 3-lane arcade Grand Prix circuits for up to \$120,000!',
-          enabled: _age >= 16,
-          lockLabel: _age < 16 ? 'Age 16+' : null,
+          icon: Icons.church_rounded,
+          color: AppTheme.mutedText,
+          title:
+              'Morgue & Memorial (${_family.where((m) => !m.isAlive).length + _schoolPeople.where((p) => !p.isAlive).length})',
+          subtitle: 'Visit departed family members & pay respects',
           onTap: () {
-            _playTap(ButtonSoundType.primary);
+            _playTap();
             _rememberActivity(
-              title: 'Grand Prix Racing',
-              icon: Icons.sports_score_rounded,
-              color: const Color(0xFFFFD166),
-              action: _openRacingLeagueSheet,
+              title: 'Morgue & Memorial',
+              icon: Icons.church_rounded,
+              color: AppTheme.mutedText,
+              action: () => _openMorgueSheet(fromBond: false),
             );
             Navigator.of(context).pop();
-            _openRacingLeagueSheet();
+            _openMorgueSheet(fromBond: false);
           },
         ),
+      ],
+    );
+  }
+
+  void _openBetGamesCategorySheet() {
+    _showActionSheet(
+      title: 'Bet & Games',
+      subtitle:
+          'Balance: ${_formatCash(_cash)} • Actions left: $_actionsLeftThisYear/$_maxActionsPerYear',
+      icon: Icons.casino_rounded,
+      accentColor: const Color(0xFFFFD166),
+      onBack: _openActivitiesSheet,
+      children: [
         _SheetActionTile(
           icon: Icons.casino_rounded,
           color: const Color(0xFFFFD166),
@@ -7197,32 +7225,24 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           },
         ),
         _SheetActionTile(
-          icon: Icons.church_rounded,
-          color: AppTheme.mutedText,
-          title:
-              'Morgue & Memorial (${_family.where((m) => !m.isAlive).length + _schoolPeople.where((p) => !p.isAlive).length})',
-          subtitle: 'Visit departed family members & pay respects',
+          icon: Icons.sports_score_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Grand Prix Racing (Car • Moto • Water • Air)',
+          subtitle: _age < 16
+              ? 'Unlocks at Age 16 — race owned or stolen Cars, Motorcycles, Boats, Yachts, Helicopters & Jets!'
+              : 'Stake entry fees & race Car, Moto, Water & Air circuits for up to \$260,000!',
+          enabled: _age >= 16,
+          lockLabel: _age < 16 ? 'Age 16+' : null,
           onTap: () {
-            _playTap();
+            _playTap(ButtonSoundType.primary);
             _rememberActivity(
-              title: 'Morgue & Memorial',
-              icon: Icons.church_rounded,
-              color: AppTheme.mutedText,
-              action: () => _openMorgueSheet(fromBond: false),
+              title: 'Grand Prix Racing',
+              icon: Icons.sports_score_rounded,
+              color: AppTheme.accentCyan,
+              action: _openRacingLeagueSheet,
             );
             Navigator.of(context).pop();
-            _openMorgueSheet(fromBond: false);
-          },
-        ),
-        _SheetActionTile(
-          icon: Icons.flag_rounded,
-          color: AppTheme.exitCoral,
-          title: 'Surrender',
-          subtitle: 'End this life early and start anew (or continue as your heir)',
-          onTap: () {
-            _playTap(ButtonSoundType.danger);
-            Navigator.of(context).pop();
-            _confirmSurrenderDialog();
+            _openRacingLeagueSheet();
           },
         ),
       ],
@@ -7618,7 +7638,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       subtitle: 'Customize your look — updates your portrait live!',
       icon: Icons.checkroom_rounded,
       accentColor: AppTheme.accentLavender,
-      onBack: _openActivitiesSheet,
+      onBack: _openLifestyleCategorySheet,
       children: [
         StatefulBuilder(
           builder: (BuildContext ctx, StateSetter setSheetState) {
@@ -7954,7 +7974,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           : 'Find your Soulmate! Check each match\'s Cash, Debt & Property before dating!',
       icon: Icons.favorite_rounded,
       accentColor: const Color(0xFFFF85C0),
-      onBack: fromBond ? _openBondSheet : _openCareerLifestyleCategorySheet,
+      onBack: fromBond ? _openBondSheet : _openLifestyleCategorySheet,
       children: [
         _SheetActionTile(
           icon: Icons.refresh_rounded,
@@ -8183,16 +8203,16 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           title: spouse != null
               ? 'Secret Affair: Date ${person.name} (Illegal!)'
               : 'Ask ${person.name} to Be Your $partnerTitle',
-          costText: '\$100${spouse != null ? ' • 40% Adultery Arrest Risk!' : ''}',
+          costText: '\$450${spouse != null ? ' • 40% Adultery Arrest Risk!' : ''}',
           effectText: person.isSoulmate
               ? '✨ Soulmate Bond! Huge happiness & -15 Stress!'
               : 'Start dating & add to Bonds (Marriage & Baby available!)',
-          subtitle: _cash < 100 ? 'Not enough cash' : '',
-          enabled: _cash >= 100,
+          subtitle: _cash < 450 ? 'Not enough cash (Need \$450)' : '',
+          enabled: _cash >= 450,
           onTap: () {
             _playTap(ButtonSoundType.primary);
             Navigator.of(context).pop();
-            setState(() => _cash -= 100);
+            setState(() => _cash -= 450);
 
             if (spouse != null) {
               final bool caught = _checkAndTriggerAdultery(
@@ -8326,7 +8346,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           '${crowd.length} people on the dance floor • Tap anyone to chat, befriend, date, or hook up!',
       icon: Icons.nightlife_rounded,
       accentColor: const Color(0xFFFF6EC7),
-      onBack: _openActivitiesSheet,
+      onBack: _openLifestyleCategorySheet,
       children: [
         _SheetActionTile(
           icon: Icons.refresh_rounded,
@@ -8469,21 +8489,21 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           icon: Icons.local_bar_rounded,
           color: AppTheme.accentCyan,
           title: 'Buy a Drink & Flirt',
-          costText: '\$40',
+          costText: '\$180',
           effectText: '+18% Chemistry • +1 Skills • +1 Health',
-          subtitle: _cash < 40 ? 'Not enough cash' : '',
-          enabled: _cash >= 40,
+          subtitle: _cash < 180 ? 'Not enough cash (Need \$180)' : '',
+          enabled: _cash >= 180,
           onTap: () {
             _playTap();
             Navigator.of(context).pop();
             final int nextChem = (chemistry + 18).clamp(0, 100);
             _applyChanges(
-              cash: -40,
+              cash: -180,
               skills: 1,
               health: 1,
               title: 'Shared Drinks with $name',
               detail:
-                  'You bought drinks at Neon Club and hit it off with $name ($vibe). Chemistry rose to $nextChem%!',
+                  'You bought VIP drinks (\$180) at Neon Club and hit it off with $name ($vibe). Chemistry rose to $nextChem%!',
               accentColor: AppTheme.accentCyan,
             );
             _openClubGuestActions(
@@ -8499,14 +8519,14 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           icon: Icons.person_add_alt_1_rounded,
           color: const Color(0xFF5CF2C7),
           title: alreadyInBonds ? 'Already in Your Bonds' : 'Become Friends',
-          costText: '\$20',
+          costText: '\$120',
           effectText: 'Add $name as a Friend in Bonds',
           subtitle: alreadyInBonds
               ? 'Open Bond to interact with $name anytime'
-              : _cash < 20
-                  ? 'Not enough cash'
+              : _cash < 120
+                  ? 'Not enough cash (Need \$120)'
                   : '',
-          enabled: !alreadyInBonds && _cash >= 20,
+          enabled: !alreadyInBonds && _cash >= 120,
           onTap: () {
             _playTap(ButtonSoundType.primary);
             Navigator.of(context).pop();
@@ -8524,7 +8544,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 );
               });
               _applyChanges(
-                cash: -20,
+                cash: -120,
                 health: 2,
                 title: 'Made a New Friend: $name!',
                 detail:
@@ -8533,7 +8553,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               );
             } else {
               _applyChanges(
-                cash: -20,
+                cash: -120,
                 title: '$name Declined',
                 detail:
                     '$name smiled politely but wasn\'t looking for new friends tonight. Try buying a drink first!',
@@ -8548,25 +8568,25 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           title: alreadyInBonds
               ? 'Already in Your Bonds'
               : 'Ask Out on a Date ($partnerTitle)',
-          costText: '\$120',
+          costText: '\$500',
           effectText: 'Start dating $name (Unlocks Marriage & Baby in Bonds!)',
           subtitle: alreadyInBonds
               ? 'Open Bond to interact with $name anytime'
-              : _cash < 120
-                  ? 'Not enough cash'
+              : _cash < 500
+                  ? 'Not enough cash (Need \$500)'
                   : '',
-          enabled: !alreadyInBonds && _cash >= 120,
+          enabled: !alreadyInBonds && _cash >= 500,
           onTap: () {
             _playTap(ButtonSoundType.primary);
             Navigator.of(context).pop();
             if (_currentSpouse != null) {
-              setState(() => _cash -= 120);
+              setState(() => _cash -= 500);
               final bool caught = _checkAndTriggerAdultery(
                 loverName: name,
                 caughtChancePercent: 40,
               );
               if (caught) return;
-              setState(() => _cash += 120);
+              setState(() => _cash += 500);
             }
             final int chance =
                 (chemistry + (_stats.wealth ~/ 5) + (_isActiveRoyal ? 15 : 0))
@@ -8582,7 +8602,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               _assignRandomFinances(created);
               setState(() => _family.add(created));
               _applyChanges(
-                cash: -120,
+                cash: -500,
                 health: 3,
                 stress: -6,
                 title: 'Started Dating $name!',
@@ -8592,7 +8612,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               );
             } else {
               _applyChanges(
-                cash: -120,
+                cash: -500,
                 title: 'Rejected by $name',
                 detail:
                     '$name gently turned down your date offer ($chance% chance). Build more Chemistry first!',
@@ -8607,26 +8627,26 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           title: _currentSpouse != null
               ? 'Hook Up / Wild Night (Adultery Risk!)'
               : 'Hook Up / Wild Night',
-          costText: '\$80${_currentSpouse != null ? ' • 55% Caught Risk!' : ''}',
+          costText: '\$350${_currentSpouse != null ? ' • 55% Caught Risk!' : ''}',
           effectText: '+3 Health • +2 Mana • 35% Pregnancy Chance!',
-          subtitle: _cash < 80 ? 'Not enough cash' : '',
-          enabled: _cash >= 80,
+          subtitle: _cash < 350 ? 'Not enough cash (Need \$350)' : '',
+          enabled: _cash >= 350,
           onTap: () {
             _playTap(ButtonSoundType.primary);
             Navigator.of(context).pop();
             if (_currentSpouse != null) {
-              setState(() => _cash -= 80);
+              setState(() => _cash -= 350);
               final bool caught = _checkAndTriggerAdultery(
                 loverName: name,
                 caughtChancePercent: 55,
               );
               if (caught) return;
-              setState(() => _cash += 80);
+              setState(() => _cash += 350);
             }
             final bool agreed = _random.nextInt(100) < (chemistry + 18);
             if (!agreed) {
               _applyChanges(
-                cash: -80,
+                cash: -350,
                 title: '$name Turned You Down',
                 detail:
                     '$name wasn\'t in the mood tonight. Try flirting and raising Chemistry first!',
@@ -8636,7 +8656,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             }
             final bool pregnant = _random.nextInt(100) < 35;
             _applyChanges(
-              cash: -80,
+              cash: -350,
               health: 3,
               powers: 2,
               title: pregnant
@@ -8731,98 +8751,8 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           : 'Balance: ${_formatCash(_cash)} • Minimum bet \$100 — Gamble wisely!',
       icon: Icons.casino_rounded,
       accentColor: const Color(0xFFFFD166),
-      onBack: _openActivitiesSheet,
+      onBack: _openBetGamesCategorySheet,
       children: [
-        _SheetActionTile(
-          icon: Icons.checkroom_rounded,
-          color: AppTheme.accentLavender,
-          title: 'Dress Up & Hair Salon',
-          subtitle: _age < 5
-              ? 'Unlocks at Age 5 — customize Hair, Color, Dress/Outfit & Accessories!'
-              : 'Change your Hair Style, Hair Color, Outfit/Dress & Accessories!',
-          enabled: _age >= 5,
-          lockLabel: _age < 5 ? 'Age 5+' : null,
-          onTap: () {
-            _playTap();
-            _rememberActivity(
-              title: 'Dress Up & Hair Salon',
-              icon: Icons.checkroom_rounded,
-              color: AppTheme.accentLavender,
-              action: _openDressUpSheet,
-            );
-            Navigator.of(context).pop();
-            _openDressUpSheet();
-          },
-        ),
-        _SheetActionTile(
-          icon: Icons.favorite_border_rounded,
-          color: const Color(0xFFFF85C0),
-          title: 'Love & Dating (Find Your Soulmate)',
-          subtitle: _age < 16
-              ? 'Unlocks at Age 16 — meet matches, inspect their Cash, Debt & Property, and find your Soulmate!'
-              : _currentSpouse != null
-                  ? '⚠️ Married to ${_currentSpouse!.name} — Adultery is ILLEGAL (Risk of Divorce, 50/50 Split & Jail!)'
-                  : 'Browse matches with randomized Cash, Debt, Property & Soulmate Compatibility!',
-          enabled: _age >= 16,
-          lockLabel: _age < 16
-              ? 'Age 16+'
-              : _currentSpouse != null
-                  ? 'Adultery Risk'
-                  : null,
-          onTap: () {
-            _playTap(ButtonSoundType.primary);
-            _rememberActivity(
-              title: 'Love & Dating',
-              icon: Icons.favorite_border_rounded,
-              color: const Color(0xFFFF85C0),
-              action: _openDatingSheet,
-            );
-            Navigator.of(context).pop();
-            _openDatingSheet();
-          },
-        ),
-        _SheetActionTile(
-          icon: Icons.nightlife_rounded,
-          color: const Color(0xFFFF6EC7),
-          title: 'Neon Club & Lounge',
-          subtitle: _age < 18
-              ? 'Unlocks at Age 18 — meet people, make friends, date, hook up & more!'
-              : 'Meet a lively crowd, make Friends, Date, Hook Up (Pregnancy chance) & Party!',
-          enabled: _age >= 18,
-          lockLabel: _age < 18 ? 'Age 18+' : null,
-          onTap: () {
-            _playTap(ButtonSoundType.primary);
-            _rememberActivity(
-              title: 'Neon Club & Lounge',
-              icon: Icons.nightlife_rounded,
-              color: const Color(0xFFFF6EC7),
-              action: _openNightclubSheet,
-            );
-            Navigator.of(context).pop();
-            _openNightclubSheet();
-          },
-        ),
-        _SheetActionTile(
-          icon: Icons.sports_score_rounded,
-          color: const Color(0xFFFFD166),
-          title: 'Grand Prix Racing (Land • Water • Air)',
-          subtitle: _age < 16
-              ? 'Unlocks at Age 16 — race owned Cars, Motorcycles, Boats, Yachts, Helicopters & Jets!'
-              : 'Race your vehicles in 3-lane arcade Grand Prix circuits for up to \$120,000!',
-          enabled: _age >= 16,
-          lockLabel: _age < 16 ? 'Age 16+' : null,
-          onTap: () {
-            _playTap(ButtonSoundType.primary);
-            _rememberActivity(
-              title: 'Grand Prix Racing',
-              icon: Icons.sports_score_rounded,
-              color: const Color(0xFFFFD166),
-              action: _openRacingLeagueSheet,
-            );
-            Navigator.of(context).pop();
-            _openRacingLeagueSheet();
-          },
-        ),
         _SheetActionTile(
           icon: Icons.casino_rounded,
           color: const Color(0xFFFFD166),
@@ -8980,242 +8910,373 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
   void _openInventorySheet({bool fromActivities = false}) {
     _playTap();
-    final List<_InventoryItem> lands =
-        _inventory.where((i) => i.category == 'Land').toList();
-    final List<_InventoryItem> vehicles =
-        _inventory.where((i) => i.category == 'Vehicle').toList();
-    final List<EquipmentItem> ownedGear = kArmoryEquipment
+    final int landCount = _inventory
+        .where((i) => i.category == 'Land')
+        .fold<int>(0, (s, i) => s + i.quantity);
+    final int vehicleCount = _inventory
+        .where((i) => i.category == 'Vehicle')
+        .fold<int>(0, (s, i) => s + i.quantity);
+    final int gearCount = kArmoryEquipment
         .where((e) => _ownedEquipmentIds.contains(e.id))
-        .toList();
-    final List<CombatSkill> ownedGrimoires = kGrimoireStoreSkills
+        .length;
+    final int grimoireCount = kGrimoireStoreSkills
         .where((s) => _ownedSkillIds.contains(s.id))
-        .toList();
-    final List<_InventoryItem> goods = _inventory
+        .length;
+    final int goodsCount = _inventory
         .where((i) => i.category != 'Land' && i.category != 'Vehicle')
-        .toList();
+        .fold<int>(0, (s, i) => s + i.quantity);
 
     _showActionSheet(
       title: 'Inventory ($_totalInventoryCount)',
-      subtitle:
-          'View, equip, or sell your Land, Vehicles, Weapons, Armor, Grimoires & Dungeon loot.',
+      subtitle: 'Choose a category to view, equip, race, or sell your assets.',
       icon: Icons.inventory_2_rounded,
       accentColor: AppTheme.accentCyan,
-      onBack: fromActivities ? _openActivitiesSheet : null,
+      onBack: fromActivities ? _openGearMarketCategorySheet : null,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(
-            AppStrings.t('LAND & PROPERTIES'),
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF5CF2C7),
-              letterSpacing: 1.4,
-            ),
-          ),
+        _SheetActionTile(
+          icon: Icons.home_work_rounded,
+          color: const Color(0xFF5CF2C7),
+          title: 'Land & Properties ($landCount)',
+          subtitle: landCount == 0
+              ? 'No land owned yet — tap to visit Real Estate & Houses'
+              : 'View or sell your Houses, Villas, Castles & Estates',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openInventoryCategorySheet(
+              categoryKey: 'land',
+              fromActivities: fromActivities,
+            );
+          },
         ),
-        if (lands.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              AppStrings.t('No land owned.'),
-              style: const TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
-            ),
-          )
-        else
-          ...lands.map((item) {
-            return _SheetActionTile(
-              icon: item.icon,
-              color: item.sellable
-                  ? const Color(0xFF5CF2C7)
-                  : const Color(0xFFFFD166),
-              title: item.quantity > 1
-                  ? '${item.name} x${item.quantity}'
-                  : item.name,
-              subtitle: item.sellable
-                  ? '${item.description}  •  Value: ${_formatCash(item.sellValue)}'
-                  : '${item.description}  •  Value: ${_formatCash(item.sellValue)} (Unsellable)',
-              onTap: () {
-                _playTap();
-                Navigator.of(context).pop();
-                _openInventoryItemActions(
-                  item,
-                  fromActivities: fromActivities,
-                );
-              },
+        _SheetActionTile(
+          icon: Icons.directions_car_rounded,
+          color: AppTheme.accentCyan,
+          title: 'Vehicles & Transport ($vehicleCount)',
+          subtitle: vehicleCount == 0
+              ? 'No vehicles owned yet — tap to visit Dealership & Transport'
+              : 'Race or sell your Cars, Motorcycles, Boats, Yachts, Helicopters & Jets',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openInventoryCategorySheet(
+              categoryKey: 'vehicles',
+              fromActivities: fromActivities,
             );
-          }),
-        const SizedBox(height: 8),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(
-            AppStrings.t('VEHICLES & TRANSPORT'),
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: AppTheme.accentCyan,
-              letterSpacing: 1.4,
-            ),
-          ),
+          },
         ),
-        if (vehicles.isEmpty)
-          _SheetActionTile(
-            icon: Icons.directions_car_rounded,
-            color: AppTheme.accentCyan,
-            title: 'No Vehicles Owned — Visit Dealership & Transport',
-            subtitle: _age < 16
-                ? 'Unlocks at Age 16 (or steal a car from a Neighbor\'s Garage at Age 14+!)'
-                : 'Tap to go directly to Dealership & Transport • ${_formatCash(_cash)}',
-            enabled: _age >= 16,
-            lockLabel: _age < 16 ? 'Age 16+' : null,
-            onTap: () {
-              _playTap(ButtonSoundType.primary);
-              Navigator.of(context).pop();
-              _openTransportSheet();
-            },
-          )
-        else
-          ...vehicles.map((item) {
-            return _SheetActionTile(
-              icon: item.icon,
-              color: AppTheme.accentCyan,
-              title: item.quantity > 1
-                  ? '${item.name} x${item.quantity}'
-                  : item.name,
-              subtitle:
-                  '${item.description}  •  Value: ${_formatCash(item.sellValue)}',
-              onTap: () {
-                _playTap();
-                Navigator.of(context).pop();
-                _openInventoryItemActions(
-                  item,
-                  fromActivities: fromActivities,
-                );
-              },
+        _SheetActionTile(
+          icon: Icons.gavel_rounded,
+          color: const Color(0xFFFFD166),
+          title: 'Weapons, Armor & Relics ($gearCount)',
+          subtitle: gearCount == 0
+              ? 'No combat gear yet — tap to visit Grimoire & Armory Store'
+              : 'Equip, unequip, or sell your Weapons, Armor & Relics',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openInventoryCategorySheet(
+              categoryKey: 'gear',
+              fromActivities: fromActivities,
             );
-          }),
-        const SizedBox(height: 8),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(
-            AppStrings.t('WEAPONS, ARMOR & GRIMOIRES'),
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: AppTheme.accentLavender,
-              letterSpacing: 1.4,
-            ),
-          ),
+          },
         ),
-        if (ownedGear.isEmpty && ownedGrimoires.isEmpty)
-          _SheetActionTile(
-            icon: Icons.auto_stories_rounded,
-            color: AppTheme.accentLavender,
-            title: 'No Weapons, Armor or Grimoires — Visit Armory Store',
-            subtitle: _age < 10
-                ? 'Unlocks at Age 10 — buy or loot Dungeon gear & Grimoire skill books!'
-                : 'Tap to browse Grimoire & Armory Store • ${_formatCash(_cash)}',
-            enabled: _age >= 10,
-            lockLabel: _age < 10 ? 'Age 10+' : null,
-            onTap: () {
-              _playTap(ButtonSoundType.primary);
-              Navigator.of(context).pop();
-              _openGrimoireArmorySheet();
-            },
-          )
-        else ...[
-          ...ownedGear.map((eq) {
-            final bool isEquipped = eq.id == _equippedWeaponId ||
-                eq.id == _equippedArmorId ||
-                eq.id == _equippedRelicId;
-            final int sellPrice = (eq.price * 0.65).round();
-            return _SheetActionTile(
-              icon: eq.slot.icon,
-              color: eq.color,
-              title: isEquipped
-                  ? '${eq.name}  [${eq.rarityLabel} • EQUIPPED]'
-                  : '${eq.name}  [${eq.rarityLabel}]',
-              subtitle:
-                  '${eq.slot.label} • ${eq.statsSummary}  •  Sell: ${_formatCash(sellPrice)}',
-              onTap: () {
-                _playTap();
-                Navigator.of(context).pop();
-                _openOwnedEquipmentInventoryActions(
-                  eq,
-                  fromActivities: fromActivities,
-                );
-              },
+        _SheetActionTile(
+          icon: Icons.auto_stories_rounded,
+          color: AppTheme.accentLavender,
+          title: 'Grimoire Skill Books ($grimoireCount)',
+          subtitle: grimoireCount == 0
+              ? 'No Grimoires owned yet — tap to visit Grimoire & Armory Store'
+              : 'Manage or sell your learned Grimoire fighting spells',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openInventoryCategorySheet(
+              categoryKey: 'grimoires',
+              fromActivities: fromActivities,
             );
-          }),
-          ...ownedGrimoires.map((skill) {
-            final bool isEquipped = _equippedSkillIds.contains(skill.id);
-            final int sellPrice = (skill.price * 0.65).round();
-            return _SheetActionTile(
-              icon: Icons.auto_stories_rounded,
-              color: skill.element.color,
-              title: isEquipped
-                  ? '${skill.name}  [GRIMOIRE • EQUIPPED]'
-                  : '${skill.name}  [${skill.rarityLabel} GRIMOIRE]',
-              subtitle:
-                  '${skill.element.label} • ${skill.manaCost} MP • PWR ${skill.power}  •  Sell: ${_formatCash(sellPrice)}',
-              onTap: () {
-                _playTap();
-                Navigator.of(context).pop();
-                _openOwnedGrimoireInventoryActions(
-                  skill,
-                  fromActivities: fromActivities,
-                );
-              },
-            );
-          }),
-        ],
-        const SizedBox(height: 8),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(
-            AppStrings.t('ITEMS & LOOT'),
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFFFFD166),
-              letterSpacing: 1.4,
-            ),
-          ),
+          },
         ),
-        if (goods.isEmpty)
-          _SheetActionTile(
-            icon: Icons.storefront_rounded,
-            color: const Color(0xFFFFD166),
-            title: 'Bag is Empty — Visit Normal Store',
-            subtitle:
-                'Tap to go straight to the Store, or raid Dungeons & Neighbors for loot!',
-            onTap: () {
-              _playTap(ButtonSoundType.primary);
-              Navigator.of(context).pop();
-              _openStoreSheet();
-            },
-          )
-        else
-          ...goods.map((item) {
-            return _SheetActionTile(
-              icon: item.icon,
-              color: item.categoryColor,
-              title: item.quantity > 1
-                  ? '${item.name} x${item.quantity}  •  [${item.category}]'
-                  : '${item.name}  •  [${item.category}]',
-              subtitle:
-                  '${item.description}  •  Sell: ${_formatCash(item.sellValue)}',
-              onTap: () {
-                _playTap();
-                Navigator.of(context).pop();
-                _openInventoryItemActions(
-                  item,
-                  fromActivities: fromActivities,
-                );
-              },
+        _SheetActionTile(
+          icon: Icons.diamond_rounded,
+          color: const Color(0xFFFF9F68),
+          title: 'Items & Loot ($goodsCount)',
+          subtitle: goodsCount == 0
+              ? 'Bag is empty — tap to visit Normal Store'
+              : 'Use or sell Store items, Black Market relics, Stolen goods & Dungeon Cores',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openInventoryCategorySheet(
+              categoryKey: 'goods',
+              fromActivities: fromActivities,
             );
-          }),
+          },
+        ),
       ],
+    );
+  }
+
+  void _openInventoryCategorySheet({
+    required String categoryKey,
+    required bool fromActivities,
+  }) {
+    if (categoryKey == 'land') {
+      final List<_InventoryItem> lands =
+          _inventory.where((i) => i.category == 'Land').toList();
+      _showActionSheet(
+        title: 'Land & Properties (${lands.fold<int>(0, (s, i) => s + i.quantity)})',
+        subtitle: 'Tap any property to inspect or sell it.',
+        icon: Icons.home_work_rounded,
+        accentColor: const Color(0xFF5CF2C7),
+        onBack: () => _openInventorySheet(fromActivities: fromActivities),
+        children: lands.isEmpty
+            ? [
+                _SheetActionTile(
+                  icon: Icons.home_work_rounded,
+                  color: const Color(0xFF5CF2C7),
+                  title: 'No Land Owned — Visit Real Estate & Houses',
+                  subtitle: _age < 18
+                      ? 'Buying houses unlocks at Age 18'
+                      : 'Tap to browse Apartments, Houses, Villas & Mansions',
+                  enabled: _age >= 18,
+                  lockLabel: _age < 18 ? 'Age 18+' : null,
+                  onTap: () {
+                    _playTap(ButtonSoundType.primary);
+                    Navigator.of(context).pop();
+                    _openRealEstateSheet();
+                  },
+                ),
+              ]
+            : lands.map((item) {
+                return _SheetActionTile(
+                  icon: item.icon,
+                  color: item.sellable
+                      ? const Color(0xFF5CF2C7)
+                      : const Color(0xFFFFD166),
+                  title: item.quantity > 1
+                      ? '${item.name} x${item.quantity}'
+                      : item.name,
+                  subtitle: item.sellable
+                      ? '${item.description}  •  Value: ${_formatCash(item.sellValue)}'
+                      : '${item.description}  •  Value: ${_formatCash(item.sellValue)} (Unsellable)',
+                  onTap: () {
+                    _playTap();
+                    Navigator.of(context).pop();
+                    _openInventoryItemActions(
+                      item,
+                      fromActivities: fromActivities,
+                    );
+                  },
+                );
+              }).toList(),
+      );
+      return;
+    }
+
+    if (categoryKey == 'vehicles') {
+      final List<_InventoryItem> vehicles =
+          _inventory.where((i) => i.category == 'Vehicle').toList();
+      _showActionSheet(
+        title:
+            'Vehicles & Transport (${vehicles.fold<int>(0, (s, i) => s + i.quantity)})',
+        subtitle: 'Tap any vehicle to Race it in Grand Prix or Sell it.',
+        icon: Icons.directions_car_rounded,
+        accentColor: AppTheme.accentCyan,
+        onBack: () => _openInventorySheet(fromActivities: fromActivities),
+        children: vehicles.isEmpty
+            ? [
+                _SheetActionTile(
+                  icon: Icons.directions_car_rounded,
+                  color: AppTheme.accentCyan,
+                  title: 'No Vehicles Owned — Visit Dealership & Transport',
+                  subtitle: _age < 16
+                      ? 'Unlocks at Age 16 (or steal from a Neighbor\'s Garage at Age 14+!)'
+                      : 'Tap to browse Cars, Motorcycles, Boats, Yachts, Helicopters & Jets',
+                  enabled: _age >= 16,
+                  lockLabel: _age < 16 ? 'Age 16+' : null,
+                  onTap: () {
+                    _playTap(ButtonSoundType.primary);
+                    Navigator.of(context).pop();
+                    _openTransportSheet();
+                  },
+                ),
+              ]
+            : vehicles.map((item) {
+                return _SheetActionTile(
+                  icon: item.icon,
+                  color: AppTheme.accentCyan,
+                  title: item.quantity > 1
+                      ? '${item.name} x${item.quantity}'
+                      : item.name,
+                  subtitle:
+                      '${item.description}  •  Value: ${_formatCash(item.sellValue)}',
+                  onTap: () {
+                    _playTap();
+                    Navigator.of(context).pop();
+                    _openInventoryItemActions(
+                      item,
+                      fromActivities: fromActivities,
+                    );
+                  },
+                );
+              }).toList(),
+      );
+      return;
+    }
+
+    if (categoryKey == 'gear') {
+      final List<EquipmentItem> ownedGear = kArmoryEquipment
+          .where((e) => _ownedEquipmentIds.contains(e.id))
+          .toList();
+      _showActionSheet(
+        title: 'Weapons, Armor & Relics (${ownedGear.length})',
+        subtitle: 'Tap any gear piece to Equip, Unequip, or Sell for 65% value.',
+        icon: Icons.gavel_rounded,
+        accentColor: const Color(0xFFFFD166),
+        onBack: () => _openInventorySheet(fromActivities: fromActivities),
+        children: ownedGear.isEmpty
+            ? [
+                _SheetActionTile(
+                  icon: Icons.storefront_rounded,
+                  color: AppTheme.accentLavender,
+                  title: 'No Weapons, Armor or Relics — Visit Armory Store',
+                  subtitle: _age < 10
+                      ? 'Unlocks at Age 10 — buy or loot Dungeon equipment!'
+                      : 'Tap to browse Grimoire & Armory Store • ${_formatCash(_cash)}',
+                  enabled: _age >= 10,
+                  lockLabel: _age < 10 ? 'Age 10+' : null,
+                  onTap: () {
+                    _playTap(ButtonSoundType.primary);
+                    Navigator.of(context).pop();
+                    _openGrimoireArmorySheet();
+                  },
+                ),
+              ]
+            : ownedGear.map((eq) {
+                final bool isEquipped = eq.id == _equippedWeaponId ||
+                    eq.id == _equippedArmorId ||
+                    eq.id == _equippedRelicId;
+                final int sellPrice = (eq.price * 0.65).round();
+                return _SheetActionTile(
+                  icon: eq.slot.icon,
+                  color: eq.color,
+                  title: isEquipped
+                      ? '${eq.name}  [${eq.rarityLabel} • EQUIPPED]'
+                      : '${eq.name}  [${eq.rarityLabel}]',
+                  subtitle:
+                      '${eq.slot.label} • ${eq.statsSummary}  •  Sell: ${_formatCash(sellPrice)}',
+                  onTap: () {
+                    _playTap();
+                    Navigator.of(context).pop();
+                    _openOwnedEquipmentInventoryActions(
+                      eq,
+                      fromActivities: fromActivities,
+                    );
+                  },
+                );
+              }).toList(),
+      );
+      return;
+    }
+
+    if (categoryKey == 'grimoires') {
+      final List<CombatSkill> ownedGrimoires = kGrimoireStoreSkills
+          .where((s) => _ownedSkillIds.contains(s.id))
+          .toList();
+      _showActionSheet(
+        title: 'Grimoire Skill Books (${ownedGrimoires.length})',
+        subtitle: 'Tap any Grimoire spell to manage in Loadout or Sell for 65% value.',
+        icon: Icons.auto_stories_rounded,
+        accentColor: AppTheme.accentLavender,
+        onBack: () => _openInventorySheet(fromActivities: fromActivities),
+        children: ownedGrimoires.isEmpty
+            ? [
+                _SheetActionTile(
+                  icon: Icons.auto_stories_rounded,
+                  color: AppTheme.accentLavender,
+                  title: 'No Grimoires Owned — Visit Grimoire & Armory Store',
+                  subtitle: _age < 10
+                      ? 'Unlocks at Age 10 — buy or loot Grimoire spells in Dungeons!'
+                      : 'Tap to browse Grimoire & Armory Store • ${_formatCash(_cash)}',
+                  enabled: _age >= 10,
+                  lockLabel: _age < 10 ? 'Age 10+' : null,
+                  onTap: () {
+                    _playTap(ButtonSoundType.primary);
+                    Navigator.of(context).pop();
+                    _openGrimoireArmorySheet();
+                  },
+                ),
+              ]
+            : ownedGrimoires.map((skill) {
+                final bool isEquipped = _equippedSkillIds.contains(skill.id);
+                final int sellPrice = (skill.price * 0.65).round();
+                return _SheetActionTile(
+                  icon: Icons.auto_stories_rounded,
+                  color: skill.element.color,
+                  title: isEquipped
+                      ? '${skill.name}  [GRIMOIRE • EQUIPPED]'
+                      : '${skill.name}  [${skill.rarityLabel} GRIMOIRE]',
+                  subtitle:
+                      '${skill.element.label} • ${skill.manaCost} MP • PWR ${skill.power}  •  Sell: ${_formatCash(sellPrice)}',
+                  onTap: () {
+                    _playTap();
+                    Navigator.of(context).pop();
+                    _openOwnedGrimoireInventoryActions(
+                      skill,
+                      fromActivities: fromActivities,
+                    );
+                  },
+                );
+              }).toList(),
+      );
+      return;
+    }
+
+    // Default: 'goods' (Items & Loot)
+    final List<_InventoryItem> goods = _inventory
+        .where((i) => i.category != 'Land' && i.category != 'Vehicle')
+        .toList();
+    _showActionSheet(
+      title: 'Items & Loot (${goods.fold<int>(0, (s, i) => s + i.quantity)})',
+      subtitle: 'Tap any item to Use or Sell it.',
+      icon: Icons.diamond_rounded,
+      accentColor: const Color(0xFFFF9F68),
+      onBack: () => _openInventorySheet(fromActivities: fromActivities),
+      children: goods.isEmpty
+          ? [
+              _SheetActionTile(
+                icon: Icons.storefront_rounded,
+                color: const Color(0xFFFFD166),
+                title: 'Bag is Empty — Visit Normal Store',
+                subtitle:
+                    'Tap to go straight to the Store, or raid Dungeons & Neighbors for loot!',
+                onTap: () {
+                  _playTap(ButtonSoundType.primary);
+                  Navigator.of(context).pop();
+                  _openStoreSheet();
+                },
+              ),
+            ]
+          : goods.map((item) {
+              return _SheetActionTile(
+                icon: item.icon,
+                color: item.categoryColor,
+                title: item.quantity > 1
+                    ? '${item.name} x${item.quantity}  •  [${item.category}]'
+                    : '${item.name}  •  [${item.category}]',
+                subtitle:
+                    '${item.description}  •  Sell: ${_formatCash(item.sellValue)}',
+                onTap: () {
+                  _playTap();
+                  Navigator.of(context).pop();
+                  _openInventoryItemActions(
+                    item,
+                    fromActivities: fromActivities,
+                  );
+                },
+              );
+            }).toList(),
     );
   }
 
@@ -9234,7 +9295,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           '${eq.slot.label} • ${eq.statsSummary}${isEquipped ? ' • Currently Equipped' : ''}',
       icon: eq.slot.icon,
       accentColor: eq.color,
-      onBack: () => _openInventorySheet(fromActivities: fromActivities),
+      onBack: () => _openInventoryCategorySheet(
+        categoryKey: 'gear',
+        fromActivities: fromActivities,
+      ),
       children: [
         _SheetActionTile(
           icon: isEquipped
@@ -9268,7 +9332,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               );
             });
             _persistSave();
-            _openInventorySheet(fromActivities: fromActivities);
+            _openInventoryCategorySheet(
+              categoryKey: 'gear',
+              fromActivities: fromActivities,
+            );
           },
         ),
         _SheetActionTile(
@@ -9323,7 +9390,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           '${skill.element.label} • ${skill.manaCost} MP • PWR ${skill.power} • ${skill.description}',
       icon: Icons.auto_stories_rounded,
       accentColor: skill.element.color,
-      onBack: () => _openInventorySheet(fromActivities: fromActivities),
+      onBack: () => _openInventoryCategorySheet(
+        categoryKey: 'grimoires',
+        fromActivities: fromActivities,
+      ),
       children: [
         _SheetActionTile(
           icon: Icons.military_tech_rounded,
@@ -9383,7 +9453,14 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       subtitle: '${item.category} • ${item.description}',
       icon: item.icon,
       accentColor: item.categoryColor,
-      onBack: () => _openInventorySheet(fromActivities: fromActivities),
+      onBack: () => _openInventoryCategorySheet(
+        categoryKey: item.category == 'Land'
+            ? 'land'
+            : item.category == 'Vehicle'
+                ? 'vehicles'
+                : 'goods',
+        fromActivities: fromActivities,
+      ),
       children: [
         if (item.category == 'Vehicle' && _age >= 16)
           _SheetActionTile(
@@ -9962,7 +10039,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           : 'Tap a departed family member to pay respects or hold a memorial.',
       icon: Icons.church_rounded,
       accentColor: AppTheme.mutedText,
-      onBack: fromBond ? _openBondSheet : _openActivitiesSheet,
+      onBack: fromBond ? _openBondSheet : _openLifestyleCategorySheet,
       children: totalDead == 0
           ? [
               Container(
@@ -12294,7 +12371,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             'You can only choose ONE path: Adventurer OR Job! Retire from the Adventurers Guild first to apply for a regular Job.',
         icon: Icons.work_off_rounded,
         accentColor: const Color(0xFFFFD166),
-        onBack: _openCareerLifestyleCategorySheet,
+        onBack: _openCareerCategorySheet,
         children: [
           _SheetActionTile(
             icon: Icons.shield_rounded,
@@ -12346,7 +12423,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             '${job.sector} • ${_formatCash(salary)}/yr • Shifts: $_jobShiftsWorked',
         icon: job.icon,
         accentColor: const Color(0xFF5CF2C7),
-        onBack: _openCareerLifestyleCategorySheet,
+        onBack: _openCareerCategorySheet,
         children: [
           _SheetActionTile(
             icon: Icons.groups_rounded,
@@ -12567,7 +12644,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           'Academy: ${_currentAcademy?.name ?? 'None'} • Choose Academy Degree Careers or Non-Degree Work!',
       icon: Icons.work_rounded,
       accentColor: const Color(0xFF5CF2C7),
-      onBack: _openCareerLifestyleCategorySheet,
+      onBack: _openCareerCategorySheet,
       children: [
         _SheetActionTile(
           icon: Icons.school_rounded,

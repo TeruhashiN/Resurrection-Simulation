@@ -1373,6 +1373,30 @@ class AppStrings {
     'Manage in Skill Set Loadout (Equipped)': '在技能配置中管理（已装备）',
     'Equip in Skill Set Loadout': '前往技能配置装备',
     'Sold Grimoire: ': '出售了魔导书：',
+    'Land & Properties': '房产与土地',
+    'Vehicles & Transport': '载具与交通工具',
+    'Weapons, Armor & Relics': '武器、防具与圣遗物',
+    'Grimoire Skill Books': '魔导书技能书',
+    'Items & Loot': '物品与战利品',
+    'Choose a category to view, equip, race, or sell your assets.':
+        '选择一个分类来查看、装备、参赛或出售你的资产。',
+    'No Land Owned — Visit Real Estate & Houses': '暂无房产 — 前往房产市场',
+    'No Weapons, Armor or Relics — Visit Armory Store':
+        '暂无武器防具 — 前往装备店',
+    'No Grimoires Owned — Visit Grimoire & Armory Store':
+        '暂无魔导书 — 前往魔导书商店',
+    'Career': '职业发展',
+    'Lifestyle': '生活社交',
+    'Bet & Games': '博彩与竞速',
+    'Jobs & High-Stakes Contracts': '职业工作与高风险合约',
+    'Train Skills, Rest, Spa Therapy, Dress Up, Love & Dating, Neon Club & Morgue':
+        '体能训练、休息、水疗疗愈、换装、恋爱约会、霓虹夜店与纪念馆',
+    'Starlight Casino (Slots, Blackjack, Roulette, Dice) & Grand Prix Racing':
+        '星光赌场（老虎机、黑杰克、轮盘、骰子）与大奖赛竞速',
+    'Grand Prix Racing (Car • Moto • Water • Air)':
+        '大奖赛竞速（汽车 • 摩托 • 水上 • 空中）',
+    'Stake entry fees & race Car, Moto, Water & Air circuits for up to \$260,000!':
+        '缴纳报名费，驾驶汽车、摩托、船艇与飞行器参赛，最高赢取 \$260,000！',
     'Resumed Life': '继续人生',
     'Born as ': '诞生：',
   };

@@ -109,7 +109,10 @@ void main() {
     expect(find.text('Royalty'), findsOneWidget);
     expect(find.text('Gear & Market'), findsOneWidget);
     expect(find.text('Adventure & Combat'), findsOneWidget);
-    expect(find.text('Career & Lifestyle'), findsOneWidget);
+    expect(find.text('Career'), findsOneWidget);
+    expect(find.text('Lifestyle'), findsOneWidget);
+    expect(find.text('Bet & Games'), findsOneWidget);
+    expect(find.text('Surrender'), findsOneWidget);
 
     // Open Gear & Market category to verify Normal Store & Black Market
     await tester.tap(find.text('Gear & Market'));
