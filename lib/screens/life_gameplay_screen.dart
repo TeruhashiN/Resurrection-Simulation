@@ -70,6 +70,17 @@ class _FamilyMember {
     this.propertyName,
     this.propertyValue = 0,
     this.isSoulmate = false,
+    this.geneHealth,
+    this.geneIntelligence,
+    this.geneWealth,
+    this.geneSkills,
+    this.genePowers,
+    this.childDream,
+    this.childStatus,
+    this.childAcademyId,
+    this.childJobId,
+    this.childJobRank = 0,
+    this.childGuildRank,
   });
 
   final String name;
@@ -83,10 +94,61 @@ class _FamilyMember {
   String? propertyName;
   int propertyValue;
   bool isSoulmate;
+  int? geneHealth;
+  int? geneIntelligence;
+  int? geneWealth;
+  int? geneSkills;
+  int? genePowers;
+  String? childDream; // 'adventurer' | 'career' | 'scholar' | 'royal_heir'
+  String? childStatus;
+  String? childAcademyId;
+  String? childJobId;
+  int childJobRank;
+  String? childGuildRank;
   bool isAlive = true;
   bool talkedThisYear = false;
 
   int get totalNetWorth => netCash + propertyValue - debt;
+
+  String get dreamLabel => switch (childDream) {
+        'adventurer' => 'Dungeon Adventurer',
+        'career' => 'Career & Work',
+        'scholar' => 'Academy Scholar',
+        'royal_heir' => 'Royal Statecraft',
+        _ => 'Finding Their Path',
+      };
+
+  IconData get dreamIcon => switch (childDream) {
+        'adventurer' => Icons.local_fire_department_rounded,
+        'career' => Icons.work_rounded,
+        'scholar' => Icons.school_rounded,
+        'royal_heir' => Icons.workspace_premium_rounded,
+        _ => Icons.auto_awesome_rounded,
+      };
+
+  Color get dreamColor => switch (childDream) {
+        'adventurer' => AppTheme.exitCoral,
+        'career' => const Color(0xFF5CF2C7),
+        'scholar' => AppTheme.accentCyan,
+        'royal_heir' => const Color(0xFFFFD166),
+        _ => AppTheme.accentLavender,
+      };
+
+  bool get hasGenes =>
+      geneHealth != null &&
+      geneIntelligence != null &&
+      geneWealth != null &&
+      geneSkills != null &&
+      genePowers != null;
+
+  ParentGenes toParentGenes() => ParentGenes(
+        name: name,
+        health: geneHealth ?? 55,
+        intelligence: geneIntelligence ?? 50,
+        wealth: geneWealth ?? 40,
+        skills: geneSkills ?? 50,
+        powers: genePowers ?? 14,
+      );
 }
 
 class _LifeLogEntry {
@@ -342,6 +404,8 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   List<_FamilyMember> _neighbors = [];
   Map<String, int> _allyHpMap = {};
   Map<String, int> _allyManaMap = {};
+  Map<String, Map<String, String>> _allyEquipmentMap = {};
+  Map<String, List<String>> _allySkillsMap = {};
 
   static const List<String> _jobRankTitles = [
     'Staff',
@@ -352,19 +416,21 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   ];
 
   int get _gearHpCapBonus =>
+      (findEquipmentById(_equippedWeaponId)?.hpBonus ?? 0) +
       (findEquipmentById(_equippedArmorId)?.hpBonus ?? 0) +
       (findEquipmentById(_equippedRelicId)?.hpBonus ?? 0);
 
   int get _gearMpCapBonus =>
       (findEquipmentById(_equippedWeaponId)?.mpBonus ?? 0) +
+      (findEquipmentById(_equippedArmorId)?.mpBonus ?? 0) +
       (findEquipmentById(_equippedRelicId)?.mpBonus ?? 0);
 
   int get _gearSkillCapBonus =>
       (findEquipmentById(_equippedWeaponId)?.atkBonus ?? 0) +
+      (findEquipmentById(_equippedArmorId)?.atkBonus ?? 0) +
       (findEquipmentById(_equippedRelicId)?.atkBonus ?? 0);
 
-  int get _gearIntCapBonus =>
-      (findEquipmentById(_equippedRelicId)?.mpBonus ?? 0) ~/ 2;
+  int get _gearIntCapBonus => _gearMpCapBonus ~/ 2;
 
   int get _maxHealthCap => 100 + _gearHpCapBonus;
   int get _maxPowersCap => 100 + _gearMpCapBonus;
@@ -647,6 +713,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       }
       _allyHpMap = Map<String, int>.of(save.allyHpMap);
       _allyManaMap = Map<String, int>.of(save.allyManaMap);
+      _allyEquipmentMap = save.allyEquipmentMap.map(
+        (k, v) => MapEntry(k, Map<String, String>.of(v)),
+      );
+      _allySkillsMap = save.allySkillsMap.map(
+        (k, v) => MapEntry(k, List<String>.of(v)),
+      );
       _isGuildMember = save.isGuildMember;
       _guildRank = save.guildRank;
       _guildParty = List<String>.of(save.guildParty);
@@ -695,6 +767,17 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 propertyName: m.propertyName,
                 propertyValue: m.propertyValue,
                 isSoulmate: m.isSoulmate,
+                geneHealth: m.geneHealth,
+                geneIntelligence: m.geneIntelligence,
+                geneWealth: m.geneWealth,
+                geneSkills: m.geneSkills,
+                genePowers: m.genePowers,
+                childDream: m.childDream,
+                childStatus: m.childStatus,
+                childAcademyId: m.childAcademyId,
+                childJobId: m.childJobId,
+                childJobRank: m.childJobRank,
+                childGuildRank: m.childGuildRank,
               );
               member.isAlive = m.isAlive;
               member.talkedThisYear = m.talkedThisYear;
@@ -703,6 +786,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   member.debt == 0 &&
                   member.propertyName == null) {
                 _assignRandomFinances(member);
+              }
+              if (!member.hasGenes) {
+                _assignRandomGenes(member);
+              }
+              if (_isChildRelation(member.relation) &&
+                  member.childDream == null) {
+                member.childDream = _rollChildDream(member);
+                member.childStatus ??=
+                    member.age < 5 ? 'Toddler' : 'Growing Up';
               }
               return member;
             }).toList()
@@ -782,6 +874,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         if (m.age >= 18) {
           _assignRandomFinances(m, richBias: _origin.id == 'royalty');
         }
+        if (!m.hasGenes) {
+          _assignRandomGenes(m, originId: _origin.id);
+        }
       }
       _schoolPeople = [];
       _neighbors = _generateNeighbors();
@@ -793,13 +888,17 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       _ownedEquipmentIds = [];
       final String familySummary =
           _family.map((m) => '${m.relation} (${m.name})').join(', ');
+      final String genesNote =
+          widget.destiny.momGenes != null && widget.destiny.dadGenes != null
+              ? '\nInherited Genes — HP ${_stats.health} • INT ${_stats.intelligence} • WLT ${_stats.wealth} • SKL ${_stats.skills} • MP ${_stats.powers} (from Mom & Dad).'
+              : '';
       _logs = [
         _LifeLogEntry(
           age: 0,
           title:
               'Born as ${widget.destiny.fullName} (${widget.destiny.gender.label})',
           detail:
-              'You opened your eyes as a ${_origin.name} (${_origin.subtitle}). Blessed with ${_trait.name} and a spark of ${_origin.signaturePower.name} (${_stats.powers} Mana).\nFamily: $familySummary.',
+              'You opened your eyes as a ${_origin.name} (${_origin.subtitle}). Blessed with ${_trait.name} and a spark of ${_origin.signaturePower.name} (${_stats.powers} Mana).$genesNote\nFamily: $familySummary.',
           accentColor: _origin.accentColor,
         ),
       ];
@@ -847,6 +946,17 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   propertyName: m.propertyName,
                   propertyValue: m.propertyValue,
                   isSoulmate: m.isSoulmate,
+                  geneHealth: m.geneHealth,
+                  geneIntelligence: m.geneIntelligence,
+                  geneWealth: m.geneWealth,
+                  geneSkills: m.geneSkills,
+                  genePowers: m.genePowers,
+                  childDream: m.childDream,
+                  childStatus: m.childStatus,
+                  childAcademyId: m.childAcademyId,
+                  childJobId: m.childJobId,
+                  childJobRank: m.childJobRank,
+                  childGuildRank: m.childGuildRank,
                 ),
               )
               .toList(),
@@ -965,6 +1075,8 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               .toList(),
           allyHpMap: _allyHpMap,
           allyManaMap: _allyManaMap,
+          allyEquipmentMap: _allyEquipmentMap,
+          allySkillsMap: _allySkillsMap,
         ),
       ),
     );
@@ -1007,29 +1119,62 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
     final List<_FamilyMember> members = [];
 
-    if (_random.nextInt(100) < 82) {
-      members.add(
-        _FamilyMember(
+    final ParentGenes momGenes = widget.destiny.momGenes ??
+        generateRandomParentGenes(
           name: pickName(femaleNames),
-          relation: 'Mother',
-          gender: CharacterGender.girl,
-          age: 22 + _random.nextInt(18),
-          bond: 65 + _random.nextInt(30),
-        ),
-      );
-    }
-    if (_random.nextInt(100) < 75) {
-      members.add(
-        _FamilyMember(
+          originId: _origin.id,
+          random: _random,
+        );
+    final ParentGenes dadGenes = widget.destiny.dadGenes ??
+        generateRandomParentGenes(
           name: pickName(maleNames),
-          relation: 'Father',
-          gender: CharacterGender.boy,
-          age: 24 + _random.nextInt(19),
-          bond: 55 + _random.nextInt(35),
-        ),
-      );
-    }
+          originId: _origin.id,
+          random: _random,
+        );
+    usedFirstNames.add(momGenes.name.split(' ').first);
+    usedFirstNames.add(dadGenes.name.split(' ').first);
+
+    members.add(
+      _FamilyMember(
+        name: momGenes.name,
+        relation: 'Mother',
+        gender: CharacterGender.girl,
+        age: 22 + _random.nextInt(18),
+        bond: 65 + _random.nextInt(30),
+        geneHealth: momGenes.health,
+        geneIntelligence: momGenes.intelligence,
+        geneWealth: momGenes.wealth,
+        geneSkills: momGenes.skills,
+        genePowers: momGenes.powers,
+      ),
+    );
+    members.add(
+      _FamilyMember(
+        name: dadGenes.name,
+        relation: 'Father',
+        gender: CharacterGender.boy,
+        age: 24 + _random.nextInt(19),
+        bond: 55 + _random.nextInt(35),
+        geneHealth: dadGenes.health,
+        geneIntelligence: dadGenes.intelligence,
+        geneWealth: dadGenes.wealth,
+        geneSkills: dadGenes.skills,
+        genePowers: dadGenes.powers,
+      ),
+    );
     if (_random.nextInt(100) < 48) {
+      final LifeStats broStats = inheritStatsFromParents(
+        mom: momGenes,
+        dad: dadGenes,
+        traitBonus: const LifeStats(
+          health: 0,
+          intelligence: 0,
+          wealth: 0,
+          skills: 0,
+          powers: 0,
+        ),
+        random: _random,
+      );
       members.add(
         _FamilyMember(
           name: pickName(maleNames),
@@ -1037,10 +1182,27 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           gender: CharacterGender.boy,
           age: 1 + _random.nextInt(11),
           bond: 50 + _random.nextInt(35),
+          geneHealth: broStats.health,
+          geneIntelligence: broStats.intelligence,
+          geneWealth: broStats.wealth,
+          geneSkills: broStats.skills,
+          genePowers: broStats.powers,
         ),
       );
     }
     if (_random.nextInt(100) < 48) {
+      final LifeStats sisStats = inheritStatsFromParents(
+        mom: momGenes,
+        dad: dadGenes,
+        traitBonus: const LifeStats(
+          health: 0,
+          intelligence: 0,
+          wealth: 0,
+          skills: 0,
+          powers: 0,
+        ),
+        random: _random,
+      );
       members.add(
         _FamilyMember(
           name: pickName(femaleNames),
@@ -1048,6 +1210,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           gender: CharacterGender.girl,
           age: 1 + _random.nextInt(11),
           bond: 50 + _random.nextInt(35),
+          geneHealth: sisStats.health,
+          geneIntelligence: sisStats.intelligence,
+          geneWealth: sisStats.wealth,
+          geneSkills: sisStats.skills,
+          genePowers: sisStats.powers,
         ),
       );
     }
@@ -1311,6 +1478,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         member.talkedThisYear = false;
         if (!member.isAlive) continue;
         member.age++;
+        // Children make their own independent decisions as they grow up!
+        if (_isChildRelation(member.relation)) {
+          _advanceChildAutonomousLife(member);
+        }
         // Elderly family members have a small natural chance to pass away
         if (member.age >= 82 && _random.nextInt(100) < 12) {
           member.isAlive = false;
@@ -3105,6 +3276,347 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         ? job.shiftPay * 1.25
         : job.shiftPay.toDouble();
     return (base * _jobRankMultiplier).round();
+  }
+
+  /// Picks an independent dream for a child influenced by their inherited genes.
+  String _rollChildDream(_FamilyMember child) {
+    final int hp = child.geneHealth ?? 55;
+    final int intel = child.geneIntelligence ?? 50;
+    final int wlt = child.geneWealth ?? 40;
+    final int skl = child.geneSkills ?? 50;
+    final int mp = child.genePowers ?? 15;
+
+    final int advWeight = (25 + ((hp + skl) ~/ 5) + (mp ~/ 2)).clamp(20, 70);
+    final int scholarWeight = (20 + (intel ~/ 2) + (mp ~/ 2)).clamp(20, 65);
+    final int careerWeight = _isActiveRoyal
+        ? 0
+        : (25 + ((intel + wlt) ~/ 4)).clamp(20, 65);
+    final int royalWeight = _isActiveRoyal ? (32 + (wlt ~/ 3)) : 0;
+
+    final int total = advWeight + scholarWeight + careerWeight + royalWeight;
+    int roll = _random.nextInt(total);
+    if (roll < advWeight) return 'adventurer';
+    roll -= advWeight;
+    if (roll < scholarWeight) return 'scholar';
+    roll -= scholarWeight;
+    if (roll < careerWeight) return 'career';
+    return 'royal_heir';
+  }
+
+  String _pickAcademyIdForChild(_FamilyMember child) {
+    final int intel = child.geneIntelligence ?? 50;
+    final int skl = child.geneSkills ?? 50;
+    final int mp = child.genePowers ?? 15;
+    if (_isActiveRoyal && child.childDream == 'royal_heir') {
+      return 'royal_governance';
+    }
+    if (child.childDream == 'adventurer') {
+      return _random.nextBool() ? 'knight_academy' : 'magician_academy';
+    }
+    final List<String> pool = [];
+    if (intel >= skl && intel >= 55) pool.add('cyber_institute');
+    if (mp >= 18) pool.add('magician_academy');
+    if (skl >= 55) pool.add('knight_academy');
+    if (_isActiveRoyal || (child.geneWealth ?? 40) >= 55) {
+      pool.add('royal_governance');
+    }
+    if (pool.isEmpty) {
+      pool.addAll(const [
+        'cyber_institute',
+        'magician_academy',
+        'knight_academy',
+        'royal_governance',
+      ]);
+    }
+    return pool[_random.nextInt(pool.length)];
+  }
+
+  _JobRole _pickJobForChild({String? academyId, bool nonDegreeOnly = false}) {
+    final List<_JobRole> matching = nonDegreeOnly
+        ? _availableJobs.where((j) => j.requiredAcademyId == null).toList()
+        : academyId != null
+            ? _availableJobs
+                .where((j) => j.requiredAcademyId == academyId)
+                .toList()
+            : _availableJobs;
+    final List<_JobRole> pool = matching.isNotEmpty ? matching : _availableJobs;
+    return pool[_random.nextInt(pool.length)];
+  }
+
+  /// Advances a child's own independent life decisions, studies, career, or
+  /// Dungeon Adventurer progression each year so the player can step right into
+  /// their developed life upon death/rebirth!
+  void _advanceChildAutonomousLife(_FamilyMember child) {
+    if (!child.hasGenes) {
+      _assignRandomGenes(child, originId: _origin.id);
+    }
+    child.childDream ??= _rollChildDream(child);
+
+    // 1. Age 5: Start Elementary School
+    if (child.age == 5) {
+      child.childAcademyId = 'elementary_school';
+      child.childStatus = 'Starlight Elementary';
+      _logs.add(
+        _LifeLogEntry(
+          age: _age,
+          title: '${child.name} Started School!',
+          detail:
+              'Your ${child.relation.toLowerCase()} ${child.name} (Age 5) started Starlight Elementary and already dreams of becoming a ${child.dreamLabel}!',
+          accentColor: child.dreamColor,
+        ),
+      );
+      return;
+    }
+
+    // 2. Age 10: Adventurer-hearted children join the Adventurers Guild on their own!
+    if (child.age == 10 &&
+        (child.childDream == 'adventurer' || _random.nextInt(100) < 18)) {
+      child.childDream = 'adventurer';
+      child.childGuildRank = 'F-Rank';
+      child.childJobId = null;
+      child.childStatus = 'F-Rank Dungeon Adventurer';
+      _logs.add(
+        _LifeLogEntry(
+          age: _age,
+          title: '${child.name} Became a Dungeon Adventurer!',
+          detail:
+              '${child.name} (Age 10) made their own choice and registered at the Adventurers Guild as an F-Rank Dungeon Adventurer!',
+          accentColor: AppTheme.exitCoral,
+        ),
+      );
+    }
+
+    // 3. Age 12: Start High School
+    if (child.age == 12) {
+      child.childAcademyId = 'high_school';
+      if (child.childGuildRank == null) {
+        child.childStatus = 'City High School';
+      }
+    }
+
+    // 4. Age 16: Some career-minded non-royal teens take a non-degree job early
+    if (child.age == 16 &&
+        !_isActiveRoyal &&
+        child.childDream == 'career' &&
+        child.childGuildRank == null &&
+        child.childJobId == null &&
+        _random.nextInt(100) < 45) {
+      final _JobRole job = _pickJobForChild(nonDegreeOnly: true);
+      child.childJobId = job.id;
+      child.childJobRank = 0;
+      child.childStatus = '${_jobRankTitles[0]} • ${job.title}';
+      _logs.add(
+        _LifeLogEntry(
+          age: _age,
+          title: '${child.name} Started Working!',
+          detail:
+              '${child.name} (Age 16) decided to earn their own money and got hired as a ${job.title}!',
+          accentColor: const Color(0xFF5CF2C7),
+        ),
+      );
+    }
+
+    // 5. Age 18: Major independent adult life choice!
+    if (child.age == 18) {
+      if (child.childDream == 'adventurer' || child.childGuildRank != null) {
+        child.childDream = 'adventurer';
+        child.childGuildRank ??= 'F-Rank';
+        child.childJobId = null;
+        child.childAcademyId = 'knight_academy';
+        child.childStatus = '${child.childGuildRank} Dungeon Adventurer';
+        _logs.add(
+          _LifeLogEntry(
+            age: _age,
+            title: '${child.name} Chose the Dungeon Adventurer Path!',
+            detail:
+                'At Age 18, ${child.name} committed full-time to Dungeon Raiding (${child.childGuildRank}) and combat mastery at Vanguard Combat Academy!',
+            accentColor: AppTheme.exitCoral,
+          ),
+        );
+      } else if (child.childDream == 'career' && !_isActiveRoyal) {
+        final String acadId = _pickAcademyIdForChild(child);
+        child.childAcademyId = acadId;
+        final _AcademyOption acad = _availableAcademies.firstWhere(
+          (a) => a.id == acadId,
+          orElse: () => _availableAcademies[2],
+        );
+        if (child.childJobId == null) {
+          final _JobRole job = _pickJobForChild(academyId: acadId);
+          child.childJobId = job.id;
+          child.childJobRank = 0;
+          child.childStatus = '${_jobRankTitles[0]} • ${job.title}';
+          _logs.add(
+            _LifeLogEntry(
+              age: _age,
+              title: '${child.name} Launched Their Career!',
+              detail:
+                  'At Age 18, ${child.name} chose ${acad.name} and landed a career as a ${job.title}!',
+              accentColor: const Color(0xFF5CF2C7),
+            ),
+          );
+        }
+      } else {
+        // Scholar or Royal Heir path: enroll in Final Academy
+        final String acadId = _pickAcademyIdForChild(child);
+        child.childAcademyId = acadId;
+        final _AcademyOption acad = _availableAcademies.firstWhere(
+          (a) => a.id == acadId,
+          orElse: () => _availableAcademies[2],
+        );
+        child.childStatus = 'Studying at ${acad.name}';
+        _logs.add(
+          _LifeLogEntry(
+            age: _age,
+            title: '${child.name} Enrolled in ${acad.name}!',
+            detail:
+                'At Age 18, ${child.name} independently chose to study at ${acad.name} (${acad.specialty})!',
+            accentColor: acad.accentColor,
+          ),
+        );
+      }
+    }
+
+    // 6. Yearly autonomous growth & progression!
+    if (child.age >= 5 && child.age <= 17) {
+      child.geneIntelligence =
+          ((child.geneIntelligence ?? 50) + 1 + _random.nextInt(2))
+              .clamp(15, 98);
+      child.geneSkills =
+          ((child.geneSkills ?? 50) + 1 + _random.nextInt(2)).clamp(15, 98);
+    }
+
+    if (child.childGuildRank != null) {
+      // Autonomous Dungeon Adventurer progression
+      final int rankIdx =
+          _hunterRanks.indexOf(child.childGuildRank!).clamp(0, _hunterRanks.length - 1);
+      final int raidEarnings =
+          (rankIdx + 1) * (1200 + _random.nextInt(1800));
+      child.netCash += raidEarnings;
+      child.geneSkills =
+          ((child.geneSkills ?? 50) + 1 + _random.nextInt(2)).clamp(15, 100);
+      child.genePowers =
+          ((child.genePowers ?? 15) + 1 + _random.nextInt(2)).clamp(5, 95);
+      child.geneHealth =
+          ((child.geneHealth ?? 60) + _random.nextInt(2)).clamp(25, 100);
+
+      if (rankIdx < _hunterRanks.length - 1 && _random.nextInt(100) < 24) {
+        final String nextRank = _hunterRanks[rankIdx + 1];
+        child.childGuildRank = nextRank;
+        child.childStatus = '$nextRank Dungeon Adventurer';
+        _logs.add(
+          _LifeLogEntry(
+            age: _age,
+            title: '${child.name} Promoted to $nextRank!',
+            detail:
+                'Your ${child.relation.toLowerCase()} ${child.name} cleared a dangerous dungeon on their own and rose to $nextRank Adventurer! (Personal Cash: ${_formatCash(child.netCash)})',
+            accentColor: AppTheme.exitCoral,
+          ),
+        );
+      } else {
+        child.childStatus = '${child.childGuildRank} Dungeon Adventurer';
+      }
+    } else if (child.childJobId != null) {
+      // Autonomous Career progression
+      final _JobRole job = _availableJobs.firstWhere(
+        (j) => j.id == child.childJobId,
+        orElse: () => _availableJobs.first,
+      );
+      final int annualPay =
+          (job.yearlySalary * (1.0 + child.childJobRank * 0.35)).round();
+      child.netCash += annualPay;
+      child.geneIntelligence =
+          ((child.geneIntelligence ?? 50) + _random.nextInt(2)).clamp(15, 100);
+      child.geneSkills =
+          ((child.geneSkills ?? 50) + 1).clamp(15, 100);
+      child.geneWealth =
+          ((child.geneWealth ?? 40) + _random.nextInt(2)).clamp(10, 100);
+
+      if (child.childJobRank < _jobRankTitles.length - 1 &&
+          _random.nextInt(100) < 20) {
+        child.childJobRank++;
+        final String rankTitle = _jobRankTitles[child.childJobRank];
+        child.childStatus = '$rankTitle • ${job.title}';
+        _logs.add(
+          _LifeLogEntry(
+            age: _age,
+            title: '${child.name} Promoted to $rankTitle!',
+            detail:
+                '${child.name} was promoted to $rankTitle (${job.title}) through hard work! (Personal Cash: ${_formatCash(child.netCash)})',
+            accentColor: const Color(0xFF5CF2C7),
+          ),
+        );
+      } else {
+        child.childStatus =
+            '${_jobRankTitles[child.childJobRank]} • ${job.title}';
+      }
+    } else if (child.age >= 18) {
+      // Autonomous Academy Scholar progression
+      child.geneIntelligence =
+          ((child.geneIntelligence ?? 50) + 2 + _random.nextInt(2))
+              .clamp(15, 100);
+      child.genePowers =
+          ((child.genePowers ?? 15) + 1 + _random.nextInt(3)).clamp(5, 95);
+      child.geneSkills =
+          ((child.geneSkills ?? 50) + 1 + _random.nextInt(2)).clamp(15, 100);
+
+      // At Age 21+, non-royal scholars graduate into their chosen Degree Job or Guild!
+      if (child.age >= 21 && !_isActiveRoyal) {
+        if (_random.nextInt(100) < 68) {
+          final _JobRole job = _pickJobForChild(academyId: child.childAcademyId);
+          child.childJobId = job.id;
+          child.childJobRank = 1; // Starts at Staff with degree!
+          child.childStatus = '${_jobRankTitles[1]} • ${job.title}';
+          _logs.add(
+            _LifeLogEntry(
+              age: _age,
+              title: '${child.name} Graduated & Got Hired!',
+              detail:
+                  'After finishing their Academy studies, ${child.name} independently joined as a ${_jobRankTitles[1]} ${job.title}!',
+              accentColor: const Color(0xFF5CF2C7),
+            ),
+          );
+        } else {
+          child.childDream = 'adventurer';
+          child.childGuildRank = 'E-Rank';
+          child.childStatus = 'E-Rank Dungeon Adventurer';
+          _logs.add(
+            _LifeLogEntry(
+              age: _age,
+              title: '${child.name} Graduated into Dungeon Raiding!',
+              detail:
+                  'After graduating from the Academy, ${child.name} chose adventure and entered the Guild at E-Rank!',
+              accentColor: AppTheme.exitCoral,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  /// Assign randomized genetic stats to any NPC (parents, partners, relatives).
+  void _assignRandomGenes(_FamilyMember person, {String? originId}) {
+    final ParentGenes rolled = generateRandomParentGenes(
+      name: person.name,
+      originId: originId ?? 'general',
+      random: _random,
+      isSoulmate: person.isSoulmate,
+    );
+    // Align wealth gene loosely with actual NPC wealth if adult
+    int wealthGene = rolled.wealth;
+    if (person.age >= 18) {
+      if (person.totalNetWorth >= 120000) {
+        wealthGene = (75 + _random.nextInt(21)).clamp(10, 96);
+      } else if (person.totalNetWorth >= 40000) {
+        wealthGene = (52 + _random.nextInt(26)).clamp(10, 95);
+      } else if (person.totalNetWorth < 0) {
+        wealthGene = (10 + _random.nextInt(22)).clamp(5, 45);
+      }
+    }
+    person.geneHealth = rolled.health;
+    person.geneIntelligence = rolled.intelligence;
+    person.geneWealth = wealthGene;
+    person.geneSkills = rolled.skills;
+    person.genePowers = rolled.powers;
   }
 
   /// Assign realistic randomized cash, debt, and property to any adult NPC.
@@ -7251,31 +7763,100 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
   void _openGrimoireArmorySheet() {
     _playTap();
-    Widget sectionLabel(String text, Color color) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 8, bottom: 8),
-        child: Text(
-          AppStrings.t(text),
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            color: color,
-            letterSpacing: 1.4,
-          ),
-        ),
-      );
-    }
+    final List<CombatSkill> storeGrimoires =
+        kGrimoireStoreSkills.where((s) => !s.dungeonDropOnly).toList();
+    final int ownedGrimoires = storeGrimoires
+        .where((s) => _ownedSkillIds.contains(s.id))
+        .length;
+    final List<EquipmentItem> weapons = kArmoryEquipment
+        .where((e) => e.slot == EquipmentSlot.weapon && !e.dungeonDropOnly)
+        .toList();
+    final List<EquipmentItem> armors = kArmoryEquipment
+        .where((e) => e.slot == EquipmentSlot.armor && !e.dungeonDropOnly)
+        .toList();
+    final List<EquipmentItem> relics = kArmoryEquipment
+        .where((e) => e.slot == EquipmentSlot.relic && !e.dungeonDropOnly)
+        .toList();
+    final int ownedWeapons =
+        weapons.where((e) => _ownedEquipmentIds.contains(e.id)).length;
+    final int ownedArmors =
+        armors.where((e) => _ownedEquipmentIds.contains(e.id)).length;
+    final int ownedRelics =
+        relics.where((e) => _ownedEquipmentIds.contains(e.id)).length;
 
     _showActionSheet(
       title: 'Grimoire & Armory Store',
       subtitle:
-          'Learn Isekai fighting skills & forge swords, armor & relics • Balance: ${_formatCash(_cash)}',
+          'Choose a department to buy fighting spells or forge gear (Plus rare Boss-Only drops in Dungeons!) • Balance: ${_formatCash(_cash)}',
       icon: Icons.auto_stories_rounded,
       accentColor: AppTheme.accentLavender,
-      onBack: _openActivitiesSheet,
+      onBack: _openAdventureCombatCategorySheet,
       children: [
-        sectionLabel('GRIMOIRE FIGHTING SKILLS', AppTheme.accentLavender),
-        ...kGrimoireStoreSkills.map((skill) {
+        _SheetActionTile(
+          icon: Icons.auto_stories_rounded,
+          color: AppTheme.accentLavender,
+          title:
+              'Grimoire Fighting Skills ($ownedGrimoires/${storeGrimoires.length})',
+          subtitle:
+              'Buy elemental spells, lifesteal, heals, stuns & ultimate skills for you and your party',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openGrimoireSkillsStoreSheet();
+          },
+        ),
+        _SheetActionTile(
+          icon: EquipmentSlot.weapon.icon,
+          color: AppTheme.exitCoral,
+          title: 'Weapons Armory ($ownedWeapons/${weapons.length})',
+          subtitle:
+              'Forge swords & blades that boost ATK, Max MP & Crit chance',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openArmorySlotStoreSheet(EquipmentSlot.weapon);
+          },
+        ),
+        _SheetActionTile(
+          icon: EquipmentSlot.armor.icon,
+          color: AppTheme.accentCyan,
+          title: 'Armor Forge ($ownedArmors/${armors.length})',
+          subtitle:
+              'Forge tunics & royal plates that boost DEF & Max HP cap',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openArmorySlotStoreSheet(EquipmentSlot.armor);
+          },
+        ),
+        _SheetActionTile(
+          icon: EquipmentSlot.relic.icon,
+          color: const Color(0xFFFFD166),
+          title: 'Relics Sanctum ($ownedRelics/${relics.length})',
+          subtitle:
+              'Acquire rings, amulets & mythic cores for ATK, HP, MP & Crit bonuses',
+          onTap: () {
+            _playTap();
+            Navigator.of(context).pop();
+            _openArmorySlotStoreSheet(EquipmentSlot.relic);
+          },
+        ),
+      ],
+    );
+  }
+
+  void _openGrimoireSkillsStoreSheet() {
+    final List<CombatSkill> storeSkills =
+        kGrimoireStoreSkills.where((s) => !s.dungeonDropOnly).toList();
+    _showActionSheet(
+      title: 'Grimoire Fighting Skills',
+      subtitle:
+          'Learn Isekai spells for you & your party • Balance: ${_formatCash(_cash)}',
+      icon: Icons.auto_stories_rounded,
+      accentColor: AppTheme.accentLavender,
+      onBack: _openGrimoireArmorySheet,
+      children: [
+        ...storeSkills.map((skill) {
           final bool owned = _ownedSkillIds.contains(skill.id);
           final bool canAfford = _cash >= skill.price;
           return _SheetActionTile(
@@ -7308,26 +7889,53 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 intelligence: 1,
                 title: 'Learned Grimoire: ${skill.name}!',
                 detail:
-                    'Purchased ${skill.name} (${skill.element.label}) for ${_formatCash(skill.price)}! Open Skill Set & Equipment Loadout to equip or swap it into your 4 Dungeon slots.',
+                    'Purchased ${skill.name} (${skill.element.label}) for ${_formatCash(skill.price)}! Open Skill Set & Equipment Loadout to equip it on yourself or any party member.',
                 accentColor: skill.element.color,
               );
             },
           );
         }),
-        sectionLabel('ARMORY: WEAPONS, ARMOR & RELICS', const Color(0xFFFFD166)),
-        ...kArmoryEquipment.map((eq) {
+      ],
+    );
+  }
+
+  void _openArmorySlotStoreSheet(EquipmentSlot slot) {
+    final List<EquipmentItem> items = kArmoryEquipment
+        .where((e) => e.slot == slot && !e.dungeonDropOnly)
+        .toList();
+    final String shopTitle = switch (slot) {
+      EquipmentSlot.weapon => 'Weapons Armory',
+      EquipmentSlot.armor => 'Armor Forge',
+      EquipmentSlot.relic => 'Relics Sanctum',
+    };
+    final Color accent = switch (slot) {
+      EquipmentSlot.weapon => AppTheme.exitCoral,
+      EquipmentSlot.armor => AppTheme.accentCyan,
+      EquipmentSlot.relic => const Color(0xFFFFD166),
+    };
+
+    _showActionSheet(
+      title: shopTitle,
+      subtitle:
+          'Forge ${slot.label.toLowerCase()}s for you & your party • Balance: ${_formatCash(_cash)}',
+      icon: slot.icon,
+      accentColor: accent,
+      onBack: _openGrimoireArmorySheet,
+      children: [
+        ...items.map((eq) {
           final bool owned = _ownedEquipmentIds.contains(eq.id);
           final bool canAfford = _cash >= eq.price;
+          final String? wearer = owned ? _findEquipmentWearer(eq.id) : null;
           return _SheetActionTile(
             icon: eq.slot.icon,
             color: owned ? const Color(0xFF5CF2C7) : eq.color,
             title: owned
-                ? '${eq.name} (Owned)'
-                : '${eq.name}  [${eq.slot.label} • ${eq.rarityLabel}]',
+                ? '${eq.name} (${wearer != null ? 'On $wearer' : 'Owned'})'
+                : '${eq.name}  [${eq.rarityLabel}]',
             costText: owned ? 'Owned' : _formatCash(eq.price),
             effectText: eq.statsSummary,
             subtitle: owned
-                ? 'Equip in Skill Set & Equipment Loadout'
+                ? 'Manage in Skill Set & Equipment Loadout'
                 : !canAfford
                     ? 'Not enough cash'
                     : '',
@@ -7341,7 +7949,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 final int oldSk = _maxSkillsCap;
                 final int oldIn = _maxIntelligenceCap;
                 _ownedEquipmentIds.add(eq.id);
-                // Auto-equip if that slot is currently empty!
+                // Auto-equip if player's slot is currently empty!
                 if (eq.slot == EquipmentSlot.weapon &&
                     _equippedWeaponId == null) {
                   _equippedWeaponId = eq.id;
@@ -7374,16 +7982,140 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     );
   }
 
-  void _openLoadoutSheet() {
+  EquipmentItem? _allyEquippedForSlot(String allyName, EquipmentSlot slot) {
+    final String? eqId = _allyEquipmentMap[allyName]?[slot.name];
+    if (eqId == null || !_ownedEquipmentIds.contains(eqId)) return null;
+    return findEquipmentById(eqId);
+  }
+
+  List<EquipmentItem> _allyEquippedItems(String allyName) {
+    final List<EquipmentItem> items = [];
+    for (final slot in EquipmentSlot.values) {
+      final EquipmentItem? eq = _allyEquippedForSlot(allyName, slot);
+      if (eq != null) items.add(eq);
+    }
+    return items;
+  }
+
+  String? _findEquipmentWearer(String eqId) {
+    if (_equippedWeaponId == eqId ||
+        _equippedArmorId == eqId ||
+        _equippedRelicId == eqId) {
+      return 'You';
+    }
+    for (final String ally in _activePartyMembersList) {
+      final Map<String, String>? slots = _allyEquipmentMap[ally];
+      if (slots != null && slots.values.contains(eqId)) {
+        return ally;
+      }
+    }
+    return null;
+  }
+
+  void _unequipEquipmentEverywhere(String eqId) {
+    if (_equippedWeaponId == eqId) _equippedWeaponId = null;
+    if (_equippedArmorId == eqId) _equippedArmorId = null;
+    if (_equippedRelicId == eqId) _equippedRelicId = null;
+    for (final slots in _allyEquipmentMap.values) {
+      slots.removeWhere((_, v) => v == eqId);
+    }
+  }
+
+  List<CombatSkill> _resolvedAllySkills(String allyName) {
+    final GuildAdventurer? adv = findAdventurerByName(allyName);
+    final List<CombatSkill> innate =
+        adv?.skills ?? kGuildAdventurers.first.skills;
+    final List<String>? customIds = _allySkillsMap[allyName];
+    if (customIds == null || customIds.isEmpty) {
+      return List<CombatSkill>.of(innate);
+    }
+    final List<CombatSkill> out = [];
+    for (final String id in customIds) {
+      CombatSkill? match;
+      for (final s in innate) {
+        if (s.id == id) {
+          match = s;
+          break;
+        }
+      }
+      if (match == null && _ownedSkillIds.contains(id)) {
+        for (final s in kGrimoireStoreSkills) {
+          if (s.id == id) {
+            match = s;
+            break;
+          }
+        }
+      }
+      if (match != null) out.add(match);
+    }
+    return out.isNotEmpty ? out : List<CombatSkill>.of(innate);
+  }
+
+  List<CombatSkill> _allSelectableSkillsForAlly(String allyName) {
+    final GuildAdventurer? adv = findAdventurerByName(allyName);
+    final List<CombatSkill> list = [
+      ...(adv?.skills ?? kGuildAdventurers.first.skills),
+    ];
+    for (final s in kGrimoireStoreSkills) {
+      if (_ownedSkillIds.contains(s.id) &&
+          !list.any((existing) => existing.id == s.id)) {
+        list.add(s);
+      }
+    }
+    return list;
+  }
+
+  void _openLoadoutSheet({String? memberName}) {
     _playTap();
-    final EquipmentItem? weapon = findEquipmentById(_equippedWeaponId);
-    final EquipmentItem? armor = findEquipmentById(_equippedArmorId);
-    final EquipmentItem? relic = findEquipmentById(_equippedRelicId);
-    final int totalAtk = (weapon?.atkBonus ?? 0) + (relic?.atkBonus ?? 0);
-    final int totalDef = (armor?.defBonus ?? 0) + (relic?.defBonus ?? 0);
-    final int totalHp = (armor?.hpBonus ?? 0) + (relic?.hpBonus ?? 0);
-    final int totalMp = (weapon?.mpBonus ?? 0) + (relic?.mpBonus ?? 0);
-    final List<CombatSkill> activeSkills = _resolvedEquippedSkills;
+    final List<String> activeAllies = _activePartyMembersList;
+    final String? selectedAlly =
+        (memberName != null && activeAllies.contains(memberName))
+            ? memberName
+            : null;
+    final bool isPlayer = selectedAlly == null;
+
+    final EquipmentItem? weapon = isPlayer
+        ? findEquipmentById(_equippedWeaponId)
+        : _allyEquippedForSlot(selectedAlly, EquipmentSlot.weapon);
+    final EquipmentItem? armor = isPlayer
+        ? findEquipmentById(_equippedArmorId)
+        : _allyEquippedForSlot(selectedAlly, EquipmentSlot.armor);
+    final EquipmentItem? relic = isPlayer
+        ? findEquipmentById(_equippedRelicId)
+        : _allyEquippedForSlot(selectedAlly, EquipmentSlot.relic);
+
+    final int totalAtk = (weapon?.atkBonus ?? 0) +
+        (armor?.atkBonus ?? 0) +
+        (relic?.atkBonus ?? 0);
+    final int totalDef = (weapon?.defBonus ?? 0) +
+        (armor?.defBonus ?? 0) +
+        (relic?.defBonus ?? 0);
+    final int totalHp = (weapon?.hpBonus ?? 0) +
+        (armor?.hpBonus ?? 0) +
+        (relic?.hpBonus ?? 0);
+    final int totalMp = (weapon?.mpBonus ?? 0) +
+        (armor?.mpBonus ?? 0) +
+        (relic?.mpBonus ?? 0);
+    final int totalCrit = (weapon?.critBonusPercent ?? 0) +
+        (armor?.critBonusPercent ?? 0) +
+        (relic?.critBonusPercent ?? 0);
+    final List<CombatSkill> activeSkills = isPlayer
+        ? _resolvedEquippedSkills
+        : _resolvedAllySkills(selectedAlly);
+
+    String subtitleText =
+        'Gear Bonus: +$totalAtk ATK • +$totalDef DEF • +$totalHp HP • +$totalMp MP${totalCrit > 0 ? ' • +$totalCrit% Crit' : ''}';
+    if (!isPlayer) {
+      final GuildAdventurer? adv = findAdventurerByName(selectedAlly);
+      final int royalScale =
+          (adv != null && adv.rankCode == 'ROYAL') ? _hunterRankIndex : 0;
+      final int effHp = _allyMaxHp(selectedAlly);
+      final int effMp = _allyMaxMana(selectedAlly);
+      final int effAtk = (adv?.atkStat ?? 12) + (royalScale * 8) + totalAtk;
+      final int effDef = (adv?.defStat ?? 8) + (royalScale * 3) + totalDef;
+      subtitleText =
+          '$selectedAlly • Total: $effHp HP • $effMp MP • $effAtk ATK • $effDef DEF\nGear Bonus: +$totalAtk ATK • +$totalDef DEF • +$totalHp HP • +$totalMp MP';
+    }
 
     Widget sectionLabel(String text, Color color) {
       return Padding(
@@ -7400,15 +8132,107 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       );
     }
 
+    Widget memberChip({
+      required String label,
+      required IconData chipIcon,
+      required Color chipColor,
+      required bool selected,
+      required VoidCallback onTap,
+    }) {
+      return InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: selected ? null : onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            color: selected
+                ? chipColor.withValues(alpha: 0.24)
+                : AppTheme.deepNight.withValues(alpha: 0.65),
+            border: Border.all(
+              color: selected ? chipColor : Colors.white12,
+              width: selected ? 1.5 : 1.0,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                chipIcon,
+                size: 15,
+                color: selected ? chipColor : AppTheme.mutedText,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: selected ? AppTheme.softWhite : AppTheme.mutedText,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     _showActionSheet(
-      title: 'Skill Set & Equipment Loadout',
-      subtitle:
-          'Gear Bonus: +$totalAtk ATK • +$totalDef DEF • +$totalHp HP • +$totalMp MP',
+      title: isPlayer
+          ? 'Skill Set & Equipment Loadout'
+          : 'Loadout: $selectedAlly',
+      subtitle: subtitleText,
       icon: Icons.military_tech_rounded,
       accentColor: const Color(0xFFFFD166),
-      onBack: _openActivitiesSheet,
+      onBack: _openAdventureCombatCategorySheet,
       children: [
-        sectionLabel('EQUIPPED GEAR (TAP TO CHANGE)', const Color(0xFFFFD166)),
+        sectionLabel('SELECT PARTY MEMBER TO EQUIP', AppTheme.accentCyan),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            memberChip(
+              label: '${widget.destiny.firstName} (${AppStrings.t('You')})',
+              chipIcon: Icons.person_rounded,
+              chipColor: const Color(0xFFFFD166),
+              selected: isPlayer,
+              onTap: () {
+                Navigator.of(context).pop();
+                _openLoadoutSheet(memberName: null);
+              },
+            ),
+            ...activeAllies.map((ally) {
+              final GuildAdventurer? adv = findAdventurerByName(ally);
+              return memberChip(
+                label: ally,
+                chipIcon: adv?.icon ?? Icons.shield_rounded,
+                chipColor: adv?.accentColor ?? const Color(0xFF5CF2C7),
+                selected: selectedAlly == ally,
+                onTap: () {
+                  Navigator.of(context).pop();
+                  _openLoadoutSheet(memberName: ally);
+                },
+              );
+            }),
+          ],
+        ),
+        if (activeAllies.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              AppStrings.t(
+                'Recruit teammates in the Adventurers Guild to equip them with weapons, armor, relics & skills!',
+              ),
+              style: const TextStyle(fontSize: 11.5, color: AppTheme.mutedText),
+            ),
+          ),
+        const SizedBox(height: 6),
+        sectionLabel(
+          isPlayer
+              ? 'EQUIPPED GEAR — YOU (TAP TO CHANGE)'
+              : 'EQUIPPED GEAR — $selectedAlly (TAP TO CHANGE)',
+          const Color(0xFFFFD166),
+        ),
         for (final EquipmentSlot slot in EquipmentSlot.values) ...[
           Builder(
             builder: (_) {
@@ -7423,18 +8247,20 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 title: '${slot.label}: ${current?.name ?? 'Empty'}',
                 subtitle: current != null
                     ? '${current.statsSummary} • Tap to swap or unequip'
-                    : 'Tap to equip owned ${slot.label} (Buy in Grimoire & Armory Store)',
+                    : 'Tap to equip owned ${slot.label} on ${isPlayer ? 'You' : selectedAlly}',
                 onTap: () {
                   _playTap();
                   Navigator.of(context).pop();
-                  _openEquipmentSlotPicker(slot);
+                  _openEquipmentSlotPicker(slot, memberName: selectedAlly);
                 },
               );
             },
           ),
         ],
         sectionLabel(
-          'ACTIVE DUNGEON SKILL SET (${activeSkills.length}/4)',
+          isPlayer
+              ? 'ACTIVE DUNGEON SKILL SET (${activeSkills.length}/4)'
+              : '$selectedAlly SKILL SET (${activeSkills.length}/4)',
           AppTheme.accentLavender,
         ),
         ...List.generate(4, (slotIdx) {
@@ -7452,7 +8278,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             onTap: () {
               _playTap();
               Navigator.of(context).pop();
-              _openSkillSlotPicker(slotIdx);
+              _openSkillSlotPicker(slotIdx, memberName: selectedAlly);
             },
           );
         }),
@@ -7460,61 +8286,87 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     );
   }
 
-  void _openEquipmentSlotPicker(EquipmentSlot slot) {
+  void _openEquipmentSlotPicker(EquipmentSlot slot, {String? memberName}) {
+    final bool isPlayer = memberName == null;
+    final String ownerLabel = isPlayer ? 'You' : memberName;
     final List<EquipmentItem> ownedForSlot = kArmoryEquipment
         .where((e) => e.slot == slot && _ownedEquipmentIds.contains(e.id))
         .toList();
-    final String? currentId = switch (slot) {
-      EquipmentSlot.weapon => _equippedWeaponId,
-      EquipmentSlot.armor => _equippedArmorId,
-      EquipmentSlot.relic => _equippedRelicId,
-    };
+    final String? currentId = isPlayer
+        ? switch (slot) {
+            EquipmentSlot.weapon => _equippedWeaponId,
+            EquipmentSlot.armor => _equippedArmorId,
+            EquipmentSlot.relic => _equippedRelicId,
+          }
+        : _allyEquipmentMap[memberName]?[slot.name];
 
     _showActionSheet(
-      title: 'Select ${slot.label}',
+      title: 'Select ${slot.label} ($ownerLabel)',
       subtitle: ownedForSlot.isEmpty
           ? 'No ${slot.label.toLowerCase()} owned yet — visit Grimoire & Armory Store!'
-          : 'Tap an item to equip it for Dungeon battles',
+          : 'Tap an item to equip it on $ownerLabel for Dungeon battles',
       icon: slot.icon,
       accentColor: const Color(0xFFFFD166),
-      onBack: _openLoadoutSheet,
+      onBack: () => _openLoadoutSheet(memberName: memberName),
       children: [
         if (currentId != null)
           _SheetActionTile(
             icon: Icons.remove_circle_outline_rounded,
             color: AppTheme.exitCoral,
             title: 'Unequip ${slot.label}',
-            subtitle: 'Leave this gear slot empty',
+            subtitle: 'Leave $ownerLabel\'s ${slot.label.toLowerCase()} slot empty',
             onTap: () {
               _playTap();
               Navigator.of(context).pop();
               setState(() {
-                final int oldHp = _maxHealthCap;
-                final int oldMp = _maxPowersCap;
-                final int oldSk = _maxSkillsCap;
-                final int oldIn = _maxIntelligenceCap;
-                if (slot == EquipmentSlot.weapon) _equippedWeaponId = null;
-                if (slot == EquipmentSlot.armor) _equippedArmorId = null;
-                if (slot == EquipmentSlot.relic) _equippedRelicId = null;
-                _syncEquipmentStatChange(
-                  oldMaxHp: oldHp,
-                  oldMaxMp: oldMp,
-                  oldMaxSkills: oldSk,
-                  oldMaxInt: oldIn,
-                );
+                if (isPlayer) {
+                  final int oldHp = _maxHealthCap;
+                  final int oldMp = _maxPowersCap;
+                  final int oldSk = _maxSkillsCap;
+                  final int oldIn = _maxIntelligenceCap;
+                  if (slot == EquipmentSlot.weapon) _equippedWeaponId = null;
+                  if (slot == EquipmentSlot.armor) _equippedArmorId = null;
+                  if (slot == EquipmentSlot.relic) _equippedRelicId = null;
+                  _syncEquipmentStatChange(
+                    oldMaxHp: oldHp,
+                    oldMaxMp: oldMp,
+                    oldMaxSkills: oldSk,
+                    oldMaxInt: oldIn,
+                  );
+                } else {
+                  _allyEquipmentMap[memberName]?.remove(slot.name);
+                  final int newMaxHp = _allyMaxHp(memberName);
+                  final int newMaxMp = _allyMaxMana(memberName);
+                  if (_allyHpMap.containsKey(memberName)) {
+                    _allyHpMap[memberName] =
+                        _allyHpMap[memberName]!.clamp(1, newMaxHp);
+                  }
+                  if (_allyManaMap.containsKey(memberName)) {
+                    _allyManaMap[memberName] =
+                        _allyManaMap[memberName]!.clamp(0, newMaxMp);
+                  }
+                }
               });
               _persistSave();
-              _openLoadoutSheet();
+              _openLoadoutSheet(memberName: memberName);
             },
           ),
         ...ownedForSlot.map((eq) {
-          final bool equipped = eq.id == currentId;
+          final bool equippedHere = eq.id == currentId;
+          final String? wearer = _findEquipmentWearer(eq.id);
+          final bool wornByOther = !equippedHere && wearer != null;
           return _SheetActionTile(
             icon: eq.slot.icon,
-            color: equipped ? const Color(0xFF5CF2C7) : eq.color,
-            title: equipped ? '${eq.name} (Equipped)' : eq.name,
-            subtitle: eq.statsSummary,
-            enabled: !equipped,
+            color: equippedHere ? const Color(0xFF5CF2C7) : eq.color,
+            title: equippedHere
+                ? '${eq.name} (Equipped)'
+                : wornByOther
+                    ? '${eq.name} [On $wearer]'
+                    : eq.name,
+            subtitle: wornByOther
+                ? '${eq.statsSummary} • Currently worn by $wearer (Tap to transfer to $ownerLabel)'
+                : eq.statsSummary,
+            enabled: !equippedHere,
             onTap: () {
               _playTap(ButtonSoundType.primary);
               Navigator.of(context).pop();
@@ -7523,9 +8375,40 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 final int oldMp = _maxPowersCap;
                 final int oldSk = _maxSkillsCap;
                 final int oldIn = _maxIntelligenceCap;
-                if (slot == EquipmentSlot.weapon) _equippedWeaponId = eq.id;
-                if (slot == EquipmentSlot.armor) _equippedArmorId = eq.id;
-                if (slot == EquipmentSlot.relic) _equippedRelicId = eq.id;
+
+                final int? allyOldMaxHp =
+                    isPlayer ? null : _allyMaxHp(memberName);
+                final int? allyOldMaxMp =
+                    isPlayer ? null : _allyMaxMana(memberName);
+
+                // Remove from any previous wearer so each item is worn by one fighter
+                _unequipEquipmentEverywhere(eq.id);
+
+                if (isPlayer) {
+                  if (slot == EquipmentSlot.weapon) _equippedWeaponId = eq.id;
+                  if (slot == EquipmentSlot.armor) _equippedArmorId = eq.id;
+                  if (slot == EquipmentSlot.relic) _equippedRelicId = eq.id;
+                } else {
+                  _allyEquipmentMap
+                      .putIfAbsent(memberName, () => <String, String>{});
+                  _allyEquipmentMap[memberName]![slot.name] = eq.id;
+                  final int newMaxHp = _allyMaxHp(memberName);
+                  final int newMaxMp = _allyMaxMana(memberName);
+                  final int hpDelta = newMaxHp - (allyOldMaxHp ?? newMaxHp);
+                  final int mpDelta = newMaxMp - (allyOldMaxMp ?? newMaxMp);
+                  if (_allyHpMap.containsKey(memberName)) {
+                    _allyHpMap[memberName] =
+                        (_allyHpMap[memberName]! + (hpDelta > 0 ? hpDelta : 0))
+                            .clamp(1, newMaxHp);
+                  }
+                  if (_allyManaMap.containsKey(memberName)) {
+                    _allyManaMap[memberName] =
+                        (_allyManaMap[memberName]! + (mpDelta > 0 ? mpDelta : 0))
+                            .clamp(0, newMaxMp);
+                  }
+                }
+
+                // Always sync player caps in case item was transferred off the player
                 _syncEquipmentStatChange(
                   oldMaxHp: oldHp,
                   oldMaxMp: oldMp,
@@ -7534,7 +8417,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 );
               });
               _persistSave();
-              _openLoadoutSheet();
+              _openLoadoutSheet(memberName: memberName);
             },
           );
         }),
@@ -7549,25 +8432,32 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           onTap: () {
             _playTap(ButtonSoundType.primary);
             Navigator.of(context).pop();
-            _openGrimoireArmorySheet();
+            _openArmorySlotStoreSheet(slot);
           },
         ),
       ],
     );
   }
 
-  void _openSkillSlotPicker(int slotIdx) {
-    final List<CombatSkill> owned = _allOwnedSkills;
-    final List<String> currentIds =
-        _resolvedEquippedSkills.map((s) => s.id).toList();
+  void _openSkillSlotPicker(int slotIdx, {String? memberName}) {
+    final bool isPlayer = memberName == null;
+    final String ownerLabel = isPlayer ? 'You' : memberName;
+    final List<CombatSkill> selectable = isPlayer
+        ? _allOwnedSkills
+        : _allSelectableSkillsForAlly(memberName);
+    final List<String> currentIds = (isPlayer
+            ? _resolvedEquippedSkills
+            : _resolvedAllySkills(memberName))
+        .map((s) => s.id)
+        .toList();
     final bool hasSkillInSlot = slotIdx < currentIds.length;
 
     _showActionSheet(
-      title: 'Edit Skill Slot ${slotIdx + 1}',
+      title: 'Edit Skill Slot ${slotIdx + 1} ($ownerLabel)',
       subtitle: 'Replace with any learned skill or remove from this slot',
       icon: Icons.auto_stories_rounded,
       accentColor: AppTheme.accentLavender,
-      onBack: _openLoadoutSheet,
+      onBack: () => _openLoadoutSheet(memberName: memberName),
       children: [
         if (hasSkillInSlot && currentIds.length > 1)
           _SheetActionTile(
@@ -7581,13 +8471,17 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               setState(() {
                 final List<String> next = List<String>.of(currentIds)
                   ..removeAt(slotIdx);
-                _equippedSkillIds = next;
+                if (isPlayer) {
+                  _equippedSkillIds = next;
+                } else {
+                  _allySkillsMap[memberName] = next;
+                }
               });
               _persistSave();
-              _openLoadoutSheet();
+              _openLoadoutSheet(memberName: memberName);
             },
           ),
-        ...owned.map((skill) {
+        ...selectable.map((skill) {
           final bool alreadyEquipped = currentIds.contains(skill.id);
           return _SheetActionTile(
             icon: Icons.auto_stories_rounded,
@@ -7608,10 +8502,14 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 } else {
                   next.add(skill.id);
                 }
-                _equippedSkillIds = next;
+                if (isPlayer) {
+                  _equippedSkillIds = next;
+                } else {
+                  _allySkillsMap[memberName] = next;
+                }
               });
               _persistSave();
-              _openLoadoutSheet();
+              _openLoadoutSheet(memberName: memberName);
             },
           );
         }),
@@ -7624,7 +8522,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           onTap: () {
             _playTap(ButtonSoundType.primary);
             Navigator.of(context).pop();
-            _openGrimoireArmorySheet();
+            _openGrimoireSkillsStoreSheet();
           },
         ),
       ],
@@ -7958,6 +8856,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         isSoulmate: isSoulmate,
       );
       _assignRandomFinances(person);
+      _assignRandomGenes(person);
       matches.add((
         person: person,
         job: jobs[_random.nextInt(jobs.length)],
@@ -8179,6 +9078,18 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   color: AppTheme.softWhite,
                 ),
               ),
+              const SizedBox(height: 8),
+              Text(
+                AppStrings.t('GENETIC PROFILE'),
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.accentLavender,
+                  letterSpacing: 1.1,
+                ),
+              ),
+              const SizedBox(height: 5),
+              _buildGenePillsWrap(person.toParentGenes()),
               if (spouse != null) ...[
                 const SizedBox(height: 6),
                 Text(
@@ -8600,6 +9511,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 bond: (chemistry + 15).clamp(55, 98),
               );
               _assignRandomFinances(created);
+              _assignRandomGenes(created);
               setState(() => _family.add(created));
               _applyChanges(
                 cash: -500,
@@ -8680,6 +9592,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                     bond: (chemistry + 10).clamp(55, 95),
                   );
                   _assignRandomFinances(created);
+                  _assignRandomGenes(created);
                   setState(() => _family.add(created));
                   return created;
                 },
@@ -9354,9 +10267,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               final int oldSk = _maxSkillsCap;
               final int oldIn = _maxIntelligenceCap;
               _ownedEquipmentIds.remove(eq.id);
-              if (_equippedWeaponId == eq.id) _equippedWeaponId = null;
-              if (_equippedArmorId == eq.id) _equippedArmorId = null;
-              if (_equippedRelicId == eq.id) _equippedRelicId = null;
+              _unequipEquipmentEverywhere(eq.id);
               _syncEquipmentStatChange(
                 oldMaxHp: oldHp,
                 oldMaxMp: oldMp,
@@ -9423,6 +10334,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             setState(() {
               _ownedSkillIds.remove(skill.id);
               _equippedSkillIds.remove(skill.id);
+              for (final list in _allySkillsMap.values) {
+                list.remove(skill.id);
+              }
               if (_equippedSkillIds.isEmpty) {
                 _equippedSkillIds =
                     defaultSkillsForOrigin(_origin.id).map((s) => s.id).toList();
@@ -9551,24 +10465,65 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   }) {
     final int val = overrideValue ??
         switch (rank) {
-          'SSS-Rank' => 95000,
-          'SS-Rank' => 68000,
-          'S-Rank' => 45000,
-          'A-Rank' => 28000,
-          'B-Rank' => 15000,
-          'C-Rank' => 7500,
-          'D-Rank' => 3500,
-          'E-Rank' => 1500,
-          _ => 600,
+          'SSS-Rank' => 240000,
+          'SS-Rank' => 165000,
+          'S-Rank' => 110000,
+          'A-Rank' => 68000,
+          'B-Rank' => 38000,
+          'C-Rank' => 20000,
+          'D-Rank' => 9500,
+          'E-Rank' => 4200,
+          _ => 1800,
         };
-    final String baseName = switch (rank) {
-      'SSS-Rank' => 'Monarch\'s Sovereign Core',
-      'SS-Rank' => 'Eclipse Leviathan Fang',
-      'S-Rank' => 'Void Dragon Scale',
-      'A-Rank' || 'B-Rank' => '$rank Bloodstone Relic',
-      'C-Rank' || 'D-Rank' => '$rank Phantom Shard',
-      _ => '$rank Monster Core',
+    final List<String> lootPool = switch (rank) {
+      'SSS-Rank' => const [
+          'Monarch\'s Sovereign Core',
+          'Eternal Singularity Crown',
+          'World-Tree Celestial Heart',
+        ],
+      'SS-Rank' => const [
+          'Eclipse Leviathan Fang',
+          'Astral Titan Tear',
+          'Void Sovereign Sigil',
+        ],
+      'S-Rank' => const [
+          'Void Dragon Scale',
+          'Abyssal Starlight Crystal',
+          'Archdemon Chaos Horn',
+        ],
+      'A-Rank' => const [
+          'Obsidian Wyrm Heart',
+          'A-Rank Bloodstone Relic',
+          'Phantom Valkyrie Plume',
+        ],
+      'B-Rank' => const [
+          'Crimson Spire Ruby',
+          'B-Rank Bloodstone Relic',
+          'Elder Drake Claw',
+        ],
+      'C-Rank' => const [
+          'Lich Phylactery Shard',
+          'C-Rank Phantom Shard',
+          'Cursed Soul Opal',
+        ],
+      'D-Rank' => const [
+          'Goblin King Gold Idol',
+          'D-Rank Phantom Shard',
+          'Runed Iron Crest',
+        ],
+      'E-Rank' => const [
+          'Crypt Shadow Pearl',
+          'E-Rank Monster Core',
+          'Spectral Bone Amulet',
+        ],
+      _ => const [
+          'Ancient Slime Pearl',
+          'F-Rank Monster Core',
+          'Glowing Cave Amber',
+        ],
     };
+    final String baseName = lootPool[_random.nextInt(lootPool.length)];
+    final String slug = baseName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
     final int manaBonus = switch (rank) {
       'SSS-Rank' => 30,
       'SS-Rank' => 22,
@@ -9591,7 +10546,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             : 3;
 
     return _InventoryItem(
-      id: 'loot_${rank.toLowerCase()}_${rarity.toLowerCase()}',
+      id: 'loot_${rank.toLowerCase()}_${rarity.toLowerCase()}_$slug',
       name: '[$rarity] $baseName',
       description:
           '$rarity Dungeon Relic • +$manaBonus Mana • +$skillBonus Skills${hpBonus > 0 ? ' • +$hpBonus Health' : ''}',
@@ -9875,9 +10830,11 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              member.traitId != null
-                                  ? 'Age ${member.age} • Bond ${member.bond}% • ${_findAnyTraitById(member.traitId!)?.name ?? ''}'
-                                  : 'Age ${member.age} • Bond ${member.bond}%',
+                              member.childStatus != null
+                                  ? 'Age ${member.age} • Bond ${member.bond}% • ${member.childStatus}'
+                                  : member.traitId != null
+                                      ? 'Age ${member.age} • Bond ${member.bond}% • ${_findAnyTraitById(member.traitId!)?.name ?? ''}'
+                                      : 'Age ${member.age} • Bond ${member.bond}%',
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: AppTheme.mutedText,
@@ -10311,6 +11268,100 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       accentColor: member.gender.color,
       onBack: _openBondSheet,
       children: [
+        if (member.hasGenes)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              color: AppTheme.deepNight.withValues(alpha: 0.65),
+              border: Border.all(
+                color: AppTheme.accentLavender.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  AppStrings.t(
+                    isChild ? 'INHERITED GENES & STATS' : 'GENETIC PROFILE',
+                  ),
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.accentLavender,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                _buildGenePillsWrap(member.toParentGenes()),
+              ],
+            ),
+          ),
+        if (isChild)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              color: member.dreamColor.withValues(alpha: 0.1),
+              border: Border.all(
+                color: member.dreamColor.withValues(alpha: 0.45),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(member.dreamIcon, size: 15, color: member.dreamColor),
+                    const SizedBox(width: 6),
+                    Text(
+                      AppStrings.t("CHILD'S OWN DREAM & PATH"),
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: member.dreamColor,
+                        letterSpacing: 1.1,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  '${AppStrings.t('Dream')}: ${AppStrings.t(member.dreamLabel)}   •   ${AppStrings.t('Current')}: ${AppStrings.t(member.childStatus ?? (member.age < 5 ? 'Toddler' : 'Growing Up'))}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.softWhite,
+                  ),
+                ),
+                if (member.netCash > 0) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    '${AppStrings.t('Personal Savings')}: ${_formatCash(member.netCash)}',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF5CF2C7),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 4),
+                Text(
+                  AppStrings.t(
+                    'Makes their own life choices as they grow — you can be reborn as them when you die!',
+                  ),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppTheme.mutedText,
+                  ),
+                ),
+              ],
+            ),
+          ),
         if (_isActiveRoyal && isChild)
           _SheetActionTile(
             icon: Icons.workspace_premium_rounded,
@@ -10708,7 +11759,43 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     return parts.length > 1 ? parts.last : raw;
   }
 
+  Widget _buildGenePillsWrap(ParentGenes genes) {
+    Widget chip(String label, int value, Color color) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(7),
+          color: color.withValues(alpha: 0.14),
+          border: Border.all(color: color.withValues(alpha: 0.42)),
+        ),
+        child: Text(
+          '$label $value',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: color,
+          ),
+        ),
+      );
+    }
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 5,
+      children: [
+        chip('HP', genes.health, const Color(0xFF5CF2C7)),
+        chip('INT', genes.intelligence, AppTheme.accentCyan),
+        chip('WLT', genes.wealth, const Color(0xFFFFD166)),
+        chip('SKL', genes.skills, AppTheme.accentLavender),
+        chip('MP', genes.powers, const Color(0xFFFF6EC7)),
+      ],
+    );
+  }
+
   Future<void> _showNameBabyDialog({required _FamilyMember partner}) async {
+    if (!partner.hasGenes) {
+      _assignRandomGenes(partner);
+    }
     final CharacterGender childGender =
         _random.nextBool() ? CharacterGender.boy : CharacterGender.girl;
     final List<String> pool =
@@ -10720,6 +11807,29 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     final String childRelation = _isActiveRoyal
         ? (childGender == CharacterGender.boy ? 'Prince' : 'Princess')
         : (childGender == CharacterGender.boy ? 'Son' : 'Daughter');
+
+    // Compute randomized newborn stats from Mom's & Dad's genes + unique trait
+    final ParentGenes playerGenes = ParentGenes(
+      name: widget.destiny.fullName,
+      health: _stats.health.clamp(20, 100),
+      intelligence: _stats.intelligence.clamp(15, 100),
+      wealth: _stats.wealth.clamp(5, 100),
+      skills: _stats.skills.clamp(15, 100),
+      powers: _stats.powers.clamp(5, 80),
+    );
+    final ParentGenes partnerGenes = partner.toParentGenes();
+    final ParentGenes momGenes = widget.destiny.gender == CharacterGender.girl
+        ? playerGenes
+        : partnerGenes;
+    final ParentGenes dadGenes = widget.destiny.gender == CharacterGender.girl
+        ? partnerGenes
+        : playerGenes;
+    final LifeStats babyStats = inheritStatsFromParents(
+      mom: momGenes,
+      dad: dadGenes,
+      traitBonus: babyTrait.statBonus,
+      random: _random,
+    );
 
     final TextEditingController firstCtrl =
         TextEditingController(text: defaultFirst);
@@ -10834,7 +11944,53 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
+                    // Newborn inherited stats from Mom & Dad's genes
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        color: AppTheme.deepNight.withValues(alpha: 0.7),
+                        border: Border.all(
+                          color: AppTheme.accentCyan.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            AppStrings.t('INHERITED STATS (MOM & DAD GENES)'),
+                            style: const TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.accentCyan,
+                              letterSpacing: 1.0,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          _buildGenePillsWrap(
+                            ParentGenes(
+                              name: defaultFirst,
+                              health: babyStats.health,
+                              intelligence: babyStats.intelligence,
+                              wealth: babyStats.wealth,
+                              skills: babyStats.skills,
+                              powers: babyStats.powers,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '${AppStrings.t('Mom')}: ${momGenes.name}  •  ${AppStrings.t('Dad')}: ${dadGenes.name}',
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              color: AppTheme.mutedText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     TextField(
                       controller: firstCtrl,
                       style: const TextStyle(
@@ -10932,22 +12088,28 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
                     setState(() {
                       partner.bond = (partner.bond + 10).clamp(0, 100);
-                      _family.add(
-                        _FamilyMember(
-                          name: fullName,
-                          relation: childRelation,
-                          gender: childGender,
-                          age: 0,
-                          bond: 90,
-                          traitId: babyTrait.id,
-                        ),
+                      final _FamilyMember newborn = _FamilyMember(
+                        name: fullName,
+                        relation: childRelation,
+                        gender: childGender,
+                        age: 0,
+                        bond: 90,
+                        traitId: babyTrait.id,
+                        geneHealth: babyStats.health,
+                        geneIntelligence: babyStats.intelligence,
+                        geneWealth: babyStats.wealth,
+                        geneSkills: babyStats.skills,
+                        genePowers: babyStats.powers,
+                        childStatus: 'Newborn',
                       );
+                      newborn.childDream = _rollChildDream(newborn);
+                      _family.add(newborn);
                     });
                     _applyChanges(
                       health: -2,
                       title: 'Welcomed $fullName ($childRelation)!',
                       detail:
-                          'You and ${partner.name} welcomed $fullName (${childGender.label}) born with the ${babyTrait.rarity.label} trait "${babyTrait.name}" (${babyTrait.bonusSummary})!${_isActiveRoyal ? ' (+6% Royal Approval)' : ''}',
+                          'You and ${partner.name} welcomed $fullName (${childGender.label}) born with the ${babyTrait.rarity.label} trait "${babyTrait.name}" (${babyTrait.bonusSummary})!\nInherited Stats (Mom & Dad Genes): HP ${babyStats.health} • INT ${babyStats.intelligence} • WLT ${babyStats.wealth} • SKL ${babyStats.skills} • MP ${babyStats.powers}.${_isActiveRoyal ? ' (+6% Royal Approval)' : ''}',
                       accentColor: const Color(0xFFFF85C0),
                     );
                     if (_isActiveRoyal) {
@@ -11994,15 +13156,16 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 _playTap(ButtonSoundType.primary);
                 Navigator.of(context).pop();
                 setState(() {
-                  _family.add(
-                    _FamilyMember(
-                      name: '$name of ${suitor.kingdom}',
-                      relation: spouseRelation,
-                      gender: spouseGender,
-                      age: (_age - 2 + _random.nextInt(5)).clamp(18, 55),
-                      bond: 75 + _random.nextInt(15),
-                    ),
+                  final _FamilyMember royalSpouse = _FamilyMember(
+                    name: '$name of ${suitor.kingdom}',
+                    relation: spouseRelation,
+                    gender: spouseGender,
+                    age: (_age - 2 + _random.nextInt(5)).clamp(18, 55),
+                    bond: 75 + _random.nextInt(15),
                   );
+                  _assignRandomFinances(royalSpouse, richBias: true);
+                  _assignRandomGenes(royalSpouse, originId: 'royalty');
+                  _family.add(royalSpouse);
                 });
                 _applyChanges(
                   cash: -2000,
@@ -12072,15 +13235,16 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   m.bond = (m.bond - 10).clamp(0, 100);
                 }
               }
-              _family.add(
-                _FamilyMember(
-                  name: name,
-                  relation: 'Concubine',
-                  gender: spouseGender,
-                  age: (_age - 2 + _random.nextInt(5)).clamp(18, 45),
-                  bond: 70 + _random.nextInt(20),
-                ),
+              final _FamilyMember concubine = _FamilyMember(
+                name: name,
+                relation: 'Concubine',
+                gender: spouseGender,
+                age: (_age - 2 + _random.nextInt(5)).clamp(18, 45),
+                bond: 70 + _random.nextInt(20),
               );
+              _assignRandomFinances(concubine, richBias: true);
+              _assignRandomGenes(concubine, originId: 'royalty');
+              _family.add(concubine);
             });
             _applyChanges(
               cash: -1000,
@@ -13585,9 +14749,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           _SheetActionTile(
             icon: Icons.shield_rounded,
             color: const Color(0xFFFFD166),
-            title: 'Royal Captain & Court Battle Mage',
+            title: 'Royal Captain & Court Mage',
             subtitle:
-                'Active in Dungeons: reduces enemy damage, heals +8 HP per stage & unlocks Team Strike!',
+                'Active in Dungeons (Scales with Dungeon Rank) — no auto-heal between enemies; protect them!',
             onTap: () {
               _playTap();
               Navigator.of(context).pop();
@@ -13660,54 +14824,52 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       return;
     }
 
-    const List<({String name, String role, int fee, int minRankIdx})> recruits = [
-      (name: 'Iron Vanguard', role: 'Tank & Shield', fee: 2500, minRankIdx: 0),
-      (name: 'Arcane Cleric', role: 'Healer & Barrier', fee: 3500, minRankIdx: 0),
-      (name: 'Shadow Rogue', role: 'High Burst DPS', fee: 12000, minRankIdx: 2),
-      (name: 'Dragon Slayer', role: 'Elite B-Rank Fighter', fee: 42000, minRankIdx: 4),
-      (name: 'S-Rank Archmage', role: 'Mythic Spellcaster', fee: 125000, minRankIdx: 6),
-    ];
-
     _showActionSheet(
       title: 'Adventurers Guild ($_guildRank)',
       subtitle:
-          'Active Party (${_guildParty.length}/2): ${_guildParty.isEmpty ? 'Solo' : _guildParty.join(', ')}',
+          'Active Party (${_guildParty.length}/2): ${_guildParty.isEmpty ? 'Solo' : _guildParty.join(', ')} • ⚠️ Fallen allies die permanently!',
       icon: Icons.shield_rounded,
       accentColor: const Color(0xFF5CF2C7),
-      onBack: _openActivitiesSheet,
+      onBack: _openAdventureCombatCategorySheet,
       children: [
-        ...recruits.map((r) {
+        ...kGuildAdventurers.map((r) {
           final bool inParty = _guildParty.contains(r.name);
           final bool meetsRank = _hunterRankIndex >= r.minRankIdx;
           final bool canJoin =
               !inParty && meetsRank && _guildParty.length < 2 && _cash >= r.fee;
           return _SheetActionTile(
-            icon: inParty ? Icons.check_circle_rounded : Icons.person_add_rounded,
-            color: inParty ? const Color(0xFF5CF2C7) : AppTheme.accentCyan,
+            icon: inParty ? Icons.check_circle_rounded : r.icon,
+            color: inParty ? const Color(0xFF5CF2C7) : r.accentColor,
             title: inParty
-                ? '${r.name} (In Your Party)'
-                : 'Recruit ${r.name} (${r.role})  •  ${_formatCash(r.fee)}',
+                ? '${r.name} [${r.rankCode}] (In Party)'
+                : '${r.name} [${r.rankCode}] • ${r.role}',
+            costText: inParty ? 'Active Ally' : _formatCash(r.fee),
+            effectText: '${r.statsBadge}\n${r.effectSummary}',
             subtitle: inParty
-                ? 'Fights beside you in every Dungeon stage'
+                ? 'HP ${(_allyHpMap[r.name] ?? r.maxHp).clamp(1, r.maxHp)}/${r.maxHp} • MP ${(_allyManaMap[r.name] ?? r.maxMp).clamp(0, r.maxMp)}/${r.maxMp}'
                 : !meetsRank
-                    ? 'Requires ${_hunterRanks[r.minRankIdx]} to recruit'
+                    ? 'Locked — Reach ${_hunterRanks[r.minRankIdx]} to recruit'
                     : _guildParty.length >= 2
                         ? 'Party full (2/2) — disband to swap'
                         : _cash < r.fee
                             ? 'Need ${_formatCash(r.fee)} contract fee'
-                            : 'Boosts Team Strike damage, reduces enemy hits & heals between stages!',
+                            : 'Warning: If killed in a Dungeon, cannot be resurrected!',
             enabled: canJoin,
             lockLabel: !meetsRank ? _hunterRanks[r.minRankIdx] : null,
             onTap: () {
               _playTap(ButtonSoundType.primary);
               Navigator.of(context).pop();
-              setState(() => _guildParty.add(r.name));
+              setState(() {
+                _guildParty.add(r.name);
+                _allyHpMap[r.name] = r.maxHp;
+                _allyManaMap[r.name] = r.maxMp;
+              });
               _applyChanges(
                 cash: -r.fee,
                 title: '${r.name} Joined Your Party!',
                 detail:
-                    'Hired ${r.name} (${r.role}) for ${_formatCash(r.fee)}. They will fight beside you in multi-stage Dungeons!',
-                accentColor: const Color(0xFF5CF2C7),
+                    'Hired ${r.name} [${r.rankCode} ${r.role}] for ${_formatCash(r.fee)} (${r.statsBadge}). Protect them — fallen allies cannot be resurrected!',
+                accentColor: r.accentColor,
               );
             },
           );
@@ -13721,7 +14883,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             onTap: () {
               _playTap();
               Navigator.of(context).pop();
-              setState(() => _guildParty.clear());
+              setState(() {
+                for (final String n in _guildParty) {
+                  _allyHpMap.remove(n);
+                  _allyManaMap.remove(n);
+                  _allyEquipmentMap.remove(n);
+                  _allySkillsMap.remove(n);
+                }
+                _guildParty.clear();
+              });
               _applyChanges(
                 title: 'Disbanded Guild Party',
                 detail: 'You parted ways with your guild party members.',
@@ -13760,44 +14930,25 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       : List<String>.of(_guildParty);
 
   int _allyMaxHp(String memberName) {
-    final String lower = memberName.toLowerCase();
-    final int tierBonus = _hunterRankIndex * 10;
-    if (lower.contains('mage') ||
-        lower.contains('arcane') ||
-        lower.contains('wizard') ||
-        lower.contains('cleric') ||
-        lower.contains('healer')) {
-      return 85 + tierBonus;
+    final GuildAdventurer? adv = findAdventurerByName(memberName);
+    final int gearHp = _allyEquippedItems(memberName)
+        .fold<int>(0, (sum, e) => sum + e.hpBonus);
+    if (adv != null) {
+      final int royalScale = adv.rankCode == 'ROYAL' ? _hunterRankIndex : 0;
+      return adv.maxHp + (royalScale * 18) + gearHp;
     }
-    if (lower.contains('captain') ||
-        lower.contains('knight') ||
-        lower.contains('paladin') ||
-        lower.contains('tank') ||
-        lower.contains('vanguard') ||
-        lower.contains('guard')) {
-      return 115 + tierBonus;
-    }
-    return 95 + tierBonus;
+    return 95 + (_hunterRankIndex * 10) + gearHp;
   }
 
   int _allyMaxMana(String memberName) {
-    final String lower = memberName.toLowerCase();
-    if (lower.contains('mage') ||
-        lower.contains('arcane') ||
-        lower.contains('wizard') ||
-        lower.contains('cleric') ||
-        lower.contains('healer')) {
-      return 80;
+    final GuildAdventurer? adv = findAdventurerByName(memberName);
+    final int gearMp = _allyEquippedItems(memberName)
+        .fold<int>(0, (sum, e) => sum + e.mpBonus);
+    if (adv != null) {
+      final int royalScale = adv.rankCode == 'ROYAL' ? _hunterRankIndex : 0;
+      return adv.maxMp + (royalScale * 8) + gearMp;
     }
-    if (lower.contains('captain') ||
-        lower.contains('knight') ||
-        lower.contains('paladin') ||
-        lower.contains('tank') ||
-        lower.contains('vanguard') ||
-        lower.contains('guard')) {
-      return 60;
-    }
-    return 70;
+    return 70 + gearMp;
   }
 
   int _allyHealCost(String name) {
@@ -13805,14 +14956,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     final int maxMp = _allyMaxMana(name);
     final int curHp = (_allyHpMap[name] ?? maxHp).clamp(0, maxHp);
     final int curMp = (_allyManaMap[name] ?? maxMp).clamp(0, maxMp);
+    // Dead teammates cannot be resurrected — only surviving wounded allies can be treated!
+    if (curHp <= 0) return 0;
     if (curHp >= maxHp && curMp >= maxMp) return 0;
-    if (curHp <= 0) {
-      // Heavy Emergency Revival fee!
-      return 1400 + (_hunterRankIndex * 400);
-    }
     final int missingHp = maxHp - curHp;
     final int missingMp = maxMp - curMp;
-    return 500 + (missingHp * 10) + (missingMp * 6) + (_hunterRankIndex * 120);
+    return 650 + (missingHp * 14) + (missingMp * 8) + (_hunterRankIndex * 180);
   }
 
   int get _woundedAllyCount {
@@ -13833,7 +14982,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     _showActionSheet(
       title: 'Dungeon Medical Center',
       subtitle:
-          'Heals wounded Party Allies ONLY (NOT you!) • Heavy Arcane Triage fees • Balance: ${_formatCash(_cash)}',
+          'Treats SURVIVING wounded Party Allies ONLY (NOT you!) • Dead teammates cannot be resurrected — recruit replacements in Guild! • Balance: ${_formatCash(_cash)}',
       icon: Icons.local_hospital_rounded,
       accentColor: AppTheme.accentCyan,
       onBack: fromDungeonPicker
@@ -13844,9 +14993,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           _SheetActionTile(
             icon: Icons.medical_services_rounded,
             color: const Color(0xFF5CF2C7),
-            title: 'Full Party Treatment (All Allies)',
+            title: 'Full Party Treatment (Surviving Allies)',
             costText: _formatCash(totalCost),
-            effectText: 'Fully restores HP & MP for ALL party allies (NOT you)',
+            effectText: 'Fully restores HP & MP for ALL surviving allies (NOT you)',
             subtitle: _cash < totalCost ? 'Not enough cash' : '',
             enabled: _cash >= totalCost,
             onTap: () {
@@ -13854,8 +15003,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               Navigator.of(context).pop();
               setState(() {
                 for (final String name in allies) {
-                  _allyHpMap[name] = _allyMaxHp(name);
-                  _allyManaMap[name] = _allyMaxMana(name);
+                  if ((_allyHpMap[name] ?? _allyMaxHp(name)) > 0) {
+                    _allyHpMap[name] = _allyMaxHp(name);
+                    _allyManaMap[name] = _allyMaxMana(name);
+                  }
                 }
               });
               _applyChanges(
@@ -13873,25 +15024,18 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           final int curHp = (_allyHpMap[name] ?? maxHp).clamp(0, maxHp);
           final int curMp = (_allyManaMap[name] ?? maxMp).clamp(0, maxMp);
           final int cost = _allyHealCost(name);
-          final bool isFainted = curHp <= 0;
-          final bool needsHeal = cost > 0;
+          final bool needsHeal = curHp > 0 && cost > 0;
 
           return _SheetActionTile(
-            icon: isFainted
-                ? Icons.heart_broken_rounded
-                : needsHeal
-                    ? Icons.healing_rounded
-                    : Icons.check_circle_rounded,
-            color: isFainted
-                ? AppTheme.exitCoral
-                : needsHeal
-                    ? const Color(0xFFFFD166)
-                    : const Color(0xFF5CF2C7),
-            title: isFainted
-                ? '$name [FAINTED — Revive & Heal]'
-                : needsHeal
-                    ? '$name (HP $curHp/$maxHp • MP $curMp/$maxMp)'
-                    : '$name (Full HP & MP)',
+            icon: needsHeal
+                ? Icons.healing_rounded
+                : Icons.check_circle_rounded,
+            color: needsHeal
+                ? const Color(0xFFFFD166)
+                : const Color(0xFF5CF2C7),
+            title: needsHeal
+                ? '$name (HP $curHp/$maxHp • MP $curMp/$maxMp)'
+                : '$name (Full HP & MP)',
             costText: needsHeal ? _formatCash(cost) : 'No Treatment Needed',
             effectText: needsHeal
                 ? 'Restores $name to $maxHp HP & $maxMp MP (Allies only)'
@@ -13907,9 +15051,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               });
               _applyChanges(
                 cash: -cost,
-                title: isFainted
-                    ? 'Revived $name at Medical Center'
-                    : 'Healed $name at Medical Center',
+                title: 'Healed $name at Medical Center',
                 detail:
                     'Paid ${_formatCash(cost)} to restore $name to full HP ($maxHp) & MP ($maxMp). (Your own HP/MP is unaffected.)',
                 accentColor: AppTheme.accentCyan,
@@ -13946,7 +15088,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 ? 'Dungeon Medical Center ($_woundedAllyCount Ally Hurt!)'
                 : 'Dungeon Medical Center (Party Allies ONLY)',
             subtitle:
-                'Heal/Revive wounded party allies for heavy fees (Does NOT heal YOU)',
+                'Heal surviving wounded allies for heavy fees (Dead teammates cannot be resurrected!)',
             onTap: () {
               _playTap();
               Navigator.of(context).pop();
@@ -14012,6 +15154,14 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 soundEnabled: widget.settings.soundEnabled,
                 initialAllyHp: Map<String, int>.of(_allyHpMap),
                 initialAllyMana: Map<String, int>.of(_allyManaMap),
+                allyEquipment: {
+                  for (final String ally in teamMembers)
+                    ally: _allyEquippedItems(ally),
+                },
+                allySkills: {
+                  for (final String ally in teamMembers)
+                    ally: _resolvedAllySkills(ally),
+                },
                 onStatsChanged: (liveHp, liveMana) {
                   if (!mounted) return;
                   setState(() {
@@ -14028,7 +15178,9 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             );
             if (!mounted || result == null) return;
 
-            // Sync exact final HP & Mana for player AND all party allies!
+            // Sync exact final HP & Mana for player AND surviving party allies!
+            // Dead teammates CANNOT be resurrected — permanently removed from party!
+            final List<String> fallenTeammates = [];
             setState(() {
               _stats = LifeStats(
                 health: result.finalHealth.clamp(0, _maxHealthCap),
@@ -14037,9 +15189,32 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 skills: _stats.skills,
                 powers: result.finalMana.clamp(0, _maxPowersCap),
               );
-              _allyHpMap.addAll(result.finalAllyHp);
-              _allyManaMap.addAll(result.finalAllyMana);
+              for (final entry in result.finalAllyHp.entries) {
+                final String allyName = entry.key;
+                final int allyHp = entry.value;
+                if (allyHp <= 0) {
+                  fallenTeammates.add(allyName);
+                  _allyHpMap.remove(allyName);
+                  _allyManaMap.remove(allyName);
+                  if (!_isActiveRoyal) {
+                    _guildParty.remove(allyName);
+                    _allyEquipmentMap.remove(allyName);
+                    _allySkillsMap.remove(allyName);
+                  }
+                } else {
+                  _allyHpMap[allyName] = allyHp;
+                  final int? allyMp = result.finalAllyMana[allyName];
+                  if (allyMp != null) {
+                    _allyManaMap[allyName] = allyMp;
+                  }
+                }
+              }
             });
+            final String fallenNote = fallenTeammates.isEmpty
+                ? ''
+                : _isActiveRoyal
+                    ? ' • 💀 FALLEN GUARD: ${fallenTeammates.join(', ')} died in battle (new royal guard assigned next raid).'
+                    : ' • 💀 PERMANENT DEATH: ${fallenTeammates.join(', ')} died and CANNOT be resurrected — recruit replacements in the Adventurers Guild!';
             final String hpSummary = result.healthDelta >= 0
                 ? '+${result.healthDelta} Health'
                 : '${result.healthDelta} Health';
@@ -14119,7 +15294,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                     ? 'Cleared ${tier.rankCode} — Promoted to $_guildRank!'
                     : 'Cleared ${tier.label}!',
                 detail:
-                    '${result.summaryLog}${promotionMsg ?? ''} Earned ${_formatCash(result.cashEarned + dupBonusCash)} + looted ${loot.name} (Sell: ${_formatCash(loot.sellValue)})$dropNotes ($hpSummary, -${result.manaSpent} Mana)',
+                    '${result.summaryLog}${promotionMsg ?? ''} Earned ${_formatCash(result.cashEarned + dupBonusCash)} + looted ${loot.name} (Sell: ${_formatCash(loot.sellValue)})$dropNotes$fallenNote ($hpSummary, -${result.manaSpent} Mana)',
                 accentColor: const Color(0xFF5CF2C7),
               );
             } else if (result.retreated) {
@@ -14128,7 +15303,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 skills: result.stagesCleared,
                 title: 'Retreated from ${tier.label}',
                 detail:
-                    '${result.summaryLog} Kept ${_formatCash(result.cashEarned)}. ($hpSummary, -${result.manaSpent} Mana)',
+                    '${result.summaryLog} Kept ${_formatCash(result.cashEarned)}.$fallenNote ($hpSummary, -${result.manaSpent} Mana)',
                 accentColor: AppTheme.mutedText,
               );
             } else {
@@ -14136,7 +15311,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 skills: 1,
                 title: 'Defeated in ${tier.label}!',
                 detail:
-                    '${result.summaryLog} You fell in battle. Visit the Dungeon Medical Center to treat injured party allies! ($hpSummary, -${result.manaSpent} Mana)',
+                    '${result.summaryLog} You fell in battle.$fallenNote Visit the Dungeon Medical Center to treat surviving wounded allies! ($hpSummary, -${result.manaSpent} Mana)',
                 accentColor: AppTheme.exitCoral,
               );
             }
@@ -14306,120 +15481,140 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     VoidCallback? onBack,
     Widget? leadingWidget,
   }) {
+    final EdgeInsets safeInsets = MediaQuery.viewPaddingOf(context);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       enableDrag: false,
-      backgroundColor: AppTheme.deepNight,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.72),
       constraints: const BoxConstraints.expand(),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       builder: (sheetContext) {
-        return Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                AppTheme.midnightIndigo,
-                AppTheme.deepNight,
-              ],
-            ),
+        final double keyboardBottom =
+            MediaQuery.viewInsetsOf(sheetContext).bottom;
+        final double bottomClearance =
+            max(safeInsets.bottom + 12, keyboardBottom + 12);
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            safeInsets.left + 8,
+            safeInsets.top + 22,
+            safeInsets.right + 8,
+            bottomClearance,
           ),
-          child: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              if (onBack != null) ...[
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: Container(
+                width: double.infinity,
+                height: double.infinity,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: accentColor.withValues(alpha: 0.42),
+                    width: 1.2,
+                  ),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      AppTheme.midnightIndigo,
+                      AppTheme.deepNight,
+                    ],
+                  ),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(21),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 14, 12),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                if (onBack != null) ...[
+                                  IconButton(
+                                    key: const Key('sheet_back_button'),
+                                    tooltip: 'Back',
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(
+                                      minWidth: 36,
+                                      minHeight: 36,
+                                    ),
+                                    icon: const Icon(
+                                      Icons.arrow_back_rounded,
+                                      color: AppTheme.softWhite,
+                                      size: 24,
+                                    ),
+                                    onPressed: () {
+                                      _playTap();
+                                      Navigator.of(sheetContext).pop();
+                                      onBack();
+                                    },
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
+                                leadingWidget ??
+                                    Icon(icon, color: accentColor, size: 26),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    AppStrings.t(title),
+                                    style: const TextStyle(
+                                      fontSize: 19.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppTheme.softWhite,
+                                    ),
+                                  ),
+                                ),
                                 IconButton(
-                                  key: const Key('sheet_back_button'),
-                                  tooltip: 'Back',
+                                  key: const Key('sheet_close_button'),
+                                  tooltip: 'Close',
                                   padding: EdgeInsets.zero,
                                   constraints: const BoxConstraints(
                                     minWidth: 36,
                                     minHeight: 36,
                                   ),
                                   icon: const Icon(
-                                    Icons.arrow_back_rounded,
+                                    Icons.close_rounded,
                                     color: AppTheme.softWhite,
                                     size: 24,
                                   ),
                                   onPressed: () {
                                     _playTap();
                                     Navigator.of(sheetContext).pop();
-                                    onBack();
                                   },
                                 ),
-                                const SizedBox(width: 4),
                               ],
-                              leadingWidget ??
-                                  Icon(icon, color: accentColor, size: 26),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  AppStrings.t(title),
-                                  style: const TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppTheme.softWhite,
-                                  ),
-                                ),
-                              ),
-                              IconButton(
-                                key: const Key('sheet_close_button'),
-                                tooltip: 'Close',
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(
-                                  minWidth: 36,
-                                  minHeight: 36,
-                                ),
-                                icon: const Icon(
-                                  Icons.close_rounded,
-                                  color: AppTheme.softWhite,
-                                  size: 24,
-                                ),
-                                onPressed: () {
-                                  _playTap();
-                                  Navigator.of(sheetContext).pop();
-                                },
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            AppStrings.t(subtitle),
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              color: AppTheme.mutedText,
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Divider(height: 1, color: Colors.white12),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: children,
+                            const SizedBox(height: 6),
+                            Text(
+                              AppStrings.t(subtitle),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: AppTheme.mutedText,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  ],
+                      const Divider(height: 1, color: Colors.white12),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 22),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: children,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -14496,7 +15691,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   }
                 },
                 icon: const Icon(Icons.child_care_rounded, size: 18),
-                label: const Text('Continue as Child'),
+                label: Text(AppStrings.t('Reborn as Child')),
               ),
           ],
         );
@@ -14506,17 +15701,22 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
   void _showChooseHeirSheet(List<_FamilyMember> children) {
     _showActionSheet(
-      title: 'Choose Your Heir',
-      subtitle: 'Select which child will inherit your wealth, land & legacy.',
+      title: 'Choose Your Heir (Reborn as Child)',
+      subtitle:
+          'Step directly into your child\'s own life path, stats, guild rank/job & inherited wealth!',
       icon: Icons.workspace_premium_rounded,
       accentColor: const Color(0xFFFFD166),
       children: children.map((child) {
+        final String pathSummary =
+            child.childStatus ?? (child.age < 5 ? 'Toddler' : child.dreamLabel);
+        final int totalCash =
+            (_cash * 0.85).round() + child.netCash;
         return _SheetActionTile(
-          icon: child.gender.icon,
-          color: const Color(0xFFFFD166),
+          icon: child.dreamIcon,
+          color: child.dreamColor,
           title: '${child.name} (${child.relation} • Age ${child.age})',
           subtitle:
-              'Inherits ${_formatCash((_cash * 0.85).round())}, Land & Treasures',
+              'Path: $pathSummary • Dream: ${child.dreamLabel}\nTotal Cash: ${_formatCash(totalCash)} • HP ${child.geneHealth ?? 75} • INT ${child.geneIntelligence ?? 50} • SKL ${child.geneSkills ?? 50} • MP ${child.genePowers ?? 15}',
           onTap: () {
             _playTap(ButtonSoundType.primary);
             Navigator.of(context).pop();
@@ -14535,7 +15735,8 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     final String heirFirst = parts.isNotEmpty ? parts.first : heir.name;
     final String heirSurname =
         parts.length > 1 ? parts.sublist(1).join(' ') : widget.destiny.surname;
-    final int inheritedCash = parentStillAlive ? _cash : (_cash * 0.85).round();
+    final int inheritedCash =
+        (parentStillAlive ? _cash : (_cash * 0.85).round()) + heir.netCash;
 
     // Build heir's family: parent is either retired & living (abdication) or in Morgue (death)
     final List<SavedFamilyMember> heirFamily = [
@@ -14548,12 +15749,19 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         bond: 95,
         isAlive: parentStillAlive,
         talkedThisYear: false,
+        geneHealth: _stats.health.clamp(20, 100),
+        geneIntelligence: _stats.intelligence.clamp(15, 100),
+        geneWealth: _stats.wealth.clamp(5, 100),
+        geneSkills: _stats.skills.clamp(15, 100),
+        genePowers: _stats.powers.clamp(5, 100),
       ),
     ];
     for (final m in _family) {
       if (!m.isAlive || m == heir) continue;
       if (m.relation == 'Royal Wife' ||
           m.relation == 'Royal Husband' ||
+          m.relation == 'Wife' ||
+          m.relation == 'Husband' ||
           m.relation == 'Concubine') {
         heirFamily.add(
           SavedFamilyMember(
@@ -14564,6 +15772,16 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             bond: 85,
             isAlive: true,
             talkedThisYear: false,
+            netCash: m.netCash,
+            debt: m.debt,
+            propertyName: m.propertyName,
+            propertyValue: m.propertyValue,
+            isSoulmate: m.isSoulmate,
+            geneHealth: m.geneHealth,
+            geneIntelligence: m.geneIntelligence,
+            geneWealth: m.geneWealth,
+            geneSkills: m.geneSkills,
+            genePowers: m.genePowers,
           ),
         );
       } else if (_isChildRelation(m.relation)) {
@@ -14576,6 +15794,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             bond: 75,
             isAlive: true,
             talkedThisYear: false,
+            traitId: m.traitId,
+            geneHealth: m.geneHealth,
+            geneIntelligence: m.geneIntelligence,
+            geneWealth: m.geneWealth,
+            geneSkills: m.geneSkills,
+            genePowers: m.genePowers,
           ),
         );
       }
@@ -14586,8 +15810,31 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             : null) ??
         _origin.connectedTraits[
             _random.nextInt(_origin.connectedTraits.length)];
+    final int heirHealth = (heir.geneHealth ?? 80).clamp(35, 100);
+    final int heirIntel =
+        ((heir.geneIntelligence ?? _origin.baseStats.intelligence) +
+                (heir.age ~/ 3))
+            .clamp(20, 100);
+    final int heirWealth = (heir.geneWealth ?? _stats.wealth).clamp(10, 100);
+    final int heirSkills =
+        ((heir.geneSkills ?? _origin.baseStats.skills) + (heir.age ~/ 3))
+            .clamp(20, 100);
     final int heirMana =
-        (_origin.baseStats.powers + (heir.age * 2)).clamp(10, 60);
+        ((heir.genePowers ?? _origin.baseStats.powers) + (heir.age * 2))
+            .clamp(8, 80);
+
+    final bool heirIsGuild = heir.childGuildRank != null;
+    final String heirGuildRank = heir.childGuildRank ?? 'F-Rank';
+    final String? heirJobId =
+        (!_isActiveRoyal && !heirIsGuild) ? heir.childJobId : null;
+    final int heirJobRank = heirJobId != null ? heir.childJobRank : 0;
+    final String? heirAcademyId = heir.childAcademyId ??
+        (heir.age >= 12 && heir.age < 18
+            ? 'high_school'
+            : (heir.age >= 5 && heir.age < 12 ? 'elementary_school' : null));
+    final String heirPathDesc = heir.childStatus != null
+        ? ' Carrying over their own path: ${heir.childStatus}!'
+        : '';
 
     final GameSaveData heirSave = GameSaveData(
       firstName: heirFirst,
@@ -14597,16 +15844,21 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       traitId: heirTrait.id,
       age: heir.age,
       cash: inheritedCash,
-      health: 90,
-      intelligence: (_origin.baseStats.intelligence - 5).clamp(45, 95),
-      wealth: _stats.wealth,
-      skills: (_origin.baseStats.skills - 5).clamp(40, 95),
+      health: heirHealth,
+      intelligence: heirIntel,
+      wealth: heirWealth,
+      skills: heirSkills,
       powers: heirMana,
       powerUsedThisYear: false,
       restedThisYear: false,
       parentsDivorced: false,
       actionsLeftThisYear: _maxActionsPerYear,
-      currentJobId: null,
+      currentJobId: heirJobId,
+      jobRankLevel: heirJobRank,
+      jobShiftsWorked: heirJobRank * 3,
+      enrolledAcademyId: heirAcademyId,
+      isGuildMember: heirIsGuild,
+      guildRank: heirGuildRank,
       family: heirFamily,
       inventory: _inventory
           .map(
@@ -14628,6 +15880,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             ),
           )
           .toList(),
+      ownedEquipmentIds: List<String>.of(_ownedEquipmentIds),
       isDethroned: _isDethroned,
       royalApproval: _isActiveRoyal ? 75 : 50,
       conqueredKingdoms: _conqueredKingdoms
@@ -14655,10 +15908,10 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           age: heir.age,
           title: parentStillAlive
               ? '${widget.destiny.fullName} Passed the Throne to You!'
-              : 'Succeeded ${widget.destiny.fullName}!',
+              : 'Reborn as ${heir.name} (Succeeded ${widget.destiny.fullName})!',
           detail: parentStillAlive
-              ? 'Your parent abdicated the throne in your favor at Age ${heir.age}! You now rule the ${widget.destiny.surname} kingdom with ${_formatCash(inheritedCash)}, all Land & Castles, Treasures, and conquered territories.'
-              : 'You took over the ${widget.destiny.surname} legacy at Age ${heir.age}, inheriting ${_formatCash(inheritedCash)}, all Land & Castles, Treasures, and conquered realms!',
+              ? 'Your parent abdicated the throne in your favor at Age ${heir.age}!$heirPathDesc You now rule the ${widget.destiny.surname} kingdom with ${_formatCash(inheritedCash)}, all Land & Castles, Treasures, and conquered territories.'
+              : 'You were reborn into ${heir.name}\'s life at Age ${heir.age}!$heirPathDesc You inherited ${_formatCash(inheritedCash)} (including personal savings), all Land & Castles, Treasures, and conquered realms!',
           accentColorValue: const Color(0xFFFFD166).toARGB32(),
         ),
       ],
@@ -14810,6 +16063,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       body: DreamBackground(
         animateParticles: widget.settings.ambientParticlesEnabled,
         child: SafeArea(
+          maintainBottomViewPadding: true,
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 640),

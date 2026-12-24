@@ -131,6 +131,9 @@ class _BattleFighter {
     required this.mana,
     required this.moves,
     required this.isPlayer,
+    this.atkStat = 0,
+    this.defStat = 0,
+    this.critBonusPercent = 0,
   });
 
   final String name;
@@ -144,6 +147,9 @@ class _BattleFighter {
   int mana;
   final List<CombatSkill> moves;
   final bool isPlayer;
+  final int atkStat;
+  final int defStat;
+  final int critBonusPercent;
   bool shielded = false;
   bool evading = false;
 
@@ -222,6 +228,8 @@ class DungeonRaidDialog extends StatefulWidget {
     this.soundEnabled = true,
     this.initialAllyHp = const {},
     this.initialAllyMana = const {},
+    this.allyEquipment = const {},
+    this.allySkills = const {},
     this.onStatsChanged,
   });
 
@@ -255,6 +263,8 @@ class DungeonRaidDialog extends StatefulWidget {
   final bool soundEnabled;
   final Map<String, int> initialAllyHp;
   final Map<String, int> initialAllyMana;
+  final Map<String, List<EquipmentItem>> allyEquipment;
+  final Map<String, List<CombatSkill>> allySkills;
   final void Function(int currentHp, int currentMana)? onStatsChanged;
 
   @override
@@ -336,21 +346,21 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     }
   }
 
-  /// Exact incoming damage preview after current Weaken & player Armor DEF
+  /// Exact incoming damage preview after current Weaken & active fighter DEF
   int get _previewIncomingDamage {
     if (_enemyIntent != _EnemyIntentType.attack &&
         _enemyIntent != _EnemyIntentType.heavyAttack) {
       return 0;
     }
     double dmg = _enemyIntentValue.toDouble();
-    if (_enemyWeakened) dmg *= 0.72;
-    if (_activeFighter.isPlayer && _gearDef > 0) {
-      dmg = (dmg - (_gearDef * 0.45)).clamp(3, 85);
+    if (_enemyWeakened) dmg *= 0.68;
+    if (_activeFighter.defStat > 0) {
+      dmg = (dmg - (_activeFighter.defStat * 0.45)).clamp(3, 130);
     }
     if (_activeFighter.isPlayer && _isResilienceTrait) {
       dmg *= 0.88;
     }
-    return dmg.round().clamp(3, 85);
+    return dmg.round().clamp(3, 130);
   }
 
   void _playSfx(ButtonSoundType type, {double volume = 0.75}) {
@@ -368,18 +378,23 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
 
   int get _gearAtk =>
       (widget.equippedWeapon?.atkBonus ?? 0) +
+      (widget.equippedArmor?.atkBonus ?? 0) +
       (widget.equippedRelic?.atkBonus ?? 0);
   int get _gearDef =>
+      (widget.equippedWeapon?.defBonus ?? 0) +
       (widget.equippedArmor?.defBonus ?? 0) +
       (widget.equippedRelic?.defBonus ?? 0);
   int get _gearHpBonus =>
+      (widget.equippedWeapon?.hpBonus ?? 0) +
       (widget.equippedArmor?.hpBonus ?? 0) +
       (widget.equippedRelic?.hpBonus ?? 0);
   int get _gearMpBonus =>
       (widget.equippedWeapon?.mpBonus ?? 0) +
+      (widget.equippedArmor?.mpBonus ?? 0) +
       (widget.equippedRelic?.mpBonus ?? 0);
   int get _gearCritBonus =>
       (widget.equippedWeapon?.critBonusPercent ?? 0) +
+      (widget.equippedArmor?.critBonusPercent ?? 0) +
       (widget.equippedRelic?.critBonusPercent ?? 0);
 
   bool get _isCritTrait => const {
@@ -465,139 +480,68 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         mana: playerStartMp,
         moves: activeSkills,
         isPlayer: true,
+        atkStat: _gearAtk,
+        defStat: _gearDef,
+        critBonusPercent: _gearCritBonus,
       ),
     ];
 
     for (final String member in widget.teamMembers) {
-      roster.add(_buildAllyFighter(member));
+      final _BattleFighter ally = _buildAllyFighter(member);
+      if (ally.hp > 0) {
+        roster.add(ally);
+      }
     }
     return roster;
   }
 
   _BattleFighter _buildAllyFighter(String memberName) {
-    final String lower = memberName.toLowerCase();
-    final int tierBonus = widget.tier.index * 10;
+    final GuildAdventurer? adv = findAdventurerByName(memberName);
+    final List<EquipmentItem> gear = widget.allyEquipment[memberName] ?? const [];
+    final int eqAtk = gear.fold<int>(0, (s, e) => s + e.atkBonus);
+    final int eqDef = gear.fold<int>(0, (s, e) => s + e.defBonus);
+    final int eqHp = gear.fold<int>(0, (s, e) => s + e.hpBonus);
+    final int eqMp = gear.fold<int>(0, (s, e) => s + e.mpBonus);
+    final int eqCrit = gear.fold<int>(0, (s, e) => s + e.critBonusPercent);
+    final List<CombatSkill>? customSkills = widget.allySkills[memberName];
 
-    if (lower.contains('mage') ||
-        lower.contains('arcane') ||
-        lower.contains('wizard') ||
-        lower.contains('cleric') ||
-        lower.contains('healer')) {
-      final int maxHp = 85 + tierBonus;
-      const int maxMp = 80;
+    if (adv != null) {
+      // Royal Guards scale mildly with dungeon rank; Guild Adventurers use exact rank-scaled stats + equipped gear!
+      final bool isRoyalGuard = adv.rankCode == 'ROYAL';
+      final int royalScale = isRoyalGuard ? widget.tier.index : 0;
+      final int maxHp = adv.maxHp + (royalScale * 18) + eqHp;
+      final int maxMp = adv.maxMp + (royalScale * 8) + eqMp;
+      final int atk = adv.atkStat + (royalScale * 8) + eqAtk;
+      final int def = adv.defStat + (royalScale * 3) + eqDef;
+      final int crit = adv.critBonusPercent + eqCrit;
+      final List<CombatSkill> moves =
+          (customSkills != null && customSkills.isNotEmpty)
+              ? customSkills
+              : adv.skills;
       return _BattleFighter(
         name: memberName,
-        roleLabel: 'Arcane Support',
-        type: CombatElement.arcane,
-        icon: Icons.auto_fix_high_rounded,
-        accentColor: AppTheme.accentLavender,
+        roleLabel: isRoyalGuard ? adv.role : '[${adv.rankCode}] ${adv.role}',
+        type: adv.element,
+        icon: adv.icon,
+        accentColor: adv.accentColor,
         maxHp: maxHp,
         hp: (widget.initialAllyHp[memberName] ?? maxHp).clamp(0, maxHp),
         maxMana: maxMp,
         mana: (widget.initialAllyMana[memberName] ?? maxMp).clamp(0, maxMp),
+        moves: moves,
         isPlayer: false,
-        moves: const [
-          CombatSkill(
-            id: 'ally_mage_1',
-            name: 'Mana Bolt',
-            element: CombatElement.arcane,
-            power: 18,
-            manaCost: 0,
-            description: 'Basic spell',
-          ),
-          CombatSkill(
-            id: 'ally_mage_2',
-            name: 'Arcane Nova',
-            element: CombatElement.arcane,
-            power: 36,
-            manaCost: 15,
-            description: 'Heavy blast',
-          ),
-          CombatSkill(
-            id: 'ally_mage_3',
-            name: 'Frost Bind',
-            element: CombatElement.arcane,
-            power: 24,
-            manaCost: 14,
-            description: 'Stuns foe',
-            effect: CombatSkillEffect.stun,
-          ),
-          CombatSkill(
-            id: 'ally_mage_4',
-            name: 'Aether Mend',
-            element: CombatElement.holy,
-            power: 22,
-            manaCost: 12,
-            description: 'Heals Party',
-            effect: CombatSkillEffect.healParty,
-          ),
-        ],
+        atkStat: atk,
+        defStat: def,
+        critBonusPercent: crit,
       );
     }
 
-    if (lower.contains('captain') ||
-        lower.contains('knight') ||
-        lower.contains('paladin') ||
-        lower.contains('tank') ||
-        lower.contains('vanguard') ||
-        lower.contains('guard')) {
-      final int maxHp = 115 + tierBonus;
-      const int maxMp = 60;
-      return _BattleFighter(
-        name: memberName,
-        roleLabel: 'Vanguard Tank',
-        type: CombatElement.steel,
-        icon: Icons.shield_rounded,
-        accentColor: const Color(0xFFFFD166),
-        maxHp: maxHp,
-        hp: (widget.initialAllyHp[memberName] ?? maxHp).clamp(0, maxHp),
-        maxMana: maxMp,
-        mana: (widget.initialAllyMana[memberName] ?? maxMp).clamp(0, maxMp),
-        isPlayer: false,
-        moves: const [
-          CombatSkill(
-            id: 'ally_tank_1',
-            name: 'Shield Bash',
-            element: CombatElement.steel,
-            power: 18,
-            manaCost: 0,
-            description: 'Solid hit',
-          ),
-          CombatSkill(
-            id: 'ally_tank_2',
-            name: 'Valor Cleave',
-            element: CombatElement.royal,
-            power: 32,
-            manaCost: 12,
-            description: 'Strong slash',
-          ),
-          CombatSkill(
-            id: 'ally_tank_3',
-            name: 'Iron Taunt',
-            element: CombatElement.steel,
-            power: 22,
-            manaCost: 10,
-            description: 'Weakens foe',
-            effect: CombatSkillEffect.weaken,
-          ),
-          CombatSkill(
-            id: 'ally_tank_4',
-            name: 'Aegis Guard',
-            element: CombatElement.steel,
-            power: 20,
-            manaCost: 10,
-            description: 'Heal + Shield',
-            effect: CombatSkillEffect.shield,
-          ),
-        ],
-      );
-    }
-
-    final int maxHp = 95 + tierBonus;
-    const int maxMp = 70;
+    // Fallback for any legacy ally name
+    final int maxHp = 95 + (widget.tier.index * 10) + eqHp;
+    final int maxMp = 70 + eqMp;
     return _BattleFighter(
       name: memberName,
-      roleLabel: 'Shadow Striker',
+      roleLabel: 'Guild Mercenary',
       type: CombatElement.shadow,
       icon: Icons.sports_martial_arts_rounded,
       accentColor: const Color(0xFF5CF2C7),
@@ -606,43 +550,12 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       maxMana: maxMp,
       mana: (widget.initialAllyMana[memberName] ?? maxMp).clamp(0, maxMp),
       isPlayer: false,
-      moves: const [
-        CombatSkill(
-          id: 'ally_rogue_1',
-          name: 'Shadow Strike',
-          element: CombatElement.shadow,
-          power: 20,
-          manaCost: 0,
-          description: 'Swift hit',
-        ),
-        CombatSkill(
-          id: 'ally_rogue_2',
-          name: 'Venom Fang',
-          element: CombatElement.shadow,
-          power: 26,
-          manaCost: 10,
-          description: 'Weakens foe',
-          effect: CombatSkillEffect.weaken,
-        ),
-        CombatSkill(
-          id: 'ally_rogue_3',
-          name: 'Smoke Veil',
-          element: CombatElement.shadow,
-          power: 22,
-          manaCost: 10,
-          description: 'Evade next',
-          effect: CombatSkillEffect.evade,
-        ),
-        CombatSkill(
-          id: 'ally_rogue_4',
-          name: 'Assassinate',
-          element: CombatElement.shadow,
-          power: 38,
-          manaCost: 16,
-          description: 'Armor Pierce',
-          effect: CombatSkillEffect.pierce,
-        ),
-      ],
+      atkStat: 12 + (widget.tier.index * 5) + eqAtk,
+      defStat: 8 + (widget.tier.index * 2) + eqDef,
+      critBonusPercent: 6 + eqCrit,
+      moves: (customSkills != null && customSkills.isNotEmpty)
+          ? customSkills
+          : kGuildAdventurers.first.skills,
     );
   }
 
@@ -1064,18 +977,24 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         .where((e) => allowedRarities.contains(e.rarityLabel))
         .toList();
     if (pool.isEmpty) return null;
+    // 45% chance to roll from Dungeon-Exclusive Boss Drop equipment when available!
+    final List<EquipmentItem> bossOnly =
+        pool.where((e) => e.dungeonDropOnly).toList();
+    if (bossOnly.isNotEmpty && _random.nextInt(100) < 45) {
+      return bossOnly[_random.nextInt(bossOnly.length)];
+    }
     return pool[_random.nextInt(pool.length)];
   }
 
   CombatSkill? _rollSkillBookDrop() {
-    // Grimoire Skill Book Drop Chance: 20% F-D, 30% C-A, 42% S-SSS (+15% on MEGA)
+    // Grimoire Skill Book Drop Chance: 24% F-D, 35% C-A, 48% S-SSS (+15% on MEGA)
     final int baseChance = widget.tier.index <= 2
-        ? 20
+        ? 24
         : widget.tier.index <= 5
-            ? 30
-            : 42;
+            ? 35
+            : 48;
     final int totalChance =
-        (baseChance + (_megaDefeatedCount > 0 ? 15 : 0)).clamp(12, 75);
+        (baseChance + (_megaDefeatedCount > 0 ? 15 : 0)).clamp(15, 80);
     if (_random.nextInt(100) >= totalChance) return null;
 
     final Set<String> allowedRarities = widget.tier.index <= 2
@@ -1087,36 +1006,43 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     final List<CombatSkill> pool = kGrimoireStoreSkills
         .where((s) => allowedRarities.contains(s.rarityLabel))
         .toList();
-    if (pool.isEmpty) return kGrimoireStoreSkills[_random.nextInt(kGrimoireStoreSkills.length)];
+    if (pool.isEmpty) {
+      return kGrimoireStoreSkills[_random.nextInt(kGrimoireStoreSkills.length)];
+    }
+    final List<CombatSkill> bossOnly =
+        pool.where((s) => s.dungeonDropOnly).toList();
+    if (bossOnly.isNotEmpty && _random.nextInt(100) < 45) {
+      return bossOnly[_random.nextInt(bossOnly.length)];
+    }
     return pool[_random.nextInt(pool.length)];
   }
 
   ({String rarity, int value}) _rollRelicLoot() {
     final int roll = _random.nextInt(100) + (_megaDefeatedCount * 15);
     final int base = switch (widget.tier) {
-      DungeonTier.fRank => 550,
-      DungeonTier.eRank => 1400,
-      DungeonTier.dRank => 3200,
-      DungeonTier.cRank => 7000,
-      DungeonTier.bRank => 14000,
-      DungeonTier.aRank => 26000,
-      DungeonTier.sRank => 42000,
-      DungeonTier.ssRank => 65000,
-      DungeonTier.sssRank => 90000,
+      DungeonTier.fRank => 1800,
+      DungeonTier.eRank => 4200,
+      DungeonTier.dRank => 9500,
+      DungeonTier.cRank => 20000,
+      DungeonTier.bRank => 38000,
+      DungeonTier.aRank => 68000,
+      DungeonTier.sRank => 110000,
+      DungeonTier.ssRank => 165000,
+      DungeonTier.sssRank => 240000,
     };
     if (roll >= 92 || (widget.tier.index >= 7 && roll >= 75)) {
-      return (rarity: 'MYTHIC', value: (base * 1.45).round());
+      return (rarity: 'MYTHIC', value: (base * 2.8).round());
     }
     if (roll >= 76 || (widget.tier.index >= 5 && roll >= 62)) {
-      return (rarity: 'LEGENDARY', value: (base * 1.25).round());
+      return (rarity: 'LEGENDARY', value: (base * 2.1).round());
     }
     if (roll >= 52 || widget.tier.index >= 3) {
-      return (rarity: 'EPIC', value: (base * 1.1).round());
+      return (rarity: 'EPIC', value: (base * 1.65).round());
     }
     if (roll >= 28) {
-      return (rarity: 'RARE', value: base);
+      return (rarity: 'RARE', value: (base * 1.3).round());
     }
-    return (rarity: 'COMMON', value: (base * 0.85).round());
+    return (rarity: 'COMMON', value: base);
   }
 
   Color _rarityColor(String rarity) => switch (rarity) {
@@ -1313,14 +1239,18 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
   Future<void> _unleashOverdrive() async {
     if (_isAnimating || _overdrive < 100) return;
     final _BattleFighter fighter = _activeFighter;
-    final int ultDmg = (((34 +
-                _gearAtk * 0.70 +
-                (widget.playerSkills * 0.16) +
-                (widget.playerIntelligence * 0.12)) *
-            _agePowerMultiplier) +
-        _random.nextInt(8))
-        .round()
-        .clamp(28, 120);
+    final int ultDmg = fighter.isPlayer
+        ? (((36 +
+                    _gearAtk * 0.75 +
+                    (widget.playerSkills * 0.18) +
+                    (widget.playerIntelligence * 0.14)) *
+                _agePowerMultiplier) +
+            _random.nextInt(10))
+            .round()
+            .clamp(30, 260)
+        : (36 + (fighter.atkStat * 1.25) + _random.nextInt(10))
+            .round()
+            .clamp(30, 260);
 
     setState(() {
       _isAnimating = true;
@@ -1427,25 +1357,25 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       return;
     }
 
-    // Balanced damage formula:
-    // - 0-MP basic attacks deal modest reliable damage (~9–20 DMG)
-    // - MP skills scale noticeably stronger (~20–48 DMG) so Mana management matters!
+    // Balanced rank-scaled damage formula:
+    // - Player scales with Equipment ATK, Skills, Intelligence, Academy & Age
+    // - Guild Adventurers scale strictly with their Rank ATK stat & skill power!
     final bool isBasicAttack = move.manaCost <= 0;
     final double baseStat = fighter.isPlayer
         ? (isBasicAttack
-            ? (_gearAtk * 0.30) +
-                (widget.playerSkills * 0.06) +
+            ? (_gearAtk * 0.34) +
+                (widget.playerSkills * 0.07) +
                 (widget.playerIntelligence * 0.03) +
                 (widget.academyCombatBonus * 0.25)
-            : (_gearAtk * 0.50) +
-                (widget.playerSkills * 0.10) +
-                (widget.playerIntelligence * 0.07) +
+            : (_gearAtk * 0.56) +
+                (widget.playerSkills * 0.11) +
+                (widget.playerIntelligence * 0.08) +
                 (widget.academyCombatBonus * 0.40))
         : (isBasicAttack
-            ? (widget.tier.index * 1.4) + 2.5
-            : (widget.tier.index * 2.2) + 4.5);
+            ? (fighter.atkStat * 0.42) + 2.0
+            : (fighter.atkStat * 0.65) + 4.0);
 
-    final double powerScale = isBasicAttack ? 0.42 : 0.52;
+    final double powerScale = isBasicAttack ? 0.44 : 0.56;
     double dmg = ((move.power * powerScale) + baseStat) *
             (fighter.isPlayer ? _agePowerMultiplier : 1.0) +
         _random.nextInt(4);
@@ -1468,14 +1398,13 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
 
     final double baseCrit = (fighter.isPlayer && _isCritTrait) ? 0.24 : 0.10;
     final double critChance =
-        (baseCrit + (fighter.isPlayer ? _gearCritBonus / 100.0 : 0.0))
-            .clamp(0.05, 0.60);
+        (baseCrit + (fighter.critBonusPercent / 100.0)).clamp(0.05, 0.65);
     final bool isCrit = _random.nextDouble() < critChance;
     if (isCrit) {
       dmg *= 1.35;
     }
 
-    final int finalDmg = dmg.round().clamp(5, 110);
+    final int finalDmg = dmg.round().clamp(5, 240);
 
     // Apply enemy Block (unless Armor Pierce!)
     final bool ignoresBlock = move.effect == CombatSkillEffect.pierce;
@@ -1521,7 +1450,12 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           }
           if (move.effect == CombatSkillEffect.shield) {
             fighter.shielded = true;
-            fighter.hp = (fighter.hp + 8).clamp(1, fighter.maxHp);
+            fighter.hp = (fighter.hp + 6).clamp(1, fighter.maxHp);
+          }
+          if (move.effect == CombatSkillEffect.lifesteal && hpDmg > 0) {
+            final int drain = (hpDmg * 0.35).round().clamp(4, 65);
+            fighter.hp = (fighter.hp + drain).clamp(1, fighter.maxHp);
+            msg.write(' (+$drain HP Lifesteal!)');
           }
           if (move.effect == CombatSkillEffect.evade) {
             fighter.evading = true;
@@ -1529,7 +1463,9 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
           if (move.effect == CombatSkillEffect.stun && _enemyStunned) {
             msg.write(' ${_currentEnemy.name} is STUNNED!');
           } else if (move.effect == CombatSkillEffect.weaken) {
-            msg.write(' Enemy ATK lowered!');
+            msg.write(' Enemy ATK -32%!');
+          } else if (move.effect == CombatSkillEffect.shield) {
+            msg.write(' (+6 HP & Shielded!)');
           } else if (move.effect == CombatSkillEffect.evade) {
             msg.write(' Ready to dodge!');
           }
@@ -1675,18 +1611,11 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         _rollNextEnemyIntent();
         _commandView = _CommandView.root;
         _isAnimating = false;
-        final int stageHeal = _isResilienceTrait ? 12 : 8;
-        for (final _BattleFighter ally in _party) {
-          if (!ally.isFainted) {
-            ally.hp = (ally.hp + stageHeal).clamp(1, ally.maxHp);
-            ally.mana = (ally.mana + 10).clamp(0, ally.maxMana);
-          }
-        }
+        // No auto-healing between enemies — HP & MP carry straight into the next fight!
         final String intro = _currentEnemy.isMega
             ? '⚡ MEGA EVOLUTION! A ferocious ${_currentEnemy.name} appeared!'
             : 'Next Chamber: ${_currentEnemy.name} blocks the path!';
-        _battleLog =
-            'Chamber cleared! (+$stageHeal HP, +10 MP)\n$intro';
+        _battleLog = 'Chamber cleared! No rest ahead...\n$intro';
       });
       if (_currentEnemy.isBoss || _currentEnemy.isMega) {
         _playSfx(ButtonSoundType.bossRoar, volume: 0.8);
@@ -1808,11 +1737,11 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
 
     double rawAtk = _enemyIntentValue.toDouble();
     if (_enemyWeakened) {
-      rawAtk *= 0.72;
+      rawAtk *= 0.68;
       _enemyWeakened = false;
     }
-    if (target.isPlayer && _gearDef > 0) {
-      rawAtk = (rawAtk - (_gearDef * 0.45)).clamp(3, 85);
+    if (target.defStat > 0) {
+      rawAtk = (rawAtk - (target.defStat * 0.45)).clamp(3, 130);
     }
     final bool wasShielded = target.shielded;
     if (wasShielded) {
@@ -1823,7 +1752,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     if (target.isPlayer && _isResilienceTrait) {
       rawAtk *= 0.88;
     }
-    final int damage = rawAtk.round().clamp(1, 75);
+    final int damage = rawAtk.round().clamp(1, 130);
 
     await _playEnemyAttackAnim(
       onImpact: () {
@@ -1850,8 +1779,9 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
       setState(() {
         _isAnimating = false;
         _rollNextEnemyIntent();
-        _battleLog =
-            '$playerActionLog\n${_currentEnemy.name} dealt $damage DMG — ${target.name} fell! Choose your next party member!';
+        _battleLog = target.isPlayer
+            ? '$playerActionLog\n${_currentEnemy.name} dealt $damage DMG — You fell! Switch to a surviving ally or retreat!'
+            : '$playerActionLog\n💀 ${_currentEnemy.name} KILLED ${target.name} ($damage DMG)! Cannot be resurrected — choose your next fighter!';
         _commandView = _CommandView.party;
       });
       return;
@@ -1927,19 +1857,19 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     final bool isBasicAttack = move.manaCost <= 0;
     final double baseStat = fighter.isPlayer
         ? (isBasicAttack
-            ? (_gearAtk * 0.30) +
-                (widget.playerSkills * 0.06) +
+            ? (_gearAtk * 0.34) +
+                (widget.playerSkills * 0.07) +
                 (widget.playerIntelligence * 0.03) +
                 (widget.academyCombatBonus * 0.25)
-            : (_gearAtk * 0.50) +
-                (widget.playerSkills * 0.10) +
-                (widget.playerIntelligence * 0.07) +
+            : (_gearAtk * 0.56) +
+                (widget.playerSkills * 0.11) +
+                (widget.playerIntelligence * 0.08) +
                 (widget.academyCombatBonus * 0.40))
         : (isBasicAttack
-            ? (widget.tier.index * 1.4) + 2.5
-            : (widget.tier.index * 2.2) + 4.5);
+            ? (fighter.atkStat * 0.42) + 2.0
+            : (fighter.atkStat * 0.65) + 4.0);
 
-    final double powerScale = isBasicAttack ? 0.42 : 0.52;
+    final double powerScale = isBasicAttack ? 0.44 : 0.56;
     double base = ((move.power * powerScale) + baseStat) *
         (fighter.isPlayer ? _agePowerMultiplier : 1.0);
     if (move.effect == CombatSkillEffect.desperate &&
@@ -1954,16 +1884,17 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
     if (superEff) {
       base *= 1.25;
     }
-    final int minDmg = base.round().clamp(5, 110);
-    final int maxDmg = (base + (superEff ? 5 : 3)).round().clamp(minDmg, 110);
+    final int minDmg = base.round().clamp(5, 240);
+    final int maxDmg = (base + (superEff ? 5 : 3)).round().clamp(minDmg, 240);
 
     final String effectTag = switch (move.effect) {
-      CombatSkillEffect.stun => ' • Stun',
-      CombatSkillEffect.weaken => ' • Weaken',
-      CombatSkillEffect.shield => ' • +8 HP & Guard',
+      CombatSkillEffect.stun => ' • 65% Stun',
+      CombatSkillEffect.weaken => ' • -32% Enemy ATK',
+      CombatSkillEffect.shield => ' • +6 HP & Guard',
       CombatSkillEffect.evade => ' • Evade',
       CombatSkillEffect.desperate => ' • Low-HP ×1.35',
       CombatSkillEffect.pierce => ' • Pierces Block',
+      CombatSkillEffect.lifesteal => ' • 35% Lifesteal',
       _ => superEff ? ' • 1.25×' : '',
     };
     return '$minDmg–$maxDmg DMG$effectTag';
@@ -2230,8 +2161,8 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                             const SizedBox(height: 2),
                             Text(
                               member.isFainted
-                                  ? 'FAINTED'
-                                  : 'HP ${member.hp}/${member.maxHp} • MP ${member.mana}/${member.maxMana}',
+                                  ? (member.isPlayer ? 'DOWN' : 'DEAD (PERMANENT)')
+                                  : 'HP ${member.hp}/${member.maxHp} • MP ${member.mana}/${member.maxMana} • ATK ${member.atkStat} • DEF ${member.defStat}',
                               style: TextStyle(
                                 fontSize: 10,
                                 color: member.isFainted
@@ -2246,7 +2177,7 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
                         isCurrent
                             ? 'ACTIVE'
                             : member.isFainted
-                                ? 'OUT'
+                                ? (member.isPlayer ? 'OUT' : 'DEAD')
                                 : 'SWITCH',
                         style: TextStyle(
                           fontSize: 10,

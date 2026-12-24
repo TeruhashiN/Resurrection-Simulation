@@ -89,6 +89,29 @@ class _SimulationScreenState extends State<SimulationScreen> {
     });
   }
 
+  void _rerollGenes() {
+    if (_rolledDestiny == null) return;
+    if (widget.settings.hapticsEnabled) {
+      HapticFeedback.selectionClick();
+    }
+    SoundService.instance.playButton(
+      ButtonSoundType.click,
+      enabled: widget.settings.soundEnabled,
+    );
+    final String keepFirst = _firstNameController.text.trim().isEmpty
+        ? _rolledDestiny!.firstName
+        : _firstNameController.text.trim();
+    final String keepSurname = _surnameController.text.trim().isEmpty
+        ? _rolledDestiny!.surname
+        : _surnameController.text.trim();
+    final RolledDestiny fresh = createDestinyForOrigin(
+      _rolledDestiny!.origin,
+      _random,
+      preferredGender: _selectedGender,
+    ).copyWithName(firstName: keepFirst, surname: keepSurname);
+    setState(() => _rolledDestiny = fresh);
+  }
+
   void _confirmRebirth() {
     if (_rolledDestiny == null) return;
     final String firstName = _firstNameController.text.trim().isEmpty
@@ -816,14 +839,56 @@ class _SimulationScreenState extends State<SimulationScreen> {
             ),
           ),
           const SizedBox(height: 18),
-          const Text(
-            'STARTING LIFE STATS',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.accentCyan,
-              letterSpacing: 1.5,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  AppStrings.t('STARTING LIFE STATS'),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.accentCyan,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+              ),
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: _rerollGenes,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    color: AppTheme.accentCyan.withValues(alpha: 0.14),
+                    border: Border.all(
+                      color: AppTheme.accentCyan.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.casino_rounded,
+                        size: 13,
+                        color: AppTheme.accentCyan,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        AppStrings.t('Reroll Genes'),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.accentCyan,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           _StatBar(
@@ -851,6 +916,58 @@ class _SimulationScreenState extends State<SimulationScreen> {
             value: destiny.finalStats.powers,
             color: const Color(0xFFFF6EC7),
           ),
+          if (destiny.momGenes != null && destiny.dadGenes != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                color: AppTheme.deepNight.withValues(alpha: 0.62),
+                border: Border.all(
+                  color: AppTheme.accentLavender.withValues(alpha: 0.4),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.biotech_rounded,
+                        size: 15,
+                        color: AppTheme.accentLavender,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          AppStrings.t("PARENTS' GENES (MOM & DAD)"),
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.accentLavender,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  _ParentGeneRow(
+                    roleLabel: AppStrings.t('Mom'),
+                    genes: destiny.momGenes!,
+                    roleColor: const Color(0xFFFF85C0),
+                  ),
+                  const SizedBox(height: 6),
+                  _ParentGeneRow(
+                    roleLabel: AppStrings.t('Dad'),
+                    genes: destiny.dadGenes!,
+                    roleColor: AppTheme.accentCyan,
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1035,6 +1152,66 @@ class _RarityPill extends StatelessWidget {
           letterSpacing: 0.9,
         ),
       ),
+    );
+  }
+}
+
+class _ParentGeneRow extends StatelessWidget {
+  const _ParentGeneRow({
+    required this.roleLabel,
+    required this.genes,
+    required this.roleColor,
+  });
+
+  final String roleLabel;
+  final ParentGenes genes;
+  final Color roleColor;
+
+  Widget _geneChip(String label, int val, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(6),
+        color: color.withValues(alpha: 0.14),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Text(
+        '$label $val',
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '$roleLabel: ${genes.name}',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: roleColor,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 5,
+          runSpacing: 4,
+          children: [
+            _geneChip('HP', genes.health, const Color(0xFF5CF2C7)),
+            _geneChip('INT', genes.intelligence, AppTheme.accentCyan),
+            _geneChip('WLT', genes.wealth, const Color(0xFFFFD166)),
+            _geneChip('SKL', genes.skills, AppTheme.accentLavender),
+            _geneChip('MP', genes.powers, const Color(0xFFFF6EC7)),
+          ],
+        ),
+      ],
     );
   }
 }

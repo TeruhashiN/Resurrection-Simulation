@@ -56,6 +56,28 @@ const List<String> kFamilySurnames = [
   'Moreau',
 ];
 
+const List<String> kMotherFirstNames = [
+  'Elena',
+  'Clara',
+  'Sora',
+  'Mina',
+  'Isabella',
+  'Nadia',
+  'Freya',
+  'Lina',
+];
+
+const List<String> kFatherFirstNames = [
+  'Arthur',
+  'Lucas',
+  'Mateo',
+  'Dante',
+  'Kenji',
+  'Roman',
+  'Victor',
+  'Noah',
+];
+
 extension ChoiceRarityMeta on ChoiceRarity {
   String get label => switch (this) {
         ChoiceRarity.common => 'COMMON',
@@ -160,6 +182,37 @@ class LifeOrigin {
   final List<UniqueTrait> connectedTraits;
 }
 
+class ParentGenes {
+  const ParentGenes({
+    required this.name,
+    required this.health,
+    required this.intelligence,
+    required this.wealth,
+    required this.skills,
+    required this.powers,
+  });
+
+  final String name;
+  final int health;
+  final int intelligence;
+  final int wealth;
+  final int skills;
+  final int powers;
+
+  ParentGenes withSurname(String newSurname) {
+    final List<String> parts = name.trim().split(RegExp(r'\s+'));
+    final String first = parts.isNotEmpty ? parts.first : name;
+    return ParentGenes(
+      name: '$first $newSurname',
+      health: health,
+      intelligence: intelligence,
+      wealth: wealth,
+      skills: skills,
+      powers: powers,
+    );
+  }
+}
+
 class RolledDestiny {
   const RolledDestiny({
     required this.firstName,
@@ -168,6 +221,8 @@ class RolledDestiny {
     required this.origin,
     required this.trait,
     required this.finalStats,
+    this.momGenes,
+    this.dadGenes,
   });
 
   final String firstName;
@@ -176,6 +231,8 @@ class RolledDestiny {
   final LifeOrigin origin;
   final UniqueTrait trait;
   final LifeStats finalStats;
+  final ParentGenes? momGenes;
+  final ParentGenes? dadGenes;
 
   String get fullName => '$firstName $surname';
 
@@ -190,6 +247,8 @@ class RolledDestiny {
       origin: origin,
       trait: trait,
       finalStats: finalStats,
+      momGenes: momGenes?.withSurname(surname),
+      dadGenes: dadGenes?.withSurname(surname),
     );
   }
 }
@@ -506,7 +565,127 @@ UniqueTrait findTraitById(LifeOrigin origin, String traitId) {
   );
 }
 
-/// Generates a complete destiny for a specifically chosen [LifeOrigin].
+/// Generates randomized genetic stats for a parent or partner based on origin
+/// and organic variance so every family line feels distinct.
+ParentGenes generateRandomParentGenes({
+  required String name,
+  required String originId,
+  required Random random,
+  bool isSoulmate = false,
+}) {
+  final LifeOrigin origin = findOriginById(originId);
+  final bool isGeneric = originId == 'general';
+  final int soulmateBoost = isSoulmate ? 8 : 0;
+
+  int rollGene(int center, int spread, int minVal, int maxVal) {
+    final int delta = random.nextInt(spread * 2 + 1) - spread;
+    return (center + delta + soulmateBoost).clamp(minVal, maxVal);
+  }
+
+  if (isGeneric) {
+    return ParentGenes(
+      name: name,
+      health: rollGene(58, 30, 22, 95),
+      intelligence: rollGene(55, 32, 20, 96),
+      wealth: rollGene(45, 34, 10, 95),
+      skills: rollGene(54, 32, 20, 95),
+      powers: rollGene(15, 11, 5, 42),
+    );
+  }
+
+  return ParentGenes(
+    name: name,
+    health: rollGene(origin.baseStats.health, 24, 24, 95),
+    intelligence: rollGene(origin.baseStats.intelligence, 26, 18, 95),
+    wealth: originId == 'poor'
+        ? rollGene(origin.baseStats.wealth + 6, 12, 4, 34)
+        : rollGene(origin.baseStats.wealth, 22, 12, 95),
+    skills: rollGene(origin.baseStats.skills, 26, 18, 95),
+    powers: rollGene(origin.baseStats.powers + 3, 9, 4, 42),
+  );
+}
+
+/// Computes randomized starting stats for a new character or newborn child by
+/// blending Mom's and Dad's genes with random genetic dominance, mutations,
+/// and the character's unique trait bonus.
+LifeStats inheritStatsFromParents({
+  required ParentGenes mom,
+  required ParentGenes dad,
+  required LifeStats traitBonus,
+  required Random random,
+}) {
+  int blendStat(
+    int momVal,
+    int dadVal,
+    int bonus, {
+    required int mutationSpread,
+    required int minVal,
+    required int maxVal,
+  }) {
+    // Random genetic dominance per stat: 25%..75% from Mom, remainder from Dad
+    final double momWeight = 0.25 + (random.nextDouble() * 0.50);
+    final double blended = (momVal * momWeight) + (dadVal * (1.0 - momWeight));
+
+    // Standard organic variance + small chance of prodigy spike or recessive dip
+    int mutation = random.nextInt(mutationSpread * 2 + 1) - mutationSpread;
+    final int rarityRoll = random.nextInt(100);
+    if (rarityRoll < 10) {
+      // Rare genetic prodigy mutation!
+      mutation += (mutationSpread ~/ 2) + 4;
+    } else if (rarityRoll >= 92) {
+      // Rare recessive dip
+      mutation -= (mutationSpread ~/ 2) + 2;
+    }
+
+    return (blended.round() + mutation + bonus).clamp(minVal, maxVal);
+  }
+
+  return LifeStats(
+    health: blendStat(
+      mom.health,
+      dad.health,
+      traitBonus.health,
+      mutationSpread: 9,
+      minVal: 22,
+      maxVal: 100,
+    ),
+    intelligence: blendStat(
+      mom.intelligence,
+      dad.intelligence,
+      traitBonus.intelligence,
+      mutationSpread: 10,
+      minVal: 14,
+      maxVal: 100,
+    ),
+    wealth: blendStat(
+      mom.wealth,
+      dad.wealth,
+      traitBonus.wealth,
+      mutationSpread: 8,
+      minVal: 4,
+      maxVal: 100,
+    ),
+    skills: blendStat(
+      mom.skills,
+      dad.skills,
+      traitBonus.skills,
+      mutationSpread: 10,
+      minVal: 14,
+      maxVal: 100,
+    ),
+    powers: blendStat(
+      mom.powers,
+      dad.powers,
+      traitBonus.powers,
+      mutationSpread: 5,
+      minVal: 4,
+      maxVal: 100,
+    ),
+  );
+}
+
+/// Generates a complete destiny for a specifically chosen [LifeOrigin],
+/// rolling randomized Mom & Dad genes and deriving starting stats from them.
 RolledDestiny createDestinyForOrigin(
   LifeOrigin origin,
   Random random, {
@@ -514,14 +693,38 @@ RolledDestiny createDestinyForOrigin(
 }) {
   final UniqueTrait chosenTrait = origin.connectedTraits[
       random.nextInt(origin.connectedTraits.length)];
-  final LifeStats finalStats =
-      origin.baseStats.applyBonus(chosenTrait.statBonus);
   final CharacterGender gender = preferredGender ??
       (random.nextBool() ? CharacterGender.boy : CharacterGender.girl);
   final List<String> namePool =
       gender == CharacterGender.boy ? kBoyFirstNames : kGirlFirstNames;
   final String firstName = namePool[random.nextInt(namePool.length)];
   final String surname = kFamilySurnames[random.nextInt(kFamilySurnames.length)];
+
+  final List<String> momPool =
+      kMotherFirstNames.where((n) => n != firstName).toList();
+  final List<String> dadPool =
+      kFatherFirstNames.where((n) => n != firstName).toList();
+  final String momName =
+      '${momPool[random.nextInt(momPool.length)]} $surname';
+  final String dadName =
+      '${dadPool[random.nextInt(dadPool.length)]} $surname';
+
+  final ParentGenes momGenes = generateRandomParentGenes(
+    name: momName,
+    originId: origin.id,
+    random: random,
+  );
+  final ParentGenes dadGenes = generateRandomParentGenes(
+    name: dadName,
+    originId: origin.id,
+    random: random,
+  );
+  final LifeStats finalStats = inheritStatsFromParents(
+    mom: momGenes,
+    dad: dadGenes,
+    traitBonus: chosenTrait.statBonus,
+    random: random,
+  );
 
   return RolledDestiny(
     firstName: firstName,
@@ -530,6 +733,8 @@ RolledDestiny createDestinyForOrigin(
     origin: origin,
     trait: chosenTrait,
     finalStats: finalStats,
+    momGenes: momGenes,
+    dadGenes: dadGenes,
   );
 }
 

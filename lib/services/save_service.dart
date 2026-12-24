@@ -17,6 +17,17 @@ class SavedFamilyMember {
     this.propertyName,
     this.propertyValue = 0,
     this.isSoulmate = false,
+    this.geneHealth,
+    this.geneIntelligence,
+    this.geneWealth,
+    this.geneSkills,
+    this.genePowers,
+    this.childDream,
+    this.childStatus,
+    this.childAcademyId,
+    this.childJobId,
+    this.childJobRank = 0,
+    this.childGuildRank,
   });
 
   final String name;
@@ -32,6 +43,17 @@ class SavedFamilyMember {
   final String? propertyName;
   final int propertyValue;
   final bool isSoulmate;
+  final int? geneHealth;
+  final int? geneIntelligence;
+  final int? geneWealth;
+  final int? geneSkills;
+  final int? genePowers;
+  final String? childDream;
+  final String? childStatus;
+  final String? childAcademyId;
+  final String? childJobId;
+  final int childJobRank;
+  final String? childGuildRank;
 
   Map<String, dynamic> toJson() => {
         'name': name,
@@ -47,6 +69,17 @@ class SavedFamilyMember {
         'propertyName': propertyName,
         'propertyValue': propertyValue,
         'isSoulmate': isSoulmate,
+        'geneHealth': geneHealth,
+        'geneIntelligence': geneIntelligence,
+        'geneWealth': geneWealth,
+        'geneSkills': geneSkills,
+        'genePowers': genePowers,
+        'childDream': childDream,
+        'childStatus': childStatus,
+        'childAcademyId': childAcademyId,
+        'childJobId': childJobId,
+        'childJobRank': childJobRank,
+        'childGuildRank': childGuildRank,
       };
 
   factory SavedFamilyMember.fromJson(Map<String, dynamic> json) {
@@ -64,6 +97,17 @@ class SavedFamilyMember {
       propertyName: json['propertyName'] as String?,
       propertyValue: json['propertyValue'] as int? ?? 0,
       isSoulmate: json['isSoulmate'] as bool? ?? false,
+      geneHealth: json['geneHealth'] as int?,
+      geneIntelligence: json['geneIntelligence'] as int?,
+      geneWealth: json['geneWealth'] as int?,
+      geneSkills: json['geneSkills'] as int?,
+      genePowers: json['genePowers'] as int?,
+      childDream: json['childDream'] as String?,
+      childStatus: json['childStatus'] as String?,
+      childAcademyId: json['childAcademyId'] as String?,
+      childJobId: json['childJobId'] as String?,
+      childJobRank: json['childJobRank'] as int? ?? 0,
+      childGuildRank: json['childGuildRank'] as String?,
     );
   }
 }
@@ -262,6 +306,8 @@ class GameSaveData {
     this.stress = 0,
     this.allyHpMap = const {},
     this.allyManaMap = const {},
+    this.allyEquipmentMap = const {},
+    this.allySkillsMap = const {},
   });
 
   final String firstName;
@@ -318,6 +364,8 @@ class GameSaveData {
   final int stress;
   final Map<String, int> allyHpMap;
   final Map<String, int> allyManaMap;
+  final Map<String, Map<String, String>> allyEquipmentMap;
+  final Map<String, List<String>> allySkillsMap;
 
   String get fullName => '$firstName $surname';
 
@@ -398,6 +446,8 @@ class GameSaveData {
         'stress': stress,
         'allyHpMap': allyHpMap,
         'allyManaMap': allyManaMap,
+        'allyEquipmentMap': allyEquipmentMap,
+        'allySkillsMap': allySkillsMap,
       };
 
   factory GameSaveData.fromJson(Map<String, dynamic> json) {
@@ -490,6 +540,22 @@ class GameSaveData {
           .map((k, v) => MapEntry(k, (v as num?)?.toInt() ?? 100)),
       allyManaMap: (json['allyManaMap'] as Map<String, dynamic>? ?? const {})
           .map((k, v) => MapEntry(k, (v as num?)?.toInt() ?? 60)),
+      allyEquipmentMap:
+          (json['allyEquipmentMap'] as Map<String, dynamic>? ?? const {}).map(
+        (k, v) => MapEntry(
+          k,
+          (v is Map<String, dynamic>)
+              ? v.map((sk, sv) => MapEntry(sk, sv?.toString() ?? ''))
+              : <String, String>{},
+        ),
+      ),
+      allySkillsMap:
+          (json['allySkillsMap'] as Map<String, dynamic>? ?? const {}).map(
+        (k, v) => MapEntry(
+          k,
+          (v is List<dynamic>) ? v.whereType<String>().toList() : <String>[],
+        ),
+      ),
     );
   }
 }
