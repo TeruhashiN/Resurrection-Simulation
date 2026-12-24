@@ -553,10 +553,19 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     required Color color,
     required VoidCallback action,
   }) {
-    _lastActivityTitle = title;
-    _lastActivityIcon = icon;
-    _lastActivityColor = color;
-    _lastActivityAction = action;
+    if (!mounted) {
+      _lastActivityTitle = title;
+      _lastActivityIcon = icon;
+      _lastActivityColor = color;
+      _lastActivityAction = action;
+      return;
+    }
+    setState(() {
+      _lastActivityTitle = title;
+      _lastActivityIcon = icon;
+      _lastActivityColor = color;
+      _lastActivityAction = action;
+    });
   }
 
   String get _cityStatusLabel {
@@ -1479,6 +1488,8 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     _playTap(ButtonSoundType.primary);
     bool justReleased = false;
     bool transferredToAdultPrison = false;
+    final List<({String title, String detail, IconData icon, Color color})>
+        yearModals = [];
 
     setState(() {
       _age++;
@@ -1491,20 +1502,38 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         member.age++;
         // Children make their own independent decisions as they grow up!
         if (_isChildRelation(member.relation)) {
+          final int beforeChildLogs = _logs.length;
           _advanceChildAutonomousLife(member);
+          for (int i = beforeChildLogs; i < _logs.length; i++) {
+            final _LifeLogEntry childLog = _logs[i];
+            yearModals.add((
+              title: childLog.title,
+              detail: childLog.detail,
+              icon: member.dreamIcon,
+              color: childLog.accentColor,
+            ));
+          }
         }
         // Elderly family members have a small natural chance to pass away
         if (member.age >= 82 && _random.nextInt(100) < 12) {
           member.isAlive = false;
+          final String deathTitle = '${member.relation} Passed Away';
+          final String deathDetail =
+              'Your ${member.relation.toLowerCase()}, ${member.name}, passed away peacefully at age ${member.age}.';
           _logs.add(
             _LifeLogEntry(
               age: _age,
-              title: '${member.relation} Passed Away',
-              detail:
-                  'Your ${member.relation.toLowerCase()}, ${member.name}, passed away peacefully at age ${member.age}.',
+              title: deathTitle,
+              detail: deathDetail,
               accentColor: AppTheme.exitCoral,
             ),
           );
+          yearModals.add((
+            title: deathTitle,
+            detail: deathDetail,
+            icon: Icons.church_rounded,
+            color: AppTheme.exitCoral,
+          ));
         }
       }
       for (final person in _schoolPeople) {
@@ -1545,15 +1574,23 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         } else {
           _inventory.remove(worn);
         }
+        final String retiredTitle = 'Vehicle Retired: ${worn.name}';
+        final String retiredDetail =
+            'Your ${worn.name} reached the end of its lifespan and broke down permanently! Salvage scrap paid +${_formatCash(scrapCash)}. (Repair vehicles in Inventory before lifespan hits 0!)';
         _logs.add(
           _LifeLogEntry(
             age: _age,
-            title: 'Vehicle Retired: ${worn.name}',
-            detail:
-                'Your ${worn.name} reached the end of its lifespan and broke down permanently! Salvage scrap paid +${_formatCash(scrapCash)}. (Repair vehicles in Inventory before lifespan hits 0!)',
+            title: retiredTitle,
+            detail: retiredDetail,
             accentColor: const Color(0xFFFF9F68),
           ),
         );
+        yearModals.add((
+          title: retiredTitle,
+          detail: retiredDetail,
+          icon: worn.icon,
+          color: const Color(0xFFFF9F68),
+        ));
       }
 
       if (_isInJail) {
@@ -1583,6 +1620,13 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _enrollInAcademy(_availableAcademies[1], logEnrollment: false);
             schoolProgressNote =
                 'Completed Elementary! Promoted to City High School.';
+            yearModals.add((
+              title: '🎓 Graduated from Elementary School!',
+              detail:
+                  'Congratulations! You graduated from Starlight Elementary and have been promoted to City High School! Meet your new teachers & classmates in School.',
+              icon: Icons.school_rounded,
+              color: AppTheme.accentCyan,
+            ));
           }
         } else if (_highSchoolYearsDone < _highSchoolRequiredYears &&
             !_blockedFromHigherEd) {
@@ -1595,6 +1639,13 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             _schoolPeople.removeWhere((p) => p.isAlive);
             schoolProgressNote =
                 'Graduated High School! Open School to choose your Final Academy for Skills & Future Work.';
+            yearModals.add((
+              title: '🎓 Graduated from High School!',
+              detail:
+                  'You graduated from City High School! Open School to enroll in a Final Academy (Cyber Tech, Magician, Vanguard Combat, or Royal Governance) for degree careers and combat bonuses.',
+              icon: Icons.workspace_premium_rounded,
+              color: const Color(0xFFFFD166),
+            ));
           }
         }
       }
@@ -1774,32 +1825,104 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           driftParts.isEmpty ? '' : ' • ${driftParts.join(', ')}';
 
       if (justReleased) {
+        final String relDetail = _blockedFromHigherEd
+            ? 'You finished your sentence at legal age ($_age). Due to your record, Higher Education Academies are closed to you — only non-academic work remains. (+$manaRegen Mana)'
+            : 'You finished your sentence and walked out free. Your school timeline will resume from where you left off. (+$manaRegen Mana)';
+        final Color relColor = _blockedFromHigherEd
+            ? const Color(0xFFFF9F68)
+            : const Color(0xFF5CF2C7);
         _logs.add(
           _LifeLogEntry(
             age: _age,
             title: 'Released at Age $_age!',
-            detail: _blockedFromHigherEd
-                ? 'You finished your sentence at legal age ($_age). Due to your record, Higher Education Academies are closed to you — only non-academic work remains. (+$manaRegen Mana)'
-                : 'You finished your sentence and walked out free. Your school timeline will resume from where you left off. (+$manaRegen Mana)',
-            accentColor: _blockedFromHigherEd
-                ? const Color(0xFFFF9F68)
-                : const Color(0xFF5CF2C7),
+            detail: relDetail,
+            accentColor: relColor,
           ),
         );
+        yearModals.add((
+          title: 'Released from Custody!',
+          detail: relDetail,
+          icon: Icons.lock_open_rounded,
+          color: relColor,
+        ));
       } else if (_isInJail) {
+        final String jailDetail = transferredToAdultPrison
+            ? 'You turned 18 and were transferred to State Prison. $_jailYearsRemaining yr${_jailYearsRemaining == 1 ? '' : 's'} remaining. (-3 Health, +$manaRegen Mana)'
+            : 'Served another year for ${_jailCrime ?? 'crime'}. $_jailYearsRemaining yr${_jailYearsRemaining == 1 ? '' : 's'} left. (-3 Health, +$manaRegen Mana)';
         _logs.add(
           _LifeLogEntry(
             age: _age,
             title: 'Turned Age $_age in $_jailFacilityName',
-            detail: transferredToAdultPrison
-                ? 'You turned 18 and were transferred to State Prison. $_jailYearsRemaining yr${_jailYearsRemaining == 1 ? '' : 's'} remaining. (-3 Health, +$manaRegen Mana)'
-                : 'Served another year for ${_jailCrime ?? 'crime'}. $_jailYearsRemaining yr${_jailYearsRemaining == 1 ? '' : 's'} left. (-3 Health, +$manaRegen Mana)',
+            detail: jailDetail,
             accentColor: AppTheme.exitCoral,
           ),
         );
+        if (transferredToAdultPrison) {
+          yearModals.add((
+            title: 'Transferred to State Prison (Age 18)',
+            detail: jailDetail,
+            icon: Icons.gavel_rounded,
+            color: AppTheme.exitCoral,
+          ));
+        }
       } else {
-        final String? milestone =
-            schoolProgressNote ?? _milestoneMessageForAge(_age);
+        final String? ageMilestone = _milestoneMessageForAge(_age);
+        final String? milestone = schoolProgressNote ?? ageMilestone;
+        if (ageMilestone != null && schoolProgressNote == null) {
+          final ({String title, IconData icon, Color color}) meta = switch (_age) {
+            5 => (
+                title: '🎒 Started Elementary School!',
+                icon: Icons.school_rounded,
+                color: AppTheme.accentCyan,
+              ),
+            6 => (
+                title: '🛒 Store & Training Unlocked!',
+                icon: Icons.storefront_rounded,
+                color: const Color(0xFFFFD166),
+              ),
+            8 => (
+                title: '✨ Signature Power Awakened!',
+                icon: _origin.signaturePower.icon,
+                color: _origin.accentColor,
+              ),
+            10 => (
+                title: '⚔️ Dungeons & Guild Unlocked!',
+                icon: Icons.local_fire_department_rounded,
+                color: AppTheme.exitCoral,
+              ),
+            12 => (
+                title: '🏫 Entered City High School!',
+                icon: Icons.account_balance_rounded,
+                color: AppTheme.accentCyan,
+              ),
+            14 => (
+                title: '⚡ Tier 2 Power & Royal Affairs Unlocked!',
+                icon: Icons.bolt_rounded,
+                color: AppTheme.accentLavender,
+              ),
+            16 => (
+                title: '💼 Careers, Racing & Dating Unlocked!',
+                icon: Icons.work_rounded,
+                color: const Color(0xFF5CF2C7),
+              ),
+            18 => (
+                title: '🎉 Welcome to Adulthood (Age 18)!',
+                icon: Icons.celebration_rounded,
+                color: const Color(0xFFFFD166),
+              ),
+            _ => (
+                title: 'Life Milestone (Age $_age)',
+                icon: Icons.auto_awesome_rounded,
+                color: AppTheme.accentCyan,
+              ),
+          };
+          yearModals.add((
+            title: meta.title,
+            detail: ageMilestone,
+            icon: meta.icon,
+            color: meta.color,
+          ));
+        }
         final String worldNews =
             _worldNewsEvents[_random.nextInt(_worldNewsEvents.length)];
         final String incomeNote = _age >= 18
@@ -1822,15 +1945,22 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         );
 
         if (_stress >= 85) {
+          final String burnoutDetail =
+              'Your stress reached $_stress%! Extreme exhaustion is damaging your health (-10 Health/yr). Rest, visit Therapy & Spa, clear debt, or spend time with loved ones!';
           _logs.add(
             _LifeLogEntry(
               age: _age,
               title: 'Severe Stress Burnout!',
-              detail:
-                  'Your stress reached $_stress%! Extreme exhaustion is damaging your health (-10 Health/yr). Rest, visit Therapy & Spa, clear debt, or spend time with loved ones!',
+              detail: burnoutDetail,
               accentColor: AppTheme.exitCoral,
             ),
           );
+          yearModals.add((
+            title: '⚠️ Severe Stress Burnout!',
+            detail: burnoutDetail,
+            icon: Icons.warning_amber_rounded,
+            color: AppTheme.exitCoral,
+          ));
         }
 
         // Ultra-low-percent yearly random mishaps (~1% each)
@@ -1848,16 +1978,23 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               skills: _stats.skills,
               powers: _stats.powers,
             );
+            final String illDetail = bill > 0
+                ? 'You caught a severe fever and had to visit the clinic. (-10 Health, +14 Stress, -\$150)'
+                : 'You caught a severe fever this year and struggled to recover. (-10 Health, +14 Stress)';
             _logs.add(
               _LifeLogEntry(
                 age: _age,
                 title: 'Sudden Illness!',
-                detail: bill > 0
-                    ? 'You caught a severe fever and had to visit the clinic. (-10 Health, +14 Stress, -\$150)'
-                    : 'You caught a severe fever this year and struggled to recover. (-10 Health, +14 Stress)',
+                detail: illDetail,
                 accentColor: AppTheme.exitCoral,
               ),
             );
+            yearModals.add((
+              title: '🤒 Sudden Illness!',
+              detail: illDetail,
+              icon: Icons.local_hospital_rounded,
+              color: AppTheme.exitCoral,
+            ));
           } else if (mishapRoll == 1) {
             // 1% Unexpected Accident
             _stress = (_stress + 15).clamp(0, 100);
@@ -1868,29 +2005,43 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               skills: _stats.skills,
               powers: _stats.powers,
             );
+            const String accDetail =
+                'You were caught in a sudden street accident and suffered injuries. (-15 Health, +15 Stress)';
             _logs.add(
               _LifeLogEntry(
                 age: _age,
                 title: 'Unexpected Accident!',
-                detail:
-                    'You were caught in a sudden street accident and suffered injuries. (-15 Health, +15 Stress)',
+                detail: accDetail,
                 accentColor: AppTheme.exitCoral,
               ),
             );
+            yearModals.add((
+              title: '🚑 Unexpected Accident!',
+              detail: accDetail,
+              icon: Icons.car_crash_rounded,
+              color: AppTheme.exitCoral,
+            ));
           } else if (mishapRoll == 2 && _cash >= 60) {
             // 1% Pickpocketed
             final int stolen = (_cash * 0.06).round().clamp(40, 1500);
             _cash = (_cash - stolen).clamp(-999999999, 999999999);
             _stress = (_stress + 10).clamp(0, 100);
+            final String pickDetail =
+                'Someone stole ${_formatCash(stolen)} from you in a crowded square before vanishing! (+10 Stress)';
             _logs.add(
               _LifeLogEntry(
                 age: _age,
                 title: 'Pickpocketed!',
-                detail:
-                    'Someone stole ${_formatCash(stolen)} from you in a crowded square before vanishing! (+10 Stress)',
+                detail: pickDetail,
                 accentColor: const Color(0xFFFF9F68),
               ),
             );
+            yearModals.add((
+              title: '💸 Pickpocketed!',
+              detail: pickDetail,
+              icon: Icons.money_off_rounded,
+              color: const Color(0xFFFF9F68),
+            ));
           } else if (mishapRoll == 3) {
             // 1% Lucky Windfall
             _cash += 350;
@@ -1901,15 +2052,22 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               skills: _stats.skills,
               powers: _stats.powers,
             );
+            const String windfallDetail =
+                'You stumbled upon a lost pouch of silver coins with no owner in sight! (+\$350, +1 Wealth)';
             _logs.add(
               _LifeLogEntry(
                 age: _age,
                 title: 'Lucky Windfall!',
-                detail:
-                    'You stumbled upon a lost pouch of silver coins with no owner in sight! (+\$350, +1 Wealth)',
+                detail: windfallDetail,
                 accentColor: const Color(0xFF5CF2C7),
               ),
             );
+            yearModals.add((
+              title: '🍀 Lucky Windfall!',
+              detail: windfallDetail,
+              icon: Icons.savings_rounded,
+              color: const Color(0xFF5CF2C7),
+            ));
           }
         }
       }
@@ -1932,6 +2090,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       }
     });
 
+    // Show clean Life Events modal whenever milestones/events happened this year!
+    if (yearModals.isNotEmpty) {
+      await _showYearEventsModal(yearModals);
+      if (!mounted) return;
+    }
+
     // Risk of Enemy Kingdom Invasion (Active Royalty only, Age 16+)
     if (!_isInJail && _isActiveRoyal && _age >= 16) {
       final int invasionChance =
@@ -1946,6 +2110,166 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     if (!_isInJail && _age >= 6 && _random.nextInt(100) < 22) {
       await _showRandomLifeEvent();
     }
+  }
+
+  Future<void> _showYearEventsModal(
+    List<({String title, String detail, IconData icon, Color color})> events,
+  ) async {
+    if (!mounted || events.isEmpty) return;
+    final Color primaryAccent = events.first.color;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: AppTheme.midnightIndigo,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(
+              color: primaryAccent.withValues(alpha: 0.65),
+              width: 1.4,
+            ),
+          ),
+          titlePadding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
+          contentPadding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: primaryAccent.withValues(alpha: 0.18),
+                  border: Border.all(
+                    color: primaryAccent.withValues(alpha: 0.55),
+                  ),
+                ),
+                child: Icon(
+                  events.first.icon,
+                  color: primaryAccent,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      AppStrings.t(
+                        events.length == 1
+                            ? 'AGE $_age • LIFE EVENT'
+                            : 'AGE $_age • LIFE EVENTS (${events.length})',
+                      ),
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: primaryAccent,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      AppStrings.t(events.first.title),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.softWhite,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 340, maxWidth: 420),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (events.length == 1)
+                    Text(
+                      AppStrings.t(events.first.detail),
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        color: AppTheme.mutedText,
+                        height: 1.48,
+                      ),
+                    )
+                  else
+                    ...events.map((ev) {
+                      return Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          color: AppTheme.deepNight.withValues(alpha: 0.65),
+                          border: Border.all(
+                            color: ev.color.withValues(alpha: 0.42),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(ev.icon, size: 16, color: ev.color),
+                                const SizedBox(width: 7),
+                                Expanded(
+                                  child: Text(
+                                    AppStrings.t(ev.title),
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: ev.color,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              AppStrings.t(ev.detail),
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: AppTheme.mutedText,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: primaryAccent,
+                foregroundColor: AppTheme.deepNight,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () {
+                _playTap(ButtonSoundType.primary);
+                Navigator.of(dialogContext).pop();
+              },
+              child: Text(
+                AppStrings.t('Continue'),
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Future<void> _showEnemyInvasionEvent() async {
@@ -2983,15 +3307,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'Computer Systems Analyst',
       sector: 'Cyber Tech Degree',
       minAge: 18,
-      yearlySalary: 950,
-      shiftPay: 520,
+      yearlySalary: 48000,
+      shiftPay: 5200,
       synergyOriginId: 'hacker',
       schemeTitle: 'Hack Company System & Demand Ransom',
       schemeSuccessLog:
           'You locked down the company servers and demanded an untraceable ransom payout!',
       schemeFailLog:
           'Cybersecurity traced the breach straight to your terminal. You were fired and fined!',
-      schemeReward: 1950,
+      schemeReward: 24000,
       icon: Icons.computer_rounded,
       requiresHigherEd: true,
       requiredAcademyId: 'cyber_institute',
@@ -3001,15 +3325,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'Cybersecurity Engineer',
       sector: 'Cyber Tech Degree',
       minAge: 18,
-      yearlySalary: 1350,
-      shiftPay: 700,
+      yearlySalary: 72000,
+      shiftPay: 7800,
       synergyOriginId: 'hacker',
       schemeTitle: 'Sell Zero-Day Exploit on Darknet',
       schemeSuccessLog:
           'You quietly copied a classified firewall flaw and sold it to an anonymous broker!',
       schemeFailLog:
           'Security logs exposed your download. You were terminated and fined!',
-      schemeReward: 2600,
+      schemeReward: 36000,
       icon: Icons.security_rounded,
       requiresHigherEd: true,
       requiredAcademyId: 'cyber_institute',
@@ -3019,15 +3343,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'AI & Robotics Architect',
       sector: 'Cyber Tech Degree',
       minAge: 18,
-      yearlySalary: 1800,
-      shiftPay: 900,
+      yearlySalary: 105000,
+      shiftPay: 11500,
       synergyOriginId: 'alien',
       schemeTitle: 'Divert Automated Trading Bot',
       schemeSuccessLog:
           'Your custom algorithm skimmed high-frequency trades straight into your vault!',
       schemeFailLog:
           'Regulators flagged the rogue algorithm and terminated your contract!',
-      schemeReward: 3200,
+      schemeReward: 52000,
       icon: Icons.memory_rounded,
       requiresHigherEd: true,
       requiredAcademyId: 'cyber_institute',
@@ -3039,15 +3363,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'Arcane Alchemist',
       sector: 'Magician Academy Degree',
       minAge: 18,
-      yearlySalary: 1100,
-      shiftPay: 600,
+      yearlySalary: 54000,
+      shiftPay: 5800,
       synergyOriginId: 'priest',
       schemeTitle: 'Brew Secret Forbidden Elixir',
       schemeSuccessLog:
           'Nobles paid top dollar in secret for your luminous rare elixir!',
       schemeFailLog:
           'The Alchemy Guild caught your unauthorized batch and revoked your lab pass!',
-      schemeReward: 2300,
+      schemeReward: 28000,
       icon: Icons.science_rounded,
       requiresHigherEd: true,
       requiredAcademyId: 'magician_academy',
@@ -3057,15 +3381,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'Rune Enchantment Researcher',
       sector: 'Magician Academy Degree',
       minAge: 18,
-      yearlySalary: 1450,
-      shiftPay: 760,
+      yearlySalary: 78000,
+      shiftPay: 8400,
       synergyOriginId: 'alien',
       schemeTitle: 'Smuggle Ancient Mana Crystals',
       schemeSuccessLog:
           'You siphoned pure research crystals without tripping a single ward!',
       schemeFailLog:
           'Ward alarms caught you red-handed — dismissed and fined!',
-      schemeReward: 2800,
+      schemeReward: 40000,
       icon: Icons.auto_fix_high_rounded,
       requiresHigherEd: true,
       requiredAcademyId: 'magician_academy',
@@ -3075,15 +3399,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'Arcane Guild Archmage Aide',
       sector: 'Magician Academy Degree',
       minAge: 18,
-      yearlySalary: 1750,
-      shiftPay: 880,
+      yearlySalary: 102000,
+      shiftPay: 11000,
       synergyOriginId: 'priest',
       schemeTitle: 'Auction Sealed Grimoire Copies',
       schemeSuccessLog:
           'Collectors fought over your hand-copied forbidden spells!',
       schemeFailLog:
           'The High Archmage traced your mana signature and dismissed you!',
-      schemeReward: 3100,
+      schemeReward: 50000,
       icon: Icons.auto_stories_rounded,
       requiresHigherEd: true,
       requiredAcademyId: 'magician_academy',
@@ -3095,15 +3419,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'Elite Security Specialist',
       sector: 'Combat Academy Degree',
       minAge: 18,
-      yearlySalary: 1050,
-      shiftPay: 580,
+      yearlySalary: 52000,
+      shiftPay: 5600,
       synergyOriginId: 'poor',
       schemeTitle: 'Collect Secret Protection Fee',
       schemeSuccessLog:
           'Wealthy merchants gladly paid extra under the table for your protection!',
       schemeFailLog:
           'A client reported your side arrangement to headquarters — fired!',
-      schemeReward: 2100,
+      schemeReward: 26000,
       icon: Icons.shield_rounded,
       requiresHigherEd: true,
       requiredAcademyId: 'knight_academy',
@@ -3113,15 +3437,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'Dungeon Expedition Captain',
       sector: 'Combat Academy Degree',
       minAge: 18,
-      yearlySalary: 1400,
-      shiftPay: 740,
+      yearlySalary: 76000,
+      shiftPay: 8200,
       synergyOriginId: 'poor',
       schemeTitle: 'Pocket Unlisted Boss Relic',
       schemeSuccessLog:
           'You quietly secured a rare monster relic before the guild ledger recorded it!',
       schemeFailLog:
           'Guild inspectors discovered the missing relic and suspended your rank!',
-      schemeReward: 2700,
+      schemeReward: 38000,
       icon: Icons.local_fire_department_rounded,
       requiresHigherEd: true,
       requiredAcademyId: 'knight_academy',
@@ -3131,15 +3455,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'Tactical Defense Contractor',
       sector: 'Combat Academy Degree',
       minAge: 18,
-      yearlySalary: 1700,
-      shiftPay: 860,
+      yearlySalary: 98000,
+      shiftPay: 10500,
       synergyOriginId: 'royalty',
       schemeTitle: 'Broker High-Risk Mercenary Deal',
       schemeSuccessLog:
           'You negotiated a massive confidential defense contract with huge commission!',
       schemeFailLog:
           'The deal collapsed under scrutiny and you were fined and dismissed!',
-      schemeReward: 3000,
+      schemeReward: 48000,
       icon: Icons.military_tech_rounded,
       requiresHigherEd: true,
       requiredAcademyId: 'knight_academy',
@@ -3151,15 +3475,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'Corporate Executive Aide',
       sector: 'Governance Academy Degree',
       minAge: 18,
-      yearlySalary: 1150,
-      shiftPay: 640,
+      yearlySalary: 58000,
+      shiftPay: 6200,
       synergyOriginId: 'alien',
       schemeTitle: 'Sway Boardroom for Secret Bonus',
       schemeSuccessLog:
           'You subtly influenced the executives to sign off on a confidential bonus wired straight to you!',
       schemeFailLog:
           'An internal auditor noticed the unauthorized transfer. You lost your job and paid a heavy fine!',
-      schemeReward: 2400,
+      schemeReward: 30000,
       icon: Icons.apartment_rounded,
       requiresHigherEd: true,
       requiredAcademyId: 'royal_governance',
@@ -3169,15 +3493,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'Royal Court Advisor',
       sector: 'Governance Academy Degree',
       minAge: 18,
-      yearlySalary: 1450,
-      shiftPay: 780,
+      yearlySalary: 84000,
+      shiftPay: 9000,
       synergyOriginId: 'royalty',
       schemeTitle: 'Issue Decree for Noble Levy',
       schemeSuccessLog:
           'Backed by commanding authority, rival nobles paid your treasury levy without protest!',
       schemeFailLog:
           'A rival faction exposed your decree and had you dismissed from court with a fine!',
-      schemeReward: 2850,
+      schemeReward: 44000,
       icon: Icons.account_balance_rounded,
       requiresHigherEd: true,
       requiredAcademyId: 'royal_governance',
@@ -3187,15 +3511,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'Diplomatic Trade Minister',
       sector: 'Governance Academy Degree',
       minAge: 18,
-      yearlySalary: 1850,
-      shiftPay: 940,
+      yearlySalary: 115000,
+      shiftPay: 12500,
       synergyOriginId: 'royalty',
       schemeTitle: 'Skim Foreign Tariff Commission',
       schemeSuccessLog:
           'Your silver tongue secured a lucrative private cut from a cross-border trade pact!',
       schemeFailLog:
           'Foreign envoys leaked the arrangement — you were recalled and fined!',
-      schemeReward: 3400,
+      schemeReward: 60000,
       icon: Icons.public_rounded,
       requiresHigherEd: true,
       requiredAcademyId: 'royal_governance',
@@ -3207,15 +3531,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'Cafe Barista & Server',
       sector: 'Service (Non-Degree)',
       minAge: 16,
-      yearlySalary: 360,
-      shiftPay: 290,
+      yearlySalary: 16500,
+      shiftPay: 1800,
       synergyOriginId: 'poor',
       schemeTitle: 'Run VIP After-Hours Espresso Bar',
       schemeSuccessLog:
           'Night-owl patrons tipped generously for your secret after-hours lounge!',
       schemeFailLog:
           'The cafe owner walked in unexpectedly and fired you on the spot!',
-      schemeReward: 900,
+      schemeReward: 6500,
       icon: Icons.local_cafe_rounded,
     ),
     _JobRole(
@@ -3223,15 +3547,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'Retail Store Associate',
       sector: 'Retail (Non-Degree)',
       minAge: 16,
-      yearlySalary: 400,
-      shiftPay: 320,
+      yearlySalary: 19000,
+      shiftPay: 2100,
       synergyOriginId: 'poor',
       schemeTitle: 'Flip Limited Edition Backroom Stock',
       schemeSuccessLog:
           'Collectors paid triple for the rare stock you set aside!',
       schemeFailLog:
           'Inventory cameras caught the missing stock — fired and fined!',
-      schemeReward: 1050,
+      schemeReward: 7800,
       icon: Icons.store_rounded,
     ),
     _JobRole(
@@ -3239,15 +3563,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'Warehouse & Dock Worker',
       sector: 'Manual Labor (Non-Degree)',
       minAge: 16,
-      yearlySalary: 460,
-      shiftPay: 350,
+      yearlySalary: 23000,
+      shiftPay: 2500,
       synergyOriginId: 'poor',
       schemeTitle: 'Skim Unmarked Cargo Crate',
       schemeSuccessLog:
           'You slipped an untracked crate of high-end parts off the dock for a quick payout!',
       schemeFailLog:
           'The dock foreman caught you tampering with inventory and fired you on the spot!',
-      schemeReward: 1200,
+      schemeReward: 9500,
       icon: Icons.local_shipping_rounded,
     ),
     _JobRole(
@@ -3255,15 +3579,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'Express Delivery Driver',
       sector: 'Logistics (Non-Degree)',
       minAge: 16,
-      yearlySalary: 520,
-      shiftPay: 390,
+      yearlySalary: 26500,
+      shiftPay: 2900,
       synergyOriginId: 'poor',
       schemeTitle: 'Deliver High-Paying Mystery Parcel',
       schemeSuccessLog:
           'You made a lightning-fast midnight drop for a wealthy client who paid in crisp bills!',
       schemeFailLog:
           'A checkpoint inspection derailed the drop and cost you your route!',
-      schemeReward: 1350,
+      schemeReward: 11500,
       icon: Icons.delivery_dining_rounded,
     ),
     _JobRole(
@@ -3271,15 +3595,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'Sanctuary & Charity Worker',
       sector: 'Community (Non-Degree)',
       minAge: 16,
-      yearlySalary: 540,
-      shiftPay: 400,
+      yearlySalary: 28000,
+      shiftPay: 3100,
       synergyOriginId: 'priest',
       schemeTitle: 'Channel Blessing for Grand Donation Drive',
       schemeSuccessLog:
           'Your radiant aura moved wealthy patrons to pour generous offerings into your cause!',
       schemeFailLog:
           'Skeptics questioned your methods and suspended your position pending review.',
-      schemeReward: 1550,
+      schemeReward: 13000,
       icon: Icons.volunteer_activism_rounded,
     ),
     _JobRole(
@@ -3287,15 +3611,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       title: 'Night Courier & Street Broker',
       sector: 'Underground (Non-Degree)',
       minAge: 16,
-      yearlySalary: 650,
-      shiftPay: 460,
+      yearlySalary: 34000,
+      shiftPay: 3800,
       synergyOriginId: 'poor',
       schemeTitle: 'Hijack Rival Syndicate Drop',
       schemeSuccessLog:
           'Your instincts led you to the drop first — you vanished with the entire cash briefcase!',
       schemeFailLog:
           'It was a setup! You took a beating escaping and lost your broker contacts.',
-      schemeReward: 1800,
+      schemeReward: 18000,
       icon: Icons.nightlight_round,
     ),
   ];
@@ -4890,6 +5214,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
       _showLockedByJailNotice('School');
       return;
     }
+    _rememberActivity(
+      title: 'School',
+      icon: Icons.school_rounded,
+      color: AppTheme.accentCyan,
+      action: _openSchoolSheet,
+    );
     final _AcademyOption? academy = _currentAcademy;
 
     Widget stageChip({
@@ -7048,6 +7378,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
   void _openPowersSheet() {
     _playTap();
+    _rememberActivity(
+      title: 'Powers',
+      icon: _origin.signaturePower.icon,
+      color: _origin.accentColor,
+      action: _openPowersSheet,
+    );
     _showActionSheet(
       title: 'Powers & Grimoires (${_stats.powers}/100 Mana)',
       subtitle: _age < 8
@@ -9369,49 +9705,38 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           ),
         ),
         _SheetActionTile(
-          icon: Icons.favorite_rounded,
+          icon: Icons.person_add_alt_1_rounded,
           color: person.isSoulmate
               ? const Color(0xFFFFD166)
               : const Color(0xFFFF85C0),
-          title: spouse != null
-              ? 'Secret Affair: Date ${person.name} (Illegal!)'
-              : 'Ask ${person.name} to Be Your $partnerTitle',
-          costText: '\$450${spouse != null ? ' • 40% Adultery Arrest Risk!' : ''}',
+          title: 'Add ${person.name} as a Friend (Meet & Chat)',
+          costText: '\$200',
           effectText: person.isSoulmate
-              ? '✨ Soulmate Bond! Huge happiness & -15 Stress!'
-              : 'Start dating & add to Bonds (Marriage & Baby available!)',
-          subtitle: _cash < 450 ? 'Not enough cash (Need \$450)' : '',
-          enabled: _cash >= 450,
+              ? '✨ Soulmate Spark! Joins Bonds as Friend — build Bond to 65%+ to date!'
+              : 'Joins Bonds as Friend — build Bond to 65%+ to become your $partnerTitle!',
+          subtitle: _cash < 200 ? 'Not enough cash (Need \$200)' : '',
+          enabled: _cash >= 200,
           onTap: () {
             _playTap(ButtonSoundType.primary);
             Navigator.of(context).pop();
-            setState(() => _cash -= 450);
-
-            if (spouse != null) {
-              final bool caught = _checkAndTriggerAdultery(
-                loverName: person.name,
-                caughtChancePercent: 40,
-              );
-              if (caught) return;
-            }
+            setState(() => _cash -= 200);
 
             final int chance =
-                (compatibility + (_isActiveRoyal ? 12 : 0)).clamp(35, 98);
+                (compatibility + 15 + (_isActiveRoyal ? 8 : 0)).clamp(50, 96);
             if (_random.nextInt(100) < chance) {
-              person.relation = partnerTitle;
-              person.bond = (compatibility + 8).clamp(60, 100);
+              person.relation = 'Friend';
+              person.bond = person.isSoulmate
+                  ? (52 + _random.nextInt(12))
+                  : (34 + _random.nextInt(22));
               setState(() => _family.add(person));
               _applyChanges(
-                health: person.isSoulmate ? 5 : 3,
-                stress: person.isSoulmate ? -15 : -8,
+                health: person.isSoulmate ? 4 : 2,
+                stress: person.isSoulmate ? -10 : -5,
                 title: person.isSoulmate
-                    ? '✨ Found Your Soulmate: ${person.name}!'
-                    : 'Started Dating ${person.name}!',
-                detail: spouse != null
-                    ? 'You secretly started an affair with ${person.name} behind ${spouse.name}\'s back! (Not caught this time!)'
-                    : person.isSoulmate
-                        ? 'An instant soul-deep connection! ${person.name} is your Soulmate ($partnerTitle, Net Worth ${_formatCash(person.totalNetWorth)}). (-15 Stress)'
-                        : 'Your date went great! ${person.name} is now your $partnerTitle (Net Worth ${_formatCash(person.totalNetWorth)}). (-8 Stress)',
+                    ? '✨ Met Your Soulmate: ${person.name}!'
+                    : 'Added Friend: ${person.name}!',
+                detail:
+                    'You met ${person.name} for coffee and clicked! Added to Bonds as a Friend (Bond ${person.bond}% • Net Worth ${_formatCash(person.totalNetWorth)}). Build your Bond to 65%+ in Bonds to ask them out as your $partnerTitle!',
                 accentColor: person.isSoulmate
                     ? const Color(0xFFFFD166)
                     : const Color(0xFFFF85C0),
@@ -9421,7 +9746,7 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 stress: 4,
                 title: '${person.name} Declined',
                 detail:
-                    '${person.name} thanked you for dinner but didn\'t feel the spark ($chance% chance). (+4 Stress)',
+                    '${person.name} politely declined to exchange contacts ($chance% chance). (+4 Stress)',
                 accentColor: AppTheme.mutedText,
               );
             }
@@ -9705,23 +10030,22 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             Navigator.of(context).pop();
             final bool accepted = _random.nextInt(100) < (chemistry + 30);
             if (accepted) {
-              setState(() {
-                _family.add(
-                  _FamilyMember(
-                    name: name,
-                    relation: 'Friend',
-                    gender: gender,
-                    age: age,
-                    bond: (chemistry + 10).clamp(45, 95),
-                  ),
-                );
-              });
+              final _FamilyMember friend = _FamilyMember(
+                name: name,
+                relation: 'Friend',
+                gender: gender,
+                age: age,
+                bond: (chemistry - 5).clamp(35, 62),
+              );
+              _assignRandomFinances(friend);
+              _assignRandomGenes(friend);
+              setState(() => _family.add(friend));
               _applyChanges(
                 cash: -120,
                 health: 2,
                 title: 'Made a New Friend: $name!',
                 detail:
-                    'You and $name ($vibe) exchanged numbers at the club and became close Friends! Find them in Bonds.',
+                    'You and $name ($vibe) exchanged numbers at the club and became Friends (Bond ${friend.bond}%)! Build your Bond to 65%+ in Bonds to ask them out!',
                 accentColor: const Color(0xFF5CF2C7),
               );
             } else {
@@ -9731,66 +10055,6 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 detail:
                     '$name smiled politely but wasn\'t looking for new friends tonight. Try buying a drink first!',
                 accentColor: AppTheme.mutedText,
-              );
-            }
-          },
-        ),
-        _SheetActionTile(
-          icon: Icons.favorite_rounded,
-          color: const Color(0xFFFF85C0),
-          title: alreadyInBonds
-              ? 'Already in Your Bonds'
-              : 'Ask Out on a Date ($partnerTitle)',
-          costText: '\$500',
-          effectText: 'Start dating $name (Unlocks Marriage & Baby in Bonds!)',
-          subtitle: alreadyInBonds
-              ? 'Open Bond to interact with $name anytime'
-              : _cash < 500
-                  ? 'Not enough cash (Need \$500)'
-                  : '',
-          enabled: !alreadyInBonds && _cash >= 500,
-          onTap: () {
-            _playTap(ButtonSoundType.primary);
-            Navigator.of(context).pop();
-            if (_currentSpouse != null) {
-              setState(() => _cash -= 500);
-              final bool caught = _checkAndTriggerAdultery(
-                loverName: name,
-                caughtChancePercent: 40,
-              );
-              if (caught) return;
-              setState(() => _cash += 500);
-            }
-            final int chance =
-                (chemistry + (_stats.wealth ~/ 5) + (_isActiveRoyal ? 15 : 0))
-                    .clamp(25, 95);
-            if (_random.nextInt(100) < chance) {
-              final _FamilyMember created = _FamilyMember(
-                name: name,
-                relation: partnerTitle,
-                gender: gender,
-                age: age,
-                bond: (chemistry + 15).clamp(55, 98),
-              );
-              _assignRandomFinances(created);
-              _assignRandomGenes(created);
-              setState(() => _family.add(created));
-              _applyChanges(
-                cash: -500,
-                health: 3,
-                stress: -6,
-                title: 'Started Dating $name!',
-                detail:
-                    'Sparks flew on the dance floor! $name is now your $partnerTitle (Net Worth ${_formatCash(created.totalNetWorth)}) — open Bonds to go on dates, propose, or try for a baby!',
-                accentColor: const Color(0xFFFF85C0),
-              );
-            } else {
-              _applyChanges(
-                cash: -500,
-                title: 'Rejected by $name',
-                detail:
-                    '$name gently turned down your date offer ($chance% chance). Build more Chemistry first!',
-                accentColor: AppTheme.exitCoral,
               );
             }
           },
@@ -11057,6 +11321,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   }
 
   void _openFamilyBondsCategorySheet() {
+    _rememberActivity(
+      title: 'Family & Friends',
+      icon: Icons.favorite_rounded,
+      color: AppTheme.exitCoral,
+      action: _openFamilyBondsCategorySheet,
+    );
     final List<_FamilyMember> livingFamily =
         _family.where((m) => m.isAlive).toList()
           ..sort((a, b) => _bondPriority(a).compareTo(_bondPriority(b)));
@@ -11694,37 +11964,34 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           _SheetActionTile(
             icon: Icons.diamond_rounded,
             color: const Color(0xFFFFD166),
-            title: 'Propose Marriage',
-            costText: '\$500',
+            title: 'Propose Marriage (Choose Ring & Venue)',
+            costText: 'From \$350 • Acceptance depends on Bond (${member.bond}%)!',
             effectText:
-                'Marry ${member.name} (${member.gender == CharacterGender.girl ? 'Wife' : 'Husband'}) • Net Worth ${_formatCash(member.totalNetWorth)}',
-            subtitle: _currentSpouse != null
-                ? 'Already married to ${_currentSpouse!.name} — Divorce first!'
-                : _cash < 500
-                    ? 'Not enough cash'
-                    : member.bond < 65
-                        ? 'Requires 65%+ Bond (Current: ${member.bond}%)'
-                        : '',
-            enabled: _currentSpouse == null && _cash >= 500 && member.bond >= 65,
-            lockLabel: _currentSpouse != null ? 'Married' : null,
+                'Choose from 4 Proposal Styles — Higher Bond & Better Ring = Higher YES Chance!',
+            subtitle: _age < 18
+                ? 'Cannot marry under Age 18 (Current: Age $_age)'
+                : _currentSpouse != null
+                    ? 'Already married to ${_currentSpouse!.name} — Divorce first!'
+                    : member.bond < 50
+                        ? 'Requires at least 50%+ Bond to propose (Current: ${member.bond}%)'
+                        : member.talkedThisYear
+                            ? 'Already interacted this year — tap + Age'
+                            : 'Tap to choose how to propose to ${member.name}!',
+            enabled: _age >= 18 &&
+                _currentSpouse == null &&
+                member.bond >= 50 &&
+                !member.talkedThisYear,
+            lockLabel: _age < 18
+                ? 'Age 18+'
+                : _currentSpouse != null
+                    ? 'Married'
+                    : member.bond < 50
+                        ? 'Bond 50%+'
+                        : null,
             onTap: () {
               _playTap(ButtonSoundType.primary);
               Navigator.of(context).pop();
-              final String spouseTitle =
-                  member.gender == CharacterGender.girl ? 'Wife' : 'Husband';
-              setState(() {
-                member.relation = spouseTitle;
-                member.bond = (member.bond + 15).clamp(0, 100);
-              });
-              _applyChanges(
-                cash: -500,
-                health: 4,
-                stress: -10,
-                title: 'Married ${member.name}!',
-                detail:
-                    '${member.name} said YES! You celebrated a joyful wedding and ${member.name} is now your $spouseTitle! (Their Assets: Cash ${_formatCash(member.netCash)}, Debt ${_formatCash(member.debt)}${member.propertyName != null ? ', ${member.propertyName}' : ''})',
-                accentColor: const Color(0xFFFFD166),
-              );
+              _openMarriageProposalSheet(member);
             },
           ),
         if (isPartner)
@@ -11788,54 +12055,77 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             icon: Icons.restaurant_rounded,
             color: const Color(0xFFFF6EC7),
             title: member.relation == 'Friend'
-                ? 'Ask ${member.name} Out on a Date'
+                ? 'Confess Love: Ask ${member.name} to Be Your ${member.gender == CharacterGender.girl ? 'Girlfriend' : 'Boyfriend'}'
                 : 'Go on a Romantic Date',
-            costText: '\$100',
+            costText: member.relation == 'Friend'
+                ? '\$250${_currentSpouse != null ? ' • 40% Adultery Arrest Risk!' : ''}'
+                : '\$200',
             effectText: member.relation == 'Friend'
-                ? 'Chance to become Girlfriend / Boyfriend • +14 Bond'
-                : '+14 Bond • +3 Health',
+                ? 'Acceptance Chance: ${((member.bond - 15) + (member.isSoulmate ? 12 : 0) + (_isActiveRoyal ? 8 : 0)).clamp(30, 95)}% (Based on ${member.bond}% Bond!)'
+                : '+14 Bond • +3 Health • -10 Stress',
             subtitle: member.talkedThisYear
                 ? 'Already spent time together this year — tap + Age'
-                : _cash < 100
-                    ? 'Not enough cash'
-                    : '',
-            enabled: !member.talkedThisYear && _cash >= 100,
+                : (member.relation == 'Friend' && member.bond < 65)
+                    ? 'Build stronger friendship first! Requires 65%+ Bond (Current: ${member.bond}%)'
+                    : _cash < (member.relation == 'Friend' ? 250 : 200)
+                        ? 'Not enough cash'
+                        : '',
+            enabled: !member.talkedThisYear &&
+                _cash >= (member.relation == 'Friend' ? 250 : 200) &&
+                (member.relation != 'Friend' || member.bond >= 65),
+            lockLabel: (member.relation == 'Friend' && member.bond < 65)
+                ? 'Bond 65%+'
+                : null,
             onTap: () {
               _playTap(ButtonSoundType.primary);
               Navigator.of(context).pop();
               setState(() => member.talkedThisYear = true);
               if (member.relation == 'Friend') {
-                final int chance = (member.bond + 15).clamp(30, 95);
+                if (_currentSpouse != null) {
+                  setState(() => _cash -= 250);
+                  final bool caught = _checkAndTriggerAdultery(
+                    loverName: member.name,
+                    caughtChancePercent: 40,
+                  );
+                  if (caught) return;
+                  setState(() => _cash += 250);
+                }
+                final int chance = ((member.bond - 15) +
+                        (member.isSoulmate ? 12 : 0) +
+                        (_isActiveRoyal ? 8 : 0))
+                    .clamp(30, 95);
                 if (_random.nextInt(100) < chance) {
                   final String newRel = member.gender == CharacterGender.girl
                       ? 'Girlfriend'
                       : 'Boyfriend';
                   setState(() {
                     member.relation = newRel;
-                    member.bond = (member.bond + 14).clamp(0, 100);
+                    member.bond = (member.bond + 12).clamp(0, 100);
                   });
                   _applyChanges(
-                    cash: -100,
+                    cash: -250,
                     health: 3,
+                    stress: -8,
                     title: 'Now Dating ${member.name}!',
                     detail:
-                        'Your romantic dinner date went wonderfully! ${member.name} is now your $newRel! (Bond ${member.bond}%)',
+                        'You confessed your feelings over a romantic dinner and ${member.name} said YES ($chance% chance)! ${member.name} is now your $newRel! (Bond ${member.bond}%)',
                     accentColor: const Color(0xFFFF6EC7),
                   );
                 } else {
-                  setState(() => member.bond = (member.bond - 6).clamp(0, 100));
+                  setState(() => member.bond = (member.bond - 10).clamp(0, 100));
                   _applyChanges(
-                    cash: -100,
-                    title: '${member.name} Wants to Stay Friends',
+                    cash: -250,
+                    stress: 6,
+                    title: '${member.name} Rejected Your Confession',
                     detail:
-                        '${member.name} appreciated the dinner but prefers to stay just friends for now. (Bond ${member.bond}%)',
+                        '${member.name} gently turned you down ($chance% chance) and wants to stay just friends for now. Strengthen your Bond even more! (Bond ${member.bond}%, +6 Stress)',
                     accentColor: AppTheme.mutedText,
                   );
                 }
               } else {
                 setState(() => member.bond = (member.bond + 14).clamp(0, 100));
                 _applyChanges(
-                  cash: -100,
+                  cash: -200,
                   health: 3,
                   stress: -10,
                   title: 'Romantic Date with ${member.name}',
@@ -11850,10 +12140,19 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           icon: Icons.chat_bubble_outline_rounded,
           color: AppTheme.accentCyan,
           title: 'Talk & Spend Time',
-          subtitle: member.talkedThisYear
-              ? 'Already spent time together this year — tap + Age'
-              : 'Strengthen your bond (+8 Bond • +1 Health • -6 Stress)',
-          enabled: !member.talkedThisYear,
+          subtitle: _age < 5
+              ? 'Too young to talk yet — unlocks at Age 5'
+              : member.age < 3
+                  ? '${member.name} is still a baby/toddler (Too young to talk!)'
+                  : member.talkedThisYear
+                      ? 'Already spent time together this year — tap + Age'
+                      : 'Strengthen your bond (+8 Bond • +1 Health • -6 Stress)',
+          enabled: _age >= 5 && member.age >= 3 && !member.talkedThisYear,
+          lockLabel: _age < 5
+              ? 'Age 5+'
+              : member.age < 3
+                  ? 'Too Young'
+                  : null,
           onTap: () {
             _playTap();
             Navigator.of(context).pop();
@@ -12000,10 +12299,15 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           title: 'Insult / Argue',
           costText: '-18 Bond',
           effectText: 'Start a heated argument (May cause retaliation)',
-          subtitle: member.talkedThisYear
-              ? 'Already interacted this year — tap + Age'
-              : '',
-          enabled: !member.talkedThisYear,
+          subtitle: _age < 5
+              ? 'Too young to argue — unlocks at Age 5'
+              : member.age < 4
+                  ? '${member.name} is too young to understand'
+                  : member.talkedThisYear
+                      ? 'Already interacted this year — tap + Age'
+                      : '',
+          enabled: _age >= 5 && member.age >= 4 && !member.talkedThisYear,
+          lockLabel: _age < 5 ? 'Age 5+' : null,
           onTap: () {
             _playTap(ButtonSoundType.danger);
             Navigator.of(context).pop();
@@ -12043,6 +12347,129 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
           },
         ),
       ],
+    );
+  }
+
+  void _openMarriageProposalSheet(_FamilyMember partner) {
+    if (_age < 18 || _currentSpouse != null) return;
+    final String spouseTitle =
+        partner.gender == CharacterGender.girl ? 'Wife' : 'Husband';
+    final int soulmateBonus = partner.isSoulmate ? 10 : 0;
+
+    const List<
+        ({
+          String title,
+          String venue,
+          String ring,
+          int cost,
+          int bonus,
+          IconData icon,
+          Color color,
+        })> options = [
+      (
+        title: 'Simple Street Proposal',
+        venue: 'Park Bench',
+        ring: 'Simple Silver Band',
+        cost: 350,
+        bonus: -10,
+        icon: Icons.park_rounded,
+        color: AppTheme.mutedText,
+      ),
+      (
+        title: 'Candlelight Dinner Proposal',
+        venue: 'Fine Dining Restaurant',
+        ring: 'Classic Gold Ring',
+        cost: 1800,
+        bonus: 0,
+        icon: Icons.restaurant_rounded,
+        color: AppTheme.accentCyan,
+      ),
+      (
+        title: 'Sunset Beach Fireworks',
+        venue: 'Oceanfront Cliff & Fireworks',
+        ring: 'Radiant Diamond Ring',
+        cost: 7500,
+        bonus: 12,
+        icon: Icons.celebration_rounded,
+        color: AppTheme.accentLavender,
+      ),
+      (
+        title: 'Grand Palace / Private Yacht',
+        venue: 'Luxury Private Yacht under the Stars',
+        ring: 'Mythic Crown Diamond',
+        cost: 28000,
+        bonus: 22,
+        icon: Icons.diamond_rounded,
+        color: Color(0xFFFFD166),
+      ),
+    ];
+
+    _showActionSheet(
+      title: 'Propose to ${partner.name}',
+      subtitle:
+          'Bond: ${partner.bond}%${partner.isSoulmate ? ' • ✨ Soulmate (+10%)' : ''} • Choose your Ring & Proposal Venue! (Rejection is possible!)',
+      icon: Icons.diamond_rounded,
+      accentColor: const Color(0xFFFFD166),
+      onBack: () => _openFamilyMemberActions(partner),
+      children: options.map((opt) {
+        final int acceptChance =
+            (partner.bond - 26 + opt.bonus + soulmateBonus).clamp(8, 96);
+        final bool canAfford = _cash >= opt.cost;
+        return _SheetActionTile(
+          icon: opt.icon,
+          color: opt.color,
+          title: '${opt.title}  •  ${opt.ring}',
+          costText: _formatCash(opt.cost),
+          effectText:
+              'Accept Chance: $acceptChance% (Bond ${partner.bond}% ${opt.bonus >= 0 ? '+ ${opt.bonus}%' : '${opt.bonus}%'} ring)${partner.isSoulmate ? ' +10% Soulmate' : ''}',
+          subtitle: canAfford
+              ? 'Venue: ${opt.venue} • Rejection costs -15 Bond & +14 Stress!'
+              : 'Not enough cash (Need ${_formatCash(opt.cost)})',
+          enabled: canAfford,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            setState(() => partner.talkedThisYear = true);
+            final bool accepted = _random.nextInt(100) < acceptChance;
+            if (accepted) {
+              setState(() {
+                partner.relation = spouseTitle;
+                partner.bond = (partner.bond + 15).clamp(0, 100);
+              });
+              _applyChanges(
+                cash: -opt.cost,
+                health: 4,
+                stress: -12,
+                title: '💍 Married ${partner.name}!',
+                detail:
+                    'At ${opt.venue}, you offered the ${opt.ring} and ${partner.name} said YES ($acceptChance% chance)! ${partner.name} is now your $spouseTitle! (Their Assets: Cash ${_formatCash(partner.netCash)}, Debt ${_formatCash(partner.debt)}${partner.propertyName != null ? ', ${partner.propertyName}' : ''})',
+                accentColor: const Color(0xFFFFD166),
+              );
+            } else {
+              final int nextBond = (partner.bond - 15).clamp(0, 100);
+              final bool brokeUp = nextBond < 25;
+              setState(() {
+                partner.bond = nextBond;
+                if (brokeUp) {
+                  _family.remove(partner);
+                }
+              });
+              _applyChanges(
+                cash: -opt.cost,
+                health: -4,
+                stress: 14,
+                title: brokeUp
+                    ? '💔 Proposal Rejected & Breakup!'
+                    : '💔 ${partner.name} Rejected Your Proposal!',
+                detail: brokeUp
+                    ? '${partner.name} rejected your ${opt.title} ($acceptChance% chance) and decided to end the relationship! (-15 Bond, +14 Stress, -4 Health)'
+                    : '${partner.name} wasn\'t ready to marry you ($acceptChance% chance) and turned down the ${opt.ring} at ${opt.venue}. Build a stronger Bond first! (Bond $nextBond%, +14 Stress, -4 Health)',
+                accentColor: AppTheme.exitCoral,
+              );
+            }
+          },
+        );
+      }).toList(),
     );
   }
 
@@ -14238,6 +14665,12 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
   }
 
   void _openNeighborsBondsSheet() {
+    _rememberActivity(
+      title: 'Neighbors',
+      icon: Icons.holiday_village_rounded,
+      color: const Color(0xFFFF9F68),
+      action: _openNeighborsBondsSheet,
+    );
     if (_neighbors.isEmpty) {
       _neighbors = _generateNeighbors();
     }
@@ -16483,95 +16916,182 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                         ),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(17),
-                          child: ShaderMask(
-                            shaderCallback: (Rect bounds) {
-                              return const LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Colors.transparent,
-                                  Colors.white,
-                                  Colors.white,
-                                  Colors.transparent,
-                                ],
-                                stops: [0.0, 0.04, 0.96, 1.0],
-                              ).createShader(bounds);
-                            },
-                            blendMode: BlendMode.dstIn,
-                            child: ListView.separated(
-                              controller: _logScrollController,
-                              padding: const EdgeInsets.fromLTRB(10, 12, 10, 16),
-                              itemCount: _logs.length,
-                              separatorBuilder: (_, __) =>
-                                  const SizedBox(height: 10),
-                              itemBuilder: (context, index) {
-                                final _LifeLogEntry entry = _logs[index];
-                                return Container(
-                                  padding: const EdgeInsets.all(14),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(14),
-                                    color: AppTheme.midnightIndigo
-                                        .withValues(alpha: 0.76),
-                                    border: Border.all(
-                                      color: entry.accentColor
-                                          .withValues(alpha: 0.32),
-                                    ),
+                          child: Stack(
+                            children: [
+                              ShaderMask(
+                                shaderCallback: (Rect bounds) {
+                                  return const LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.transparent,
+                                      Colors.white,
+                                      Colors.white,
+                                      Colors.transparent,
+                                    ],
+                                    stops: [0.0, 0.04, 0.96, 1.0],
+                                  ).createShader(bounds);
+                                },
+                                blendMode: BlendMode.dstIn,
+                                child: ListView.separated(
+                                  controller: _logScrollController,
+                                  padding: EdgeInsets.fromLTRB(
+                                    10,
+                                    12,
+                                    10,
+                                    (!_isInJail &&
+                                            _lastActivityTitle != null &&
+                                            _lastActivityAction != null)
+                                        ? 58
+                                        : 16,
                                   ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
+                                  itemCount: _logs.length,
+                                  separatorBuilder: (_, __) =>
+                                      const SizedBox(height: 10),
+                                  itemBuilder: (context, index) {
+                                    final _LifeLogEntry entry = _logs[index];
+                                    return Container(
+                                      padding: const EdgeInsets.all(14),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(14),
+                                        color: AppTheme.midnightIndigo
+                                            .withValues(alpha: 0.76),
+                                        border: Border.all(
+                                          color: entry.accentColor
+                                              .withValues(alpha: 0.32),
+                                        ),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 7,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                              color: entry.accentColor
-                                                  .withValues(alpha: 0.16),
-                                            ),
-                                            child: Text(
-                                              s.isZh
-                                                  ? '${entry.age} 岁'
-                                                  : 'AGE ${entry.age}',
-                                              style: TextStyle(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w800,
-                                                color: entry.accentColor,
+                                          Row(
+                                            children: [
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 7,
+                                                  vertical: 2,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                  color: entry.accentColor
+                                                      .withValues(alpha: 0.16),
+                                                ),
+                                                child: Text(
+                                                  s.isZh
+                                                      ? '${entry.age} 岁'
+                                                      : 'AGE ${entry.age}',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: entry.accentColor,
+                                                  ),
+                                                ),
                                               ),
-                                            ),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: Text(
+                                                  AppStrings.t(entry.title),
+                                                  style: const TextStyle(
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: AppTheme.softWhite,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
                                           ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text(
-                                              AppStrings.t(entry.title),
-                                              style: const TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w700,
-                                                color: AppTheme.softWhite,
-                                              ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            AppStrings.t(entry.detail),
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              color: AppTheme.mutedText,
+                                              height: 1.45,
                                             ),
                                           ),
                                         ],
                                       ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        AppStrings.t(entry.detail),
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          color: AppTheme.mutedText,
-                                          height: 1.45,
+                                    );
+                                  },
+                                ),
+                              ),
+                              if (!_isInJail &&
+                                  _lastActivityTitle != null &&
+                                  _lastActivityAction != null)
+                                Positioned(
+                                  right: 10,
+                                  bottom: 10,
+                                  child: Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      key: const Key('journal_return_button'),
+                                      borderRadius: BorderRadius.circular(20),
+                                      onTap: () {
+                                        _playTap(ButtonSoundType.primary);
+                                        _lastActivityAction?.call();
+                                      },
+                                      child: Container(
+                                        constraints:
+                                            const BoxConstraints(maxWidth: 230),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                          color: AppTheme.midnightIndigo
+                                              .withValues(alpha: 0.94),
+                                          border: Border.all(
+                                            color: (_lastActivityColor ??
+                                                    AppTheme.accentCyan)
+                                                .withValues(alpha: 0.72),
+                                            width: 1.3,
+                                          ),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: Colors.black
+                                                  .withValues(alpha: 0.45),
+                                              blurRadius: 10,
+                                              offset: const Offset(0, 3),
+                                            ),
+                                          ],
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              Icons.keyboard_return_rounded,
+                                              size: 15,
+                                              color: _lastActivityColor ??
+                                                  AppTheme.accentCyan,
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Flexible(
+                                              child: Text(
+                                                AppStrings.t(
+                                                  'Return to ${_lastActivityTitle!}',
+                                                ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: _lastActivityColor ??
+                                                      AppTheme.accentCyan,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                    ],
+                                    ),
                                   ),
-                                );
-                              },
-                            ),
+                                ),
+                            ],
                           ),
                         ),
                       ),
