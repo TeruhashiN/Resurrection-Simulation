@@ -77,6 +77,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
+    expect(find.byKey(const Key('appbar_settings_button')), findsOneWidget);
     expect(find.byKey(const Key('appbar_inventory_button')), findsOneWidget);
     expect(find.byKey(const Key('dock_school_button')), findsOneWidget);
     expect(find.byKey(const Key('dock_bond_button')), findsOneWidget);
@@ -157,6 +158,22 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('Warm Eye-Care'), findsOneWidget);
     expect(find.text('OLED Pitch Dark'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const Key('settings_achievements_button')), findsOneWidget);
+    expect(find.text('Overall Achievements'), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const Key('settings_achievements_button')),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('settings_achievements_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('All-Time Milestones'), findsOneWidget);
+    expect(find.text('Another Beginning'), findsOneWidget);
   });
 
   testWidgets('Tapping Exit opens confirmation dialog',

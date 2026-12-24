@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import '../models/app_settings.dart';
+import '../services/achievement_service.dart';
 import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_strings.dart';
 import '../widgets/dream_background.dart';
+import 'achievements_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
@@ -15,8 +17,10 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final achievements = AchievementService.instance;
+    achievements.load();
     return ListenableBuilder(
-      listenable: settings,
+      listenable: Listenable.merge([settings, achievements]),
       builder: (context, _) {
         final AppStrings s = AppStrings(settings.language);
         return Scaffold(
@@ -229,6 +233,138 @@ class SettingsScreen extends StatelessWidget {
                                   }).toList(),
                                 ),
                               ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      _SettingsCard(
+                        title: AppStrings.t('Achievements & Records'),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                key: const Key('settings_achievements_button'),
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () {
+                                  SoundService.instance.playButton(
+                                    ButtonSoundType.primary,
+                                    enabled: settings.soundEnabled,
+                                  );
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => AchievementsScreen(
+                                        settings: settings,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(14),
+                                    color: AppTheme.deepNight
+                                        .withValues(alpha: 0.62),
+                                    border: Border.all(
+                                      color: const Color(0xFFFFD166)
+                                          .withValues(alpha: 0.42),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 42,
+                                        height: 42,
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          color: const Color(0xFFFFD166)
+                                              .withValues(alpha: 0.16),
+                                          border: Border.all(
+                                            color: const Color(0xFFFFD166)
+                                                .withValues(alpha: 0.5),
+                                          ),
+                                        ),
+                                        child: const Icon(
+                                          Icons.emoji_events_rounded,
+                                          color: Color(0xFFFFD166),
+                                          size: 22,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    AppStrings.t(
+                                                      'Overall Achievements',
+                                                    ),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      fontSize: 14,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color: AppTheme.softWhite,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  '${achievements.unlockedCount}/${achievements.totalCount}',
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: Color(0xFFFFD166),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              AppStrings.t(
+                                                'View all-time milestones & lifetime records across every life.',
+                                              ),
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                color: AppTheme.mutedText,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 8),
+                                            ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(5),
+                                              child: LinearProgressIndicator(
+                                                value: achievements.progress,
+                                                minHeight: 5,
+                                                backgroundColor: Colors.white12,
+                                                valueColor:
+                                                    const AlwaysStoppedAnimation<
+                                                        Color>(
+                                                  Color(0xFFFFD166),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      const Icon(
+                                        Icons.chevron_right_rounded,
+                                        color: Color(0xFFFFD166),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ],

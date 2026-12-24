@@ -230,6 +230,10 @@ class DungeonRaidDialog extends StatefulWidget {
     this.initialAllyMana = const {},
     this.allyEquipment = const {},
     this.allySkills = const {},
+    this.powerScaleHpBonus = 0,
+    this.powerScaleMpBonus = 0,
+    this.powerScaleAtkBonus = 0,
+    this.powerScaleDefBonus = 0,
     this.onStatsChanged,
   });
 
@@ -265,6 +269,10 @@ class DungeonRaidDialog extends StatefulWidget {
   final Map<String, int> initialAllyMana;
   final Map<String, List<EquipmentItem>> allyEquipment;
   final Map<String, List<CombatSkill>> allySkills;
+  final int powerScaleHpBonus;
+  final int powerScaleMpBonus;
+  final int powerScaleAtkBonus;
+  final int powerScaleDefBonus;
   final void Function(int currentHp, int currentMana)? onStatsChanged;
 
   @override
@@ -462,9 +470,9 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         ? widget.equippedSkills
         : defaultSkillsForOrigin(widget.originId);
 
-    final int playerMaxHp = 100 + _gearHpBonus;
+    final int playerMaxHp = 100 + _gearHpBonus + widget.powerScaleHpBonus;
     final int playerStartHp = widget.playerHealth.clamp(10, playerMaxHp);
-    final int playerMaxMp = 100 + _gearMpBonus;
+    final int playerMaxMp = 100 + _gearMpBonus + widget.powerScaleMpBonus;
     final int playerStartMp = widget.playerMana.clamp(0, playerMaxMp);
 
     final List<_BattleFighter> roster = [
@@ -480,8 +488,8 @@ class _DungeonRaidDialogState extends State<DungeonRaidDialog>
         mana: playerStartMp,
         moves: activeSkills,
         isPlayer: true,
-        atkStat: _gearAtk,
-        defStat: _gearDef,
+        atkStat: _gearAtk + widget.powerScaleAtkBonus,
+        defStat: _gearDef + widget.powerScaleDefBonus,
         critBonusPercent: _gearCritBonus,
       ),
     ];

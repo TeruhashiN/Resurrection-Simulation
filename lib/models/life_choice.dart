@@ -758,3 +758,486 @@ RolledDestiny rollRandomDestiny(Random random) {
 
   return createDestinyForOrigin(chosenOrigin, random);
 }
+
+/// Passive, non-Mana-consuming age-scaled awakening stage tied to each Role.
+/// Unlocks automatically at milestone ages to raise stat Max Caps & combat power.
+class RolePowerStage {
+  const RolePowerStage({
+    required this.stageNumber,
+    required this.unlockAge,
+    required this.title,
+    required this.subtitle,
+    this.maxHealthBonus = 0,
+    this.maxIntelligenceBonus = 0,
+    this.maxWealthBonus = 0,
+    this.maxSkillsBonus = 0,
+    this.maxManaBonus = 0,
+    this.dungeonAtkBonus = 0,
+    this.dungeonDefBonus = 0,
+  });
+
+  final int stageNumber;
+  final int unlockAge;
+  final String title;
+  final String subtitle;
+  final int maxHealthBonus;
+  final int maxIntelligenceBonus;
+  final int maxWealthBonus;
+  final int maxSkillsBonus;
+  final int maxManaBonus;
+  final int dungeonAtkBonus;
+  final int dungeonDefBonus;
+
+  String get romanStage => switch (stageNumber) {
+        1 => 'I',
+        2 => 'II',
+        3 => 'III',
+        4 => 'IV',
+        5 => 'V',
+        6 => 'VI',
+        _ => '$stageNumber',
+      };
+
+  String get bonusSummary {
+    final List<String> parts = [];
+    if (maxHealthBonus > 0) parts.add('+$maxHealthBonus Max Health');
+    if (maxIntelligenceBonus > 0) parts.add('+$maxIntelligenceBonus Max INT');
+    if (maxWealthBonus > 0) parts.add('+$maxWealthBonus Max Wealth');
+    if (maxSkillsBonus > 0) parts.add('+$maxSkillsBonus Max Skills');
+    if (maxManaBonus > 0) parts.add('+$maxManaBonus Max Mana');
+    if (dungeonAtkBonus > 0) parts.add('+$dungeonAtkBonus ATK');
+    if (dungeonDefBonus > 0) parts.add('+$dungeonDefBonus DEF');
+    return parts.join(' • ');
+  }
+}
+
+class RolePowerTotals {
+  const RolePowerTotals({
+    this.unlockedStages = 0,
+    this.totalStages = 6,
+    this.maxHealth = 0,
+    this.maxIntelligence = 0,
+    this.maxWealth = 0,
+    this.maxSkills = 0,
+    this.maxMana = 0,
+    this.dungeonAtk = 0,
+    this.dungeonDef = 0,
+  });
+
+  final int unlockedStages;
+  final int totalStages;
+  final int maxHealth;
+  final int maxIntelligence;
+  final int maxWealth;
+  final int maxSkills;
+  final int maxMana;
+  final int dungeonAtk;
+  final int dungeonDef;
+
+  String get compactSummary {
+    final List<String> parts = [];
+    if (maxHealth > 0) parts.add('+$maxHealth HP Cap');
+    if (maxSkills > 0) parts.add('+$maxSkills SKL Cap');
+    if (maxIntelligence > 0) parts.add('+$maxIntelligence INT Cap');
+    if (maxWealth > 0) parts.add('+$maxWealth WLT Cap');
+    if (maxMana > 0) parts.add('+$maxMana MP Cap');
+    if (dungeonAtk > 0) parts.add('+$dungeonAtk ATK');
+    if (dungeonDef > 0) parts.add('+$dungeonDef DEF');
+    return parts.isEmpty ? 'No stages awakened yet' : parts.join(' • ');
+  }
+}
+
+const Map<String, List<RolePowerStage>> kRolePowerScales = {
+  'poor': [
+    RolePowerStage(
+      stageNumber: 1,
+      unlockAge: 8,
+      title: 'Street Instinct',
+      subtitle: 'Sharpens danger sense and early physical resilience.',
+      maxHealthBonus: 5,
+      maxSkillsBonus: 5,
+      dungeonAtkBonus: 2,
+    ),
+    RolePowerStage(
+      stageNumber: 2,
+      unlockAge: 10,
+      title: 'Iron Grit',
+      subtitle: 'Hardship tempers your body, raising your Max Health cap.',
+      maxHealthBonus: 10,
+      maxSkillsBonus: 6,
+      maxManaBonus: 4,
+      dungeonAtkBonus: 3,
+      dungeonDefBonus: 2,
+    ),
+    RolePowerStage(
+      stageNumber: 3,
+      unlockAge: 15,
+      title: 'Unbreakable Will',
+      subtitle: 'Refuse to fold under pressure; reflexes & street hustle surge.',
+      maxHealthBonus: 12,
+      maxSkillsBonus: 8,
+      maxWealthBonus: 6,
+      dungeonAtkBonus: 4,
+      dungeonDefBonus: 3,
+    ),
+    RolePowerStage(
+      stageNumber: 4,
+      unlockAge: 20,
+      title: 'Underdog Awakening',
+      subtitle: 'Years of struggle forge elite endurance and combat intuition.',
+      maxHealthBonus: 15,
+      maxSkillsBonus: 10,
+      maxIntelligenceBonus: 8,
+      maxManaBonus: 8,
+      dungeonAtkBonus: 6,
+      dungeonDefBonus: 4,
+    ),
+    RolePowerStage(
+      stageNumber: 5,
+      unlockAge: 30,
+      title: 'Apex Survivor',
+      subtitle: 'Battle-hardened vitality that outlasts even noble bloodlines.',
+      maxHealthBonus: 18,
+      maxSkillsBonus: 12,
+      maxWealthBonus: 10,
+      maxManaBonus: 10,
+      dungeonAtkBonus: 8,
+      dungeonDefBonus: 6,
+    ),
+    RolePowerStage(
+      stageNumber: 6,
+      unlockAge: 45,
+      title: 'Undying Legend',
+      subtitle: 'Transcendent survivor aura — peak physical and combat caps.',
+      maxHealthBonus: 25,
+      maxSkillsBonus: 15,
+      maxIntelligenceBonus: 12,
+      maxManaBonus: 12,
+      dungeonAtkBonus: 12,
+      dungeonDefBonus: 8,
+    ),
+  ],
+  'royalty': [
+    RolePowerStage(
+      stageNumber: 1,
+      unlockAge: 8,
+      title: 'Noble Bloodline',
+      subtitle: 'Royal lineage awakens commanding presence and arcane affinity.',
+      maxIntelligenceBonus: 5,
+      maxWealthBonus: 6,
+      maxManaBonus: 4,
+      dungeonDefBonus: 2,
+    ),
+    RolePowerStage(
+      stageNumber: 2,
+      unlockAge: 10,
+      title: 'Crown Vitality',
+      subtitle: 'Royal conditioning & elixirs expand your Max Health & Fortune.',
+      maxHealthBonus: 10,
+      maxWealthBonus: 8,
+      maxManaBonus: 6,
+      dungeonAtkBonus: 3,
+      dungeonDefBonus: 3,
+    ),
+    RolePowerStage(
+      stageNumber: 3,
+      unlockAge: 15,
+      title: 'Sovereign Command',
+      subtitle: 'Natural authority elevates mind, treasury ceiling, and mana.',
+      maxHealthBonus: 8,
+      maxIntelligenceBonus: 10,
+      maxWealthBonus: 10,
+      maxManaBonus: 8,
+      dungeonAtkBonus: 4,
+      dungeonDefBonus: 4,
+    ),
+    RolePowerStage(
+      stageNumber: 4,
+      unlockAge: 20,
+      title: 'Imperial Majesty',
+      subtitle: 'Full royal maturity amplifies all attributes across your realm.',
+      maxHealthBonus: 12,
+      maxIntelligenceBonus: 12,
+      maxWealthBonus: 15,
+      maxSkillsBonus: 10,
+      maxManaBonus: 10,
+      dungeonAtkBonus: 6,
+      dungeonDefBonus: 5,
+    ),
+    RolePowerStage(
+      stageNumber: 5,
+      unlockAge: 30,
+      title: 'Monarch\'s Dominion',
+      subtitle: 'Ruler\'s aura strengthens your body, intellect, and imperial power.',
+      maxHealthBonus: 15,
+      maxIntelligenceBonus: 15,
+      maxWealthBonus: 20,
+      maxManaBonus: 12,
+      dungeonAtkBonus: 8,
+      dungeonDefBonus: 7,
+    ),
+    RolePowerStage(
+      stageNumber: 6,
+      unlockAge: 45,
+      title: 'Eternal Emperor\'s Aura',
+      subtitle: 'Supreme sovereign presence pushing every royal limit beyond mortal bounds.',
+      maxHealthBonus: 20,
+      maxIntelligenceBonus: 18,
+      maxWealthBonus: 25,
+      maxSkillsBonus: 15,
+      maxManaBonus: 18,
+      dungeonAtkBonus: 11,
+      dungeonDefBonus: 10,
+    ),
+  ],
+  'hacker': [
+    RolePowerStage(
+      stageNumber: 1,
+      unlockAge: 8,
+      title: 'Neural Spark',
+      subtitle: 'Early cybernetic sync boosts mental processing and precision.',
+      maxIntelligenceBonus: 6,
+      maxSkillsBonus: 5,
+      dungeonAtkBonus: 2,
+    ),
+    RolePowerStage(
+      stageNumber: 2,
+      unlockAge: 10,
+      title: 'Subdermal Plating',
+      subtitle: 'Micro-weave reinforcement expands Max Health & reflex ceilings.',
+      maxHealthBonus: 10,
+      maxIntelligenceBonus: 6,
+      maxSkillsBonus: 6,
+      dungeonAtkBonus: 3,
+      dungeonDefBonus: 3,
+    ),
+    RolePowerStage(
+      stageNumber: 3,
+      unlockAge: 15,
+      title: 'Overclocked Synapses',
+      subtitle: 'High-frequency neural links elevate mind, skill, and energy.',
+      maxHealthBonus: 8,
+      maxIntelligenceBonus: 10,
+      maxSkillsBonus: 10,
+      maxManaBonus: 8,
+      dungeonAtkBonus: 5,
+      dungeonDefBonus: 3,
+    ),
+    RolePowerStage(
+      stageNumber: 4,
+      unlockAge: 20,
+      title: 'Chrome Vanguard',
+      subtitle: 'Military-grade augmentation scales combat & wealth capacity.',
+      maxHealthBonus: 14,
+      maxIntelligenceBonus: 12,
+      maxSkillsBonus: 12,
+      maxWealthBonus: 10,
+      dungeonAtkBonus: 7,
+      dungeonDefBonus: 5,
+    ),
+    RolePowerStage(
+      stageNumber: 5,
+      unlockAge: 30,
+      title: 'Quantum Core',
+      subtitle: 'Next-gen quantum processor unlocks massive intelligence & mana.',
+      maxHealthBonus: 15,
+      maxIntelligenceBonus: 16,
+      maxSkillsBonus: 15,
+      maxManaBonus: 14,
+      dungeonAtkBonus: 9,
+      dungeonDefBonus: 6,
+    ),
+    RolePowerStage(
+      stageNumber: 6,
+      unlockAge: 45,
+      title: 'Singularity Ascendant',
+      subtitle: 'Transcend flesh and steel with limitless cybernetic ceilings.',
+      maxHealthBonus: 20,
+      maxIntelligenceBonus: 22,
+      maxSkillsBonus: 20,
+      maxManaBonus: 18,
+      dungeonAtkBonus: 13,
+      dungeonDefBonus: 8,
+    ),
+  ],
+  'alien': [
+    RolePowerStage(
+      stageNumber: 1,
+      unlockAge: 8,
+      title: 'Astral Awakening',
+      subtitle: 'Starborn genes awaken deep psychic reserves and intellect.',
+      maxIntelligenceBonus: 6,
+      maxManaBonus: 8,
+      dungeonAtkBonus: 2,
+    ),
+    RolePowerStage(
+      stageNumber: 2,
+      unlockAge: 10,
+      title: 'Starborn Vessel',
+      subtitle: 'Your alien physiology adapts, boosting Max Health & Mana caps.',
+      maxHealthBonus: 10,
+      maxIntelligenceBonus: 5,
+      maxManaBonus: 10,
+      dungeonAtkBonus: 3,
+      dungeonDefBonus: 2,
+    ),
+    RolePowerStage(
+      stageNumber: 3,
+      unlockAge: 15,
+      title: 'Psychic Resonance',
+      subtitle: 'Expanded telepathic bandwidth raises mind and cosmic energy.',
+      maxHealthBonus: 10,
+      maxIntelligenceBonus: 12,
+      maxManaBonus: 14,
+      dungeonAtkBonus: 5,
+      dungeonDefBonus: 4,
+    ),
+    RolePowerStage(
+      stageNumber: 4,
+      unlockAge: 20,
+      title: 'Void Barrier',
+      subtitle: 'Passive gravitational shielding hardens body and astral skill.',
+      maxHealthBonus: 14,
+      maxIntelligenceBonus: 14,
+      maxSkillsBonus: 8,
+      maxManaBonus: 18,
+      dungeonAtkBonus: 6,
+      dungeonDefBonus: 6,
+    ),
+    RolePowerStage(
+      stageNumber: 5,
+      unlockAge: 30,
+      title: 'Nebula Convergence',
+      subtitle: 'Cosmic energy saturates every cell for huge stat ceilings.',
+      maxHealthBonus: 16,
+      maxIntelligenceBonus: 18,
+      maxSkillsBonus: 10,
+      maxManaBonus: 22,
+      dungeonAtkBonus: 9,
+      dungeonDefBonus: 7,
+    ),
+    RolePowerStage(
+      stageNumber: 6,
+      unlockAge: 45,
+      title: 'Celestial Overlord',
+      subtitle: 'Unsealed starborn form with extraordinary mana and intellect.',
+      maxHealthBonus: 22,
+      maxIntelligenceBonus: 24,
+      maxSkillsBonus: 14,
+      maxManaBonus: 30,
+      dungeonAtkBonus: 13,
+      dungeonDefBonus: 9,
+    ),
+  ],
+  'priest': [
+    RolePowerStage(
+      stageNumber: 1,
+      unlockAge: 8,
+      title: 'Blessing of Light',
+      subtitle: 'Sacred grace fortifies your vitality and spiritual mana.',
+      maxHealthBonus: 6,
+      maxManaBonus: 6,
+      dungeonDefBonus: 3,
+    ),
+    RolePowerStage(
+      stageNumber: 2,
+      unlockAge: 10,
+      title: 'Sanctuary Body',
+      subtitle: 'Divine protection significantly raises Max Health & Mana caps.',
+      maxHealthBonus: 12,
+      maxIntelligenceBonus: 5,
+      maxManaBonus: 8,
+      dungeonAtkBonus: 2,
+      dungeonDefBonus: 4,
+    ),
+    RolePowerStage(
+      stageNumber: 3,
+      unlockAge: 15,
+      title: 'Radiant Ward',
+      subtitle: 'Holy aura shields you from harm and deepens wisdom.',
+      maxHealthBonus: 14,
+      maxIntelligenceBonus: 8,
+      maxSkillsBonus: 6,
+      maxManaBonus: 10,
+      dungeonAtkBonus: 4,
+      dungeonDefBonus: 5,
+    ),
+    RolePowerStage(
+      stageNumber: 4,
+      unlockAge: 20,
+      title: 'Archon\'s Grace',
+      subtitle: 'Blessed resilience and sanctuary blessings scale your limits.',
+      maxHealthBonus: 18,
+      maxIntelligenceBonus: 10,
+      maxWealthBonus: 8,
+      maxManaBonus: 14,
+      dungeonAtkBonus: 5,
+      dungeonDefBonus: 7,
+    ),
+    RolePowerStage(
+      stageNumber: 5,
+      unlockAge: 30,
+      title: 'Seraphic Aegis',
+      subtitle: 'Angelic defense grants immense Max Health and spiritual mana.',
+      maxHealthBonus: 22,
+      maxIntelligenceBonus: 14,
+      maxSkillsBonus: 10,
+      maxManaBonus: 18,
+      dungeonAtkBonus: 7,
+      dungeonDefBonus: 9,
+    ),
+    RolePowerStage(
+      stageNumber: 6,
+      unlockAge: 45,
+      title: 'Saint of Immortality',
+      subtitle: 'Pinnacle sacred vitality and unyielding divine protection.',
+      maxHealthBonus: 30,
+      maxIntelligenceBonus: 18,
+      maxSkillsBonus: 14,
+      maxManaBonus: 24,
+      dungeonAtkBonus: 10,
+      dungeonDefBonus: 12,
+    ),
+  ],
+};
+
+List<RolePowerStage> powerScaleForOrigin(String originId) {
+  return kRolePowerScales[originId] ?? kRolePowerScales['poor']!;
+}
+
+RolePowerTotals powerScaleTotalsFor(String originId, int age) {
+  final List<RolePowerStage> stages = powerScaleForOrigin(originId);
+  int unlocked = 0;
+  int hp = 0;
+  int intel = 0;
+  int wealth = 0;
+  int skills = 0;
+  int mana = 0;
+  int atk = 0;
+  int def = 0;
+
+  for (final s in stages) {
+    if (age >= s.unlockAge) {
+      unlocked++;
+      hp += s.maxHealthBonus;
+      intel += s.maxIntelligenceBonus;
+      wealth += s.maxWealthBonus;
+      skills += s.maxSkillsBonus;
+      mana += s.maxManaBonus;
+      atk += s.dungeonAtkBonus;
+      def += s.dungeonDefBonus;
+    }
+  }
+
+  return RolePowerTotals(
+    unlockedStages: unlocked,
+    totalStages: stages.length,
+    maxHealth: hp,
+    maxIntelligence: intel,
+    maxWealth: wealth,
+    maxSkills: skills,
+    maxMana: mana,
+    dungeonAtk: atk,
+    dungeonDef: def,
+  );
+}

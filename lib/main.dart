@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'models/app_settings.dart';
 import 'screens/start_menu_screen.dart';
+import 'services/achievement_service.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -42,6 +43,7 @@ class _ResurrectionSimulationAppState extends State<ResurrectionSimulationApp> {
   void initState() {
     super.initState();
     _settings.loadSavedPreferences();
+    AchievementService.instance.load();
   }
 
   @override
