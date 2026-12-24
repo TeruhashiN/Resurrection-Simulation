@@ -265,6 +265,8 @@ class _InventoryItem {
     this.wealthDelta = 0,
     this.skillsDelta = 0,
     this.powersDelta = 0,
+    this.lifespanYears,
+    this.maxLifespanYears,
   });
 
   final String id;
@@ -281,6 +283,8 @@ class _InventoryItem {
   final int wealthDelta;
   final int skillsDelta;
   final int powersDelta;
+  int? lifespanYears;
+  int? maxLifespanYears;
 
   IconData get icon => switch (iconKey) {
         'healing' => Icons.healing_rounded,
@@ -799,26 +803,31 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               return member;
             }).toList()
           : _generateRandomFamily();
-      _inventory = save.inventory
-          .map(
-            (i) => _InventoryItem(
-              id: i.id,
-              name: i.name,
-              description: i.description,
-              category: i.category,
-              iconKey: i.iconKey,
-              quantity: i.quantity,
-              sellValue: i.sellValue,
-              consumable: i.consumable,
-              sellable: i.sellable,
-              healthDelta: i.healthDelta,
-              intelligenceDelta: i.intelligenceDelta,
-              wealthDelta: i.wealthDelta,
-              skillsDelta: i.skillsDelta,
-              powersDelta: i.powersDelta,
-            ),
-          )
-          .toList();
+      _inventory = save.inventory.map((i) {
+        final int? defaultLife = i.category == 'Vehicle'
+            ? _defaultVehicleLifespan(i.name, i.iconKey)
+            : null;
+        final int? maxLife = i.maxLifespanYears ?? defaultLife;
+        final int? curLife = i.lifespanYears ?? maxLife;
+        return _InventoryItem(
+          id: i.id,
+          name: i.name,
+          description: i.description,
+          category: i.category,
+          iconKey: i.iconKey,
+          quantity: i.quantity,
+          sellValue: i.sellValue,
+          consumable: i.consumable,
+          sellable: i.sellable,
+          healthDelta: i.healthDelta,
+          intelligenceDelta: i.intelligenceDelta,
+          wealthDelta: i.wealthDelta,
+          skillsDelta: i.skillsDelta,
+          powersDelta: i.powersDelta,
+          lifespanYears: curLife,
+          maxLifespanYears: maxLife,
+        );
+      }).toList();
       _conqueredKingdoms = save.conqueredKingdoms
           .map(
             (k) => _ConqueredKingdom(
@@ -987,6 +996,8 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   wealthDelta: i.wealthDelta,
                   skillsDelta: i.skillsDelta,
                   powersDelta: i.powersDelta,
+                  lifespanYears: i.lifespanYears,
+                  maxLifespanYears: i.maxLifespanYears,
                 ),
               )
               .toList(),
@@ -1510,6 +1521,39 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         if (!neighbor.isAlive) continue;
         neighbor.age++;
         neighbor.talkedThisYear = false;
+      }
+
+      // Annual Transportation Lifespan aging — vehicles wear out over time!
+      final List<_InventoryItem> scrappedVehicles = [];
+      for (final item in _inventory) {
+        if (item.category != 'Vehicle') continue;
+        final int maxLife =
+            item.maxLifespanYears ?? _defaultVehicleLifespan(item.name, item.iconKey);
+        item.maxLifespanYears ??= maxLife;
+        final int nextLife = ((item.lifespanYears ?? maxLife) - 1).clamp(0, maxLife);
+        item.lifespanYears = nextLife;
+        if (nextLife <= 0) {
+          scrappedVehicles.add(item);
+        }
+      }
+      for (final worn in scrappedVehicles) {
+        final int scrapCash = (worn.sellValue * 0.15).round().clamp(50, 25000);
+        _cash += scrapCash;
+        if (worn.quantity > 1) {
+          worn.quantity--;
+          worn.lifespanYears = worn.maxLifespanYears;
+        } else {
+          _inventory.remove(worn);
+        }
+        _logs.add(
+          _LifeLogEntry(
+            age: _age,
+            title: 'Vehicle Retired: ${worn.name}',
+            detail:
+                'Your ${worn.name} reached the end of its lifespan and broke down permanently! Salvage scrap paid +${_formatCash(scrapCash)}. (Repair vehicles in Inventory before lifespan hits 0!)',
+            accentColor: const Color(0xFFFF9F68),
+          ),
+        );
       }
 
       if (_isInJail) {
@@ -6372,17 +6416,18 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         final bool meetsAge = _age >= item.minAge;
         final bool canAfford = _cash >= item.price;
         final bool enabled = meetsAge && canAfford;
+        final int lifeYrs = _defaultVehicleLifespan(item.name, item.iconKey);
 
         return _SheetActionTile(
           icon: item.icon,
           color: enabled ? domain.color : AppTheme.mutedText,
           title: item.name,
           costText: _formatCash(item.price),
-          effectText: item.subtitle,
+          effectText: '${item.subtitle} • Lifespan: $lifeYrs yrs',
           subtitle: !meetsAge
               ? 'Unlocks at Age ${item.minAge}'
               : canAfford
-                  ? 'Raceable in ${domain.shortLabel} League • Resale 72%'
+                  ? 'Raceable in ${domain.shortLabel} Leagues • Resale 72%'
                   : 'Not enough cash',
           enabled: enabled,
           lockLabel: meetsAge ? null : 'Age ${item.minAge}+',
@@ -6400,6 +6445,8 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                   sellValue: (item.price * 0.72).round(),
                   consumable: false,
                   sellable: true,
+                  lifespanYears: lifeYrs,
+                  maxLifespanYears: lifeYrs,
                 ),
               );
             });
@@ -6411,13 +6458,55 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               powers: item.powersDelta,
               title: 'Purchased ${item.name}',
               detail:
-                  'Bought ${item.name} for ${_formatCash(item.price)} and parked it in Vehicles & Transport! (${item.subtitle})',
+                  'Bought ${item.name} for ${_formatCash(item.price)} (Lifespan: $lifeYrs yrs) and parked it in Vehicles & Transport! (${item.subtitle})',
               accentColor: domain.color,
             );
           },
         );
       }).toList(),
     );
+  }
+
+  int _defaultVehicleLifespan(String name, String iconKey) {
+    final String lower = name.toLowerCase();
+    if (lower.contains('mach-2') ||
+        lower.contains('private jet') ||
+        lower.contains('supersonic') ||
+        lower.contains('mega luxury yacht')) {
+      return 25;
+    }
+    if (lower.contains('helicopter') ||
+        lower.contains('valkyrie') ||
+        lower.contains('hyperion') ||
+        lower.contains('apex gt') ||
+        lower.contains('hydrofoil')) {
+      return 20;
+    }
+    if (lower.contains('sports car') ||
+        lower.contains('superbike') ||
+        lower.contains('hyper-moto') ||
+        lower.contains('speedboat') ||
+        lower.contains('twin-turbo') ||
+        lower.contains('executive suv')) {
+      return 16;
+    }
+    if (lower.contains('drift coupe') ||
+        lower.contains('street motorcycle') ||
+        lower.contains('jet ski')) {
+      return 14;
+    }
+    if (iconKey == 'jet' || iconKey == 'helicopter') return 22;
+    if (iconKey == 'boat') return 16;
+    return 12;
+  }
+
+  int _vehicleRepairCost(_InventoryItem v) {
+    final int maxLife =
+        v.maxLifespanYears ?? _defaultVehicleLifespan(v.name, v.iconKey);
+    final int curLife = (v.lifespanYears ?? maxLife).clamp(1, maxLife);
+    final int missing = (maxLife - curLife).clamp(0, maxLife);
+    if (missing <= 0) return 0;
+    return ((v.sellValue * 0.04 * missing).round()).clamp(250, 45000);
   }
 
   RaceDomain _raceDomainForVehicle(_InventoryItem item) {
@@ -6531,6 +6620,27 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     };
   }
 
+  int _effectiveRaceFee(
+    RaceEventConfig event,
+    RaceDifficulty difficulty,
+  ) {
+    return (_raceEntryFee(event.domain) *
+            event.feeMultiplier *
+            difficulty.feeMultiplier)
+        .round();
+  }
+
+  int _effectiveRacePrize(
+    RaceEventConfig event,
+    RaceDifficulty difficulty,
+    _InventoryItem vehicle,
+  ) {
+    return (_raceFirstPrize(event.domain, vehicle) *
+            event.prizeMultiplier *
+            difficulty.prizeMultiplier)
+        .round();
+  }
+
   void _openRacingLeagueSheet({bool fromTransport = false}) {
     final List<_InventoryItem> allVehicles =
         _inventory.where((i) => i.category == 'Vehicle').toList();
@@ -6547,30 +6657,28 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         .where((v) => _raceDomainForVehicle(v) == RaceDomain.air)
         .toList();
 
-    Widget buildLeagueTile({
+    Widget buildDomainTile({
       required RaceDomain domain,
       required List<_InventoryItem> matching,
       required String requiredLabel,
-      required String prizeRange,
-      required String fatalRisk,
+      required String eventsSummary,
     }) {
-      final int fee = _raceEntryFee(domain);
       return _SheetActionTile(
         icon: domain.icon,
         color: domain.color,
-        title: '${domain.title} [${domain.shortLabel}]',
-        costText: 'Entry ${_formatCash(fee)} • 1 Action • Crash Risk: $fatalRisk Fatal!',
-        effectText: '1st Place: $prizeRange • +4 Skills • -10 Stress',
+        title: '${domain.shortLabel} Racing Circuits (2 Events)',
+        costText: '4 Difficulties: Rookie → Extreme (Up to 3.6× Prize!)',
+        effectText: eventsSummary,
         subtitle: matching.isEmpty
             ? 'Requires $requiredLabel — tap to browse ${domain.shortLabel} Showroom!'
-            : 'Matching ${domain.shortLabel}s (${matching.length}): ${matching.map((v) => v.name).join(', ')}',
+            : 'Eligible ${domain.shortLabel}s (${matching.length}): ${matching.map((v) => v.name).join(', ')}',
         onTap: () {
           _playTap(ButtonSoundType.primary);
           Navigator.of(context).pop();
           if (matching.isEmpty) {
             _openTransportCategoryShowroom(domain, fromRacing: true);
           } else {
-            _openRaceVehiclePicker(
+            _openRaceEventPicker(
               domain: domain,
               vehicles: matching,
               fromTransport: fromTransport,
@@ -6581,84 +6689,200 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
     }
 
     _showActionSheet(
-      title: 'Grand Prix Racing League',
+      title: 'Grand Prix Racing League (8 Events)',
       subtitle:
-          'Only matching vehicles (bought OR stolen!) can enter each league • Actions: $_actionsLeftThisYear/$_maxActionsPerYear',
+          'Choose a Racing Class • Higher Difficulties = Faster AI, Stricter Barriers & Up to 3.6× Prizes! • Actions: $_actionsLeftThisYear/$_maxActionsPerYear',
       icon: Icons.sports_score_rounded,
       accentColor: const Color(0xFFFFD166),
       onBack: fromTransport
           ? _openTransportSheet
           : _openBetGamesCategorySheet,
       children: [
-        buildLeagueTile(
+        buildDomainTile(
           domain: RaceDomain.car,
           matching: carVehs,
           requiredLabel: 'Car / Coupe / Supercar (Bought or Stolen)',
-          prizeRange: '\$9,000–\$85,000',
-          fatalRisk: '8%',
+          eventsSummary: 'Neon Street Sprint & Apex Circuit Grand Prix',
         ),
-        buildLeagueTile(
+        buildDomainTile(
           domain: RaceDomain.moto,
           matching: motoVehs,
           requiredLabel: 'Motorcycle / Superbike / Moped',
-          prizeRange: '\$6,000–\$45,000',
-          fatalRisk: '10%',
+          eventsSummary: 'Midnight Highway Run & Isle of Thunder TT',
         ),
-        buildLeagueTile(
+        buildDomainTile(
           domain: RaceDomain.water,
           matching: waterVehs,
           requiredLabel: 'Jet Ski / Speedboat / Hydrofoil / Yacht',
-          prizeRange: '\$28,000–\$140,000',
-          fatalRisk: '10%',
+          eventsSummary: 'Azure Wave Regatta & Deep Sea Offshore Cup',
         ),
-        buildLeagueTile(
+        buildDomainTile(
           domain: RaceDomain.air,
           matching: airVehs,
           requiredLabel: 'Helicopter or Private Jet',
-          prizeRange: '\$85,000–\$260,000',
-          fatalRisk: '14%',
+          eventsSummary: 'Canyon Air Slalom & Stratosphere Mach-2 Rally',
         ),
       ],
     );
   }
 
-  void _openRaceVehiclePicker({
+  void _openRaceEventPicker({
     required RaceDomain domain,
     required List<_InventoryItem> vehicles,
     required bool fromTransport,
+    _InventoryItem? preselectedVehicle,
   }) {
-    final int fee = _raceEntryFee(domain);
-    final bool hasActions = _actionsLeftThisYear > 0;
+    final List<RaceEventConfig> events =
+        kRaceEvents.where((e) => e.domain == domain).toList();
 
     _showActionSheet(
-      title: 'Select ${domain.shortLabel} • ${domain.title}',
-      subtitle:
-          'Only your matching ${domain.shortLabel} vehicles are shown • Higher SPD/HDL/NTR = Bigger Prizes!',
+      title: 'Choose Race Circuit (${domain.shortLabel})',
+      subtitle: preselectedVehicle != null
+          ? 'Vehicle: ${preselectedVehicle.name} • Pick Sprint or Endurance Circuit!'
+          : 'Pick a Sprint or Endurance Championship circuit',
       icon: domain.icon,
       accentColor: domain.color,
       onBack: () => _openRacingLeagueSheet(fromTransport: fromTransport),
+      children: events.map((ev) {
+        final int baseFee = _effectiveRaceFee(ev, RaceDifficulty.rookie);
+        return _SheetActionTile(
+          icon: ev.icon,
+          color: domain.color,
+          title: ev.name,
+          costText: 'Base Entry ${_formatCash(baseFee)} • ${ev.distanceScale > 1.1 ? 'Endurance Track' : 'Sprint Track'}',
+          effectText: ev.prizeMultiplier > 1.0
+              ? '+${((ev.prizeMultiplier - 1) * 100).round()}% Circuit Bonus Prize • 4 Difficulties'
+              : 'Standard Circuit • 4 Difficulties (Rookie → Extreme)',
+          subtitle: ev.subtitle,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            _openRaceDifficultyPicker(
+              event: ev,
+              vehicles: vehicles,
+              fromTransport: fromTransport,
+              preselectedVehicle: preselectedVehicle,
+            );
+          },
+        );
+      }).toList(),
+    );
+  }
+
+  void _openRaceDifficultyPicker({
+    required RaceEventConfig event,
+    required List<_InventoryItem> vehicles,
+    required bool fromTransport,
+    _InventoryItem? preselectedVehicle,
+  }) {
+    final bool hasActions = _actionsLeftThisYear > 0;
+
+    _showActionSheet(
+      title: 'Select Race Difficulty',
+      subtitle:
+          '${event.name} • Harder difficulties have faster rivals & harsher barrier hits!',
+      icon: Icons.speed_rounded,
+      accentColor: event.domain.color,
+      onBack: () => _openRaceEventPicker(
+        domain: event.domain,
+        vehicles: vehicles,
+        fromTransport: fromTransport,
+        preselectedVehicle: preselectedVehicle,
+      ),
+      children: RaceDifficulty.values.map((diff) {
+        final int fee = _effectiveRaceFee(event, diff);
+        final int samplePrize = preselectedVehicle != null
+            ? _effectiveRacePrize(event, diff, preselectedVehicle)
+            : _effectiveRacePrize(event, diff, vehicles.first);
+        final bool canEnter = hasActions && _cash >= fee;
+        return _SheetActionTile(
+          icon: diff == RaceDifficulty.extreme
+              ? Icons.local_fire_department_rounded
+              : Icons.flag_rounded,
+          color: diff.color,
+          title: '${diff.label}  (${diff.prizeMultiplier}× Prize)',
+          costText: 'Entry ${_formatCash(fee)} • ${diff.maxHits} Max Hull Hits',
+          effectText: preselectedVehicle != null
+              ? '1st Place: ${_formatCash(samplePrize)} • +${4 + diff.index} Skills'
+              : 'Up to ${_formatCash(samplePrize)}+ for 1st • +${4 + diff.index} Skills',
+          subtitle: !hasActions
+              ? 'No actions left this year — tap + Age'
+              : _cash < fee
+                  ? 'Need ${_formatCash(fee)} entry fee'
+                  : diff.subtitle,
+          enabled: canEnter,
+          onTap: () {
+            _playTap(ButtonSoundType.primary);
+            Navigator.of(context).pop();
+            if (preselectedVehicle != null) {
+              _launchVehicleRace(
+                preselectedVehicle,
+                event: event,
+                difficulty: diff,
+              );
+            } else {
+              _openRaceVehiclePicker(
+                event: event,
+                difficulty: diff,
+                vehicles: vehicles,
+                fromTransport: fromTransport,
+              );
+            }
+          },
+        );
+      }).toList(),
+    );
+  }
+
+  void _openRaceVehiclePicker({
+    required RaceEventConfig event,
+    required RaceDifficulty difficulty,
+    required List<_InventoryItem> vehicles,
+    required bool fromTransport,
+  }) {
+    final RaceDomain domain = event.domain;
+    final int fee = _effectiveRaceFee(event, difficulty);
+    final bool hasActions = _actionsLeftThisYear > 0;
+
+    _showActionSheet(
+      title: 'Select ${domain.shortLabel} • ${difficulty.label}',
+      subtitle:
+          '${event.name} • Racing wears -1 yr vehicle lifespan (-2 on crash!)',
+      icon: domain.icon,
+      accentColor: difficulty.color,
+      onBack: () => _openRaceDifficultyPicker(
+        event: event,
+        vehicles: vehicles,
+        fromTransport: fromTransport,
+      ),
       children: [
         ...vehicles.map((v) {
           final perf = _vehiclePerformance(v);
-          final int prize = _raceFirstPrize(domain, v);
+          final int prize = _effectiveRacePrize(event, difficulty, v);
+          final int maxLife =
+              v.maxLifespanYears ?? _defaultVehicleLifespan(v.name, v.iconKey);
+          final int curLife = (v.lifespanYears ?? maxLife).clamp(1, maxLife);
           final bool canRace = hasActions && _cash >= fee;
           return _SheetActionTile(
             icon: v.icon,
-            color: domain.color,
-            title: '${v.name}  [SPD ${perf.speed} • HDL ${perf.handling} • NTR ${perf.nitro}]',
-            costText: 'Entry ${_formatCash(fee)}',
+            color: curLife <= 2 ? AppTheme.exitCoral : domain.color,
+            title:
+                '${v.name}  [SPD ${perf.speed} • HDL ${perf.handling} • NTR ${perf.nitro}]',
+            costText: 'Entry ${_formatCash(fee)} • Lifespan: $curLife/$maxLife yrs',
             effectText:
                 '1st: ${_formatCash(prize)} • 2nd: ${_formatCash((prize * 0.45).round())} • 3rd: ${_formatCash((prize * 0.20).round())}',
             subtitle: !hasActions
                 ? 'No actions left this year — tap + Age'
                 : _cash < fee
                     ? 'Not enough cash for entry fee'
-                    : 'Avoid red hazards — crashing risks severe injury or death!',
+                    : curLife <= 2
+                        ? '⚠️ Low Lifespan! Repair in Inventory soon or risk totaling it!'
+                        : 'Avoid barriers — hits slow you sharply & let rivals overtake!',
             enabled: canRace,
             onTap: () {
               _playTap(ButtonSoundType.primary);
               Navigator.of(context).pop();
-              _launchVehicleRace(v, domain: domain);
+              _launchVehicleRace(v, event: event, difficulty: difficulty);
             },
           );
         }),
@@ -6679,12 +6903,14 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
 
   Future<void> _launchVehicleRace(
     _InventoryItem vehicle, {
-    required RaceDomain domain,
+    required RaceEventConfig event,
+    required RaceDifficulty difficulty,
   }) async {
-    final int fee = _raceEntryFee(domain);
+    final RaceDomain domain = event.domain;
+    final int fee = _effectiveRaceFee(event, difficulty);
     if (_actionsLeftThisYear <= 0 || _cash < fee) return;
     final perf = _vehiclePerformance(vehicle);
-    final int firstPrize = _raceFirstPrize(domain, vehicle);
+    final int firstPrize = _effectiveRacePrize(event, difficulty, vehicle);
 
     setState(() {
       _cash -= fee;
@@ -6704,81 +6930,117 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
         playerSkills: _stats.skills,
         firstPrize: firstPrize,
         soundEnabled: widget.settings.soundEnabled,
+        difficulty: difficulty,
+        eventName: event.name,
+        distanceScale: event.distanceScale,
       ),
     );
     if (!mounted || result == null) return;
 
+    // Apply racing lifespan wear & tear to the vehicle!
+    final int wearYears = result.crashed
+        ? (difficulty == RaceDifficulty.extreme ? 3 : 2)
+        : (result.hitsTaken >= 2 ? 2 : 1);
+    final int maxLife = vehicle.maxLifespanYears ??
+        _defaultVehicleLifespan(vehicle.name, vehicle.iconKey);
+    vehicle.maxLifespanYears ??= maxLife;
+    final int remainingLife =
+        ((vehicle.lifespanYears ?? maxLife) - wearYears).clamp(0, maxLife);
+    bool vehicleTotaled = false;
+    int scrapCash = 0;
+    setState(() {
+      vehicle.lifespanYears = remainingLife;
+      if (remainingLife <= 0) {
+        vehicleTotaled = true;
+        scrapCash = (vehicle.sellValue * 0.12).round().clamp(50, 20000);
+        if (vehicle.quantity > 1) {
+          vehicle.quantity--;
+          vehicle.lifespanYears = vehicle.maxLifespanYears;
+        } else {
+          _inventory.remove(vehicle);
+        }
+      }
+    });
+    final String wearNote = vehicleTotaled
+        ? ' • 🔧 TOTALED: ${vehicle.name} reached 0 lifespan and was scrapped (+${_formatCash(scrapCash)})!'
+        : ' • ${vehicle.name} Lifespan: $remainingLife/$maxLife yrs (-$wearYears yr wear)';
+
     if (result.crashed) {
-      final int fatalChance = switch (domain) {
+      final double baseFatal = switch (domain) {
         RaceDomain.air => 14,
         RaceDomain.moto || RaceDomain.water => 10,
         RaceDomain.car => 8,
       };
+      final int fatalChance =
+          (baseFatal * difficulty.fatalMultiplier).round().clamp(5, 35);
       final bool isFatal = _random.nextInt(100) < fatalChance;
       if (isFatal) {
         _applyChanges(
           health: -100,
           stress: 25,
-          title: 'FATAL CRASH in ${domain.title}!',
+          title: 'FATAL CRASH in ${event.name} (${difficulty.label})!',
           detail:
-              'Catastrophic impact! After colliding with too many red hazards at top speed, your ${result.vehicleName} exploded on impact. You did not survive the crash.',
+              'Catastrophic impact! After colliding with red hazards at top speed, your ${result.vehicleName} exploded on impact. You did not survive the crash.',
           accentColor: AppTheme.exitCoral,
         );
         return;
       }
-      final int crashDmg = 18 + _random.nextInt(11);
+      final int crashDmg = 18 + _random.nextInt(11) + (difficulty.index * 3);
       _applyChanges(
+        cash: scrapCash,
         health: -crashDmg,
         stress: 16,
-        title: 'Violent Crash in ${domain.title}!',
+        title: 'Violent Crash in ${event.name} (${difficulty.label})!',
         detail:
-            'Your ${result.vehicleName} slammed into too many red hazards and wrecked! Barely survived — lost ${_formatCash(fee)} entry fee. (-$crashDmg Health, +16 Stress)',
+            'Your ${result.vehicleName} slammed into hazards and wrecked! Lost ${_formatCash(fee)} entry fee.$wearNote (-$crashDmg Health, +16 Stress)',
         accentColor: AppTheme.exitCoral,
       );
     } else if (result.placement == 1) {
-      final int roughHitDmg = result.hitsTaken >= 3 ? -6 : 0;
+      final int roughHitDmg = result.hitsTaken >= 2 ? -(result.hitsTaken * 3) : 0;
+      final int skillGain = 4 + difficulty.index;
       _applyChanges(
-        cash: result.prizeMoney,
+        cash: result.prizeMoney + scrapCash,
         health: roughHitDmg,
-        skills: 4,
+        skills: skillGain,
         wealth: 2,
         stress: -10,
-        title: '🏆 1st Place in ${domain.title}!',
+        title: '🏆 1st Place in ${event.name} (${difficulty.label})!',
         detail:
-            'You piloted your ${result.vehicleName} to VICTORY in the ${domain.shortLabel} Grand Prix and won ${_formatCash(result.prizeMoney)}! (+4 Skills, +2 Wealth, -10 Stress${roughHitDmg < 0 ? ', $roughHitDmg Health from collisions' : ''})',
+            'You piloted your ${result.vehicleName} to VICTORY and won ${_formatCash(result.prizeMoney)}!$wearNote (+$skillGain Skills, +2 Wealth, -10 Stress${roughHitDmg < 0 ? ', $roughHitDmg Health from collisions' : ''})',
         accentColor: const Color(0xFF5CF2C7),
       );
     } else if (result.placement == 2) {
-      final int roughHitDmg = result.hitsTaken >= 3 ? -6 : 0;
+      final int roughHitDmg = result.hitsTaken >= 2 ? -(result.hitsTaken * 3) : 0;
       _applyChanges(
-        cash: result.prizeMoney,
+        cash: result.prizeMoney + scrapCash,
         health: roughHitDmg,
-        skills: 2,
+        skills: 2 + (difficulty.index ~/ 2),
         stress: -4,
-        title: '🥈 2nd Place in ${domain.title}!',
+        title: '🥈 2nd Place in ${event.name} (${difficulty.label})!',
         detail:
-            'Strong finish in your ${result.vehicleName}! Earned ${_formatCash(result.prizeMoney)} runner-up prize. (+2 Skills, -4 Stress${roughHitDmg < 0 ? ', $roughHitDmg Health from collisions' : ''})',
+            'Strong finish in your ${result.vehicleName}! Earned ${_formatCash(result.prizeMoney)} runner-up prize.$wearNote (-4 Stress${roughHitDmg < 0 ? ', $roughHitDmg Health from collisions' : ''})',
         accentColor: const Color(0xFFFFD166),
       );
     } else if (result.placement == 3) {
-      final int roughHitDmg = result.hitsTaken >= 3 ? -6 : 0;
+      final int roughHitDmg = result.hitsTaken >= 2 ? -(result.hitsTaken * 3) : 0;
       _applyChanges(
-        cash: result.prizeMoney,
+        cash: result.prizeMoney + scrapCash,
         health: roughHitDmg,
         skills: 1,
-        title: '🥉 3rd Place in ${domain.title}',
+        title: '🥉 3rd Place in ${event.name} (${difficulty.label})',
         detail:
-            'You claimed podium 3rd in your ${result.vehicleName} and won ${_formatCash(result.prizeMoney)}. (+1 Skills${roughHitDmg < 0 ? ', $roughHitDmg Health from collisions' : ''})',
+            'You claimed podium 3rd in your ${result.vehicleName} and won ${_formatCash(result.prizeMoney)}.$wearNote (+1 Skills${roughHitDmg < 0 ? ', $roughHitDmg Health from collisions' : ''})',
         accentColor: AppTheme.accentCyan,
       );
     } else {
-      final int roughHitDmg = result.hitsTaken >= 3 ? -8 : 0;
+      final int roughHitDmg = result.hitsTaken >= 2 ? -(result.hitsTaken * 3) : 0;
       _applyChanges(
+        cash: scrapCash,
         health: roughHitDmg,
         stress: 6,
-        title: '4th Place in ${domain.title}',
+        title: '4th Place in ${event.name} (${difficulty.label})',
         detail:
-            'Finished 4th in your ${result.vehicleName} — no prize money this time. Upgrade to a faster vehicle or boost Skills! (+6 Stress${roughHitDmg < 0 ? ', $roughHitDmg Health from collisions' : ''})',
+            'Finished 4th in your ${result.vehicleName} — rivals pulled ahead after your barrier hits! No prize money this time.$wearNote (+6 Stress${roughHitDmg < 0 ? ', $roughHitDmg Health from collisions' : ''})',
         accentColor: AppTheme.mutedText,
       );
     }
@@ -10016,14 +10278,18 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                 ),
               ]
             : vehicles.map((item) {
+                final int maxLife = item.maxLifespanYears ??
+                    _defaultVehicleLifespan(item.name, item.iconKey);
+                final int curLife =
+                    (item.lifespanYears ?? maxLife).clamp(1, maxLife);
                 return _SheetActionTile(
                   icon: item.icon,
-                  color: AppTheme.accentCyan,
+                  color: curLife <= 3 ? AppTheme.exitCoral : AppTheme.accentCyan,
                   title: item.quantity > 1
-                      ? '${item.name} x${item.quantity}'
-                      : item.name,
+                      ? '${item.name} x${item.quantity}  •  $curLife/$maxLife yrs'
+                      : '${item.name}  •  $curLife/$maxLife yrs',
                   subtitle:
-                      '${item.description}  •  Value: ${_formatCash(item.sellValue)}',
+                      '${item.description}  •  Value: ${_formatCash(item.sellValue)}${curLife <= 3 ? ' • ⚠️ Needs Repair!' : ''}',
                   onTap: () {
                     _playTap();
                     Navigator.of(context).pop();
@@ -10381,27 +10647,73 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             icon: Icons.sports_score_rounded,
             color: const Color(0xFFFFD166),
             title:
-                '🏁 Race ${item.name} (${_raceDomainForVehicle(item).shortLabel} League)',
+                '🏁 Race ${item.name} (${_raceDomainForVehicle(item).shortLabel} Circuits)',
             costText:
-                'Entry ${_formatCash(_raceEntryFee(_raceDomainForVehicle(item)))} • 1 Action',
+                'From ${_formatCash(_raceEntryFee(_raceDomainForVehicle(item)))} • 1 Action',
             effectText:
-                'SPD ${_speedRatingForVehicle(item)} • 1st Place: ${_formatCash(_raceFirstPrize(_raceDomainForVehicle(item), item))}',
+                'SPD ${_speedRatingForVehicle(item)} • 2 Circuits • Rookie → Extreme (Up to 3.6× Prize!)',
             subtitle: _actionsLeftThisYear <= 0
                 ? 'No actions left this year — tap + Age'
-                : _cash < _raceEntryFee(_raceDomainForVehicle(item))
-                    ? 'Not enough cash for entry fee'
-                    : 'Enter this vehicle directly into the Racing Mini-Game!',
-            enabled: _actionsLeftThisYear > 0 &&
-                _cash >= _raceEntryFee(_raceDomainForVehicle(item)),
+                : 'Choose Sprint or Endurance circuit & Difficulty!',
+            enabled: _actionsLeftThisYear > 0,
             onTap: () {
               _playTap(ButtonSoundType.primary);
               Navigator.of(context).pop();
-              _launchVehicleRace(
-                item,
-                domain: _raceDomainForVehicle(item),
+              final RaceDomain dom = _raceDomainForVehicle(item);
+              _openRaceEventPicker(
+                domain: dom,
+                vehicles: [item],
+                fromTransport: false,
+                preselectedVehicle: item,
               );
             },
           ),
+        if (item.category == 'Vehicle') ...[
+          Builder(
+            builder: (_) {
+              final int maxLife = item.maxLifespanYears ??
+                  _defaultVehicleLifespan(item.name, item.iconKey);
+              final int curLife =
+                  (item.lifespanYears ?? maxLife).clamp(1, maxLife);
+              final int repairCost = _vehicleRepairCost(item);
+              final bool needsRepair = curLife < maxLife;
+              return _SheetActionTile(
+                icon: Icons.build_rounded,
+                color: curLife <= 3
+                    ? AppTheme.exitCoral
+                    : needsRepair
+                        ? const Color(0xFF5CF2C7)
+                        : AppTheme.mutedText,
+                title: needsRepair
+                    ? 'Mechanic Overhaul & Repair ($curLife/$maxLife yrs)'
+                    : 'Vehicle Condition: Mint ($curLife/$maxLife yrs)',
+                costText: needsRepair ? _formatCash(repairCost) : 'Full Lifespan',
+                effectText: needsRepair
+                    ? 'Restores ${item.name} back to full $maxLife/$maxLife yrs lifespan!'
+                    : 'No maintenance needed right now',
+                subtitle: needsRepair && _cash < repairCost
+                    ? 'Not enough cash for overhaul'
+                    : '',
+                enabled: needsRepair && _cash >= repairCost,
+                onTap: () {
+                  _playTap(ButtonSoundType.primary);
+                  Navigator.of(context).pop();
+                  setState(() {
+                    item.maxLifespanYears = maxLife;
+                    item.lifespanYears = maxLife;
+                  });
+                  _applyChanges(
+                    cash: -repairCost,
+                    title: 'Overhauled ${item.name}',
+                    detail:
+                        'Paid ${_formatCash(repairCost)} for a full mechanic overhaul on your ${item.name} — Lifespan restored to $maxLife/$maxLife yrs!',
+                    accentColor: const Color(0xFF5CF2C7),
+                  );
+                },
+              );
+            },
+          ),
+        ],
         if (item.consumable)
           _SheetActionTile(
             icon: Icons.auto_awesome_rounded,
@@ -14387,6 +14699,20 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
             if (succeeded) {
               final String itemId =
                   'stolen_${isGarage ? 'car' : 'item'}_${cfg.itemName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_')}';
+              final String iconKey = isGarage
+                  ? ((cfg.itemName.toLowerCase().contains('moped') ||
+                          cfg.itemName.toLowerCase().contains('motorcycle'))
+                      ? 'bike'
+                      : 'car')
+                  : 'diamond';
+              final int? stolenMaxLife = isGarage
+                  ? _defaultVehicleLifespan(cfg.itemName, iconKey)
+                  : null;
+              final int? stolenCurLife = stolenMaxLife != null
+                  ? (stolenMaxLife * (0.65 + _random.nextDouble() * 0.22))
+                      .round()
+                      .clamp(4, stolenMaxLife)
+                  : null;
               setState(() {
                 _addInventoryItem(
                   _InventoryItem(
@@ -14396,16 +14722,13 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
                         ? 'Hotwired from ${neighbor.name}\'s Garage! Raceable in Grand Prix! Worth ${_formatCash(cfg.value)}.'
                         : 'Stolen from ${neighbor.name}\'s Home! Worth ${_formatCash(cfg.value)}.',
                     category: isGarage ? 'Vehicle' : 'Stolen',
-                    iconKey: isGarage
-                        ? ((cfg.itemName.toLowerCase().contains('moped') ||
-                                cfg.itemName.toLowerCase().contains('motorcycle'))
-                            ? 'bike'
-                            : 'car')
-                        : 'diamond',
+                    iconKey: iconKey,
                     sellValue: cfg.value,
                     consumable: false,
                     wealthDelta: cfg.value >= 40000 ? 4 : 2,
                     skillsDelta: 2,
+                    lifespanYears: stolenCurLife,
+                    maxLifespanYears: stolenMaxLife,
                   ),
                 );
               });
@@ -15877,6 +16200,8 @@ class _LifeGameplayScreenState extends State<LifeGameplayScreen> {
               wealthDelta: i.wealthDelta,
               skillsDelta: i.skillsDelta,
               powersDelta: i.powersDelta,
+              lifespanYears: i.lifespanYears,
+              maxLifespanYears: i.maxLifespanYears,
             ),
           )
           .toList(),

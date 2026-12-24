@@ -7,6 +7,193 @@ import '../utils/app_strings.dart';
 
 enum RaceDomain { car, moto, water, air }
 
+enum RaceDifficulty { rookie, pro, master, extreme }
+
+extension RaceDifficultyMeta on RaceDifficulty {
+  String get label => switch (this) {
+        RaceDifficulty.rookie => 'ROOKIE',
+        RaceDifficulty.pro => 'PRO',
+        RaceDifficulty.master => 'MASTER',
+        RaceDifficulty.extreme => 'EXTREME',
+      };
+
+  String get subtitle => switch (this) {
+        RaceDifficulty.rookie =>
+          'Standard pace • 4 Hull Hits • 1.0× Prize (Great for learning)',
+        RaceDifficulty.pro =>
+          'Fast AI rivals • 4 Hull Hits • 1.65× Prize (Barrier hits cost podium!)',
+        RaceDifficulty.master =>
+          'Aggressive rivals & double gates • 3 Hull Hits • 2.5× Prize',
+        RaceDifficulty.extreme =>
+          'Insane speed & deadly hazards • ONLY 2 Hull Hits • 3.6× Prize!',
+      };
+
+  Color get color => switch (this) {
+        RaceDifficulty.rookie => const Color(0xFF5CF2C7),
+        RaceDifficulty.pro => AppTheme.accentCyan,
+        RaceDifficulty.master => const Color(0xFFFFD166),
+        RaceDifficulty.extreme => AppTheme.exitCoral,
+      };
+
+  double get feeMultiplier => switch (this) {
+        RaceDifficulty.rookie => 1.0,
+        RaceDifficulty.pro => 1.4,
+        RaceDifficulty.master => 2.0,
+        RaceDifficulty.extreme => 3.0,
+      };
+
+  double get prizeMultiplier => switch (this) {
+        RaceDifficulty.rookie => 1.0,
+        RaceDifficulty.pro => 1.65,
+        RaceDifficulty.master => 2.5,
+        RaceDifficulty.extreme => 3.6,
+      };
+
+  int get maxHits => switch (this) {
+        RaceDifficulty.rookie => 4,
+        RaceDifficulty.pro => 4,
+        RaceDifficulty.master => 3,
+        RaceDifficulty.extreme => 2,
+      };
+
+  double get rivalSpeedFactor => switch (this) {
+        RaceDifficulty.rookie => 0.99,
+        RaceDifficulty.pro => 1.06,
+        RaceDifficulty.master => 1.13,
+        RaceDifficulty.extreme => 1.20,
+      };
+
+  double get spawnRateFactor => switch (this) {
+        RaceDifficulty.rookie => 1.0,
+        RaceDifficulty.pro => 0.82,
+        RaceDifficulty.master => 0.68,
+        RaceDifficulty.extreme => 0.54,
+      };
+
+  int get doubleGateChance => switch (this) {
+        RaceDifficulty.rookie => 8,
+        RaceDifficulty.pro => 28,
+        RaceDifficulty.master => 46,
+        RaceDifficulty.extreme => 64,
+      };
+
+  double get fatalMultiplier => switch (this) {
+        RaceDifficulty.rookie => 0.7,
+        RaceDifficulty.pro => 1.0,
+        RaceDifficulty.master => 1.4,
+        RaceDifficulty.extreme => 1.9,
+      };
+}
+
+class RaceEventConfig {
+  const RaceEventConfig({
+    required this.id,
+    required this.name,
+    required this.domain,
+    required this.subtitle,
+    required this.distanceScale,
+    required this.prizeMultiplier,
+    required this.feeMultiplier,
+    required this.icon,
+  });
+
+  final String id;
+  final String name;
+  final RaceDomain domain;
+  final String subtitle;
+  final double distanceScale; // 1.0 = Sprint (~16s), 1.38 = Endurance (~23s)
+  final double prizeMultiplier;
+  final double feeMultiplier;
+  final IconData icon;
+}
+
+const List<RaceEventConfig> kRaceEvents = [
+  // CAR (2 Events)
+  RaceEventConfig(
+    id: 'car_street_sprint',
+    name: 'Neon Street Sprint',
+    domain: RaceDomain.car,
+    subtitle: 'High-speed urban night sprint • Quick corners & dense traffic barriers',
+    distanceScale: 1.0,
+    prizeMultiplier: 1.0,
+    feeMultiplier: 1.0,
+    icon: Icons.directions_car_rounded,
+  ),
+  RaceEventConfig(
+    id: 'car_apex_endurance',
+    name: 'Apex Circuit Grand Prix',
+    domain: RaceDomain.car,
+    subtitle: 'Extended championship endurance circuit • +45% Prize Payout!',
+    distanceScale: 1.38,
+    prizeMultiplier: 1.45,
+    feeMultiplier: 1.35,
+    icon: Icons.emoji_events_rounded,
+  ),
+  // MOTO (2 Events)
+  RaceEventConfig(
+    id: 'moto_midnight_run',
+    name: 'Midnight Highway Run',
+    domain: RaceDomain.moto,
+    subtitle: 'Razor-sharp lane weaving at breakneck highway speeds',
+    distanceScale: 1.0,
+    prizeMultiplier: 1.0,
+    feeMultiplier: 1.0,
+    icon: Icons.two_wheeler_rounded,
+  ),
+  RaceEventConfig(
+    id: 'moto_isle_tt',
+    name: 'Isle of Thunder TT',
+    domain: RaceDomain.moto,
+    subtitle: 'Notorious long-course superbike time trial • +50% Prize Payout!',
+    distanceScale: 1.38,
+    prizeMultiplier: 1.50,
+    feeMultiplier: 1.40,
+    icon: Icons.bolt_rounded,
+  ),
+  // WATER (2 Events)
+  RaceEventConfig(
+    id: 'water_azure_regatta',
+    name: 'Azure Wave Regatta',
+    domain: RaceDomain.water,
+    subtitle: 'Coastal buoy slalom sprint across choppy neon swells',
+    distanceScale: 1.0,
+    prizeMultiplier: 1.0,
+    feeMultiplier: 1.0,
+    icon: Icons.sailing_rounded,
+  ),
+  RaceEventConfig(
+    id: 'water_offshore_cup',
+    name: 'Deep Sea Offshore Cup',
+    domain: RaceDomain.water,
+    subtitle: 'Stormy open-ocean endurance marathon • +45% Prize Payout!',
+    distanceScale: 1.38,
+    prizeMultiplier: 1.45,
+    feeMultiplier: 1.35,
+    icon: Icons.tsunami_rounded,
+  ),
+  // AIR (2 Events)
+  RaceEventConfig(
+    id: 'air_canyon_slalom',
+    name: 'Canyon Air Slalom',
+    domain: RaceDomain.air,
+    subtitle: 'Low-altitude supersonic canyon gate dash through storm cells',
+    distanceScale: 1.0,
+    prizeMultiplier: 1.0,
+    feeMultiplier: 1.0,
+    icon: Icons.airplanemode_active_rounded,
+  ),
+  RaceEventConfig(
+    id: 'air_stratosphere_rally',
+    name: 'Stratosphere Mach-2 Rally',
+    domain: RaceDomain.air,
+    subtitle: 'Extreme high-altitude endurance air race • +55% Prize Payout!',
+    distanceScale: 1.42,
+    prizeMultiplier: 1.55,
+    feeMultiplier: 1.45,
+    icon: Icons.rocket_launch_rounded,
+  ),
+];
+
 extension RaceDomainMeta on RaceDomain {
   String get title => switch (this) {
         RaceDomain.car => 'Neon Street Grand Prix',
@@ -145,6 +332,9 @@ class RacingGameDialog extends StatefulWidget {
     required this.playerSkills,
     required this.firstPrize,
     required this.soundEnabled,
+    this.difficulty = RaceDifficulty.pro,
+    this.eventName,
+    this.distanceScale = 1.0,
   });
 
   final RaceDomain domain;
@@ -156,6 +346,9 @@ class RacingGameDialog extends StatefulWidget {
   final int playerSkills;
   final int firstPrize;
   final bool soundEnabled;
+  final RaceDifficulty difficulty;
+  final String? eventName;
+  final double distanceScale;
 
   @override
   State<RacingGameDialog> createState() => _RacingGameDialogState();
@@ -190,8 +383,9 @@ class _RacingGameDialogState extends State<RacingGameDialog>
   double _nitroTimeLeft = 0.0;
   double _hitFlashTime = 0.0;
   double _shakeIntensity = 0.0;
+  double _stumbleTimer = 0.0;
   int _hitsTaken = 0;
-  static const int _maxHits = 4;
+  int get _maxHits => widget.difficulty.maxHits;
 
   // Track entities & rivals
   late List<_RivalRacer> _rivals;
@@ -211,11 +405,12 @@ class _RacingGameDialogState extends State<RacingGameDialog>
       widget.vehicleName.toLowerCase().contains('helicopter');
   bool get _isYacht => widget.vehicleName.toLowerCase().contains('yacht');
 
-  // Top progress speed (~15–19 seconds full thrilling race!)
+  // Top progress speed scaled by circuit distance (~15–24 seconds full thrilling race!)
   double get _maxProgressSpeed =>
-      0.046 +
-      (widget.vehicleSpeedRating / 100.0) * 0.020 +
-      (widget.playerSkills / 100.0) * 0.006;
+      (0.046 +
+          (widget.vehicleSpeedRating / 100.0) * 0.020 +
+          (widget.playerSkills / 100.0) * 0.006) /
+      widget.distanceScale.clamp(0.8, 1.8);
 
   // Realistic display speed (KM/H or Knots)
   int get _displaySpeed {
@@ -234,21 +429,23 @@ class _RacingGameDialogState extends State<RacingGameDialog>
   @override
   void initState() {
     super.initState();
-    final double rivalRef = _maxProgressSpeed * 0.93;
+    // AI Rivals now scale genuinely with selected Difficulty so mistakes & barrier hits cost places!
+    final double rivalRef =
+        _maxProgressSpeed * widget.difficulty.rivalSpeedFactor;
     _rivals = [
       _RivalRacer(
         name: 'APEX',
         color: const Color(0xFFFF5252),
         x: 0.25,
         targetX: 0.25,
-        baseSpeed: rivalRef * 0.96,
+        baseSpeed: rivalRef * 0.95,
       ),
       _RivalRacer(
         name: 'VALKYRIE',
         color: const Color(0xFF40C4FF),
         x: 0.50,
         targetX: 0.50,
-        baseSpeed: rivalRef * 1.01,
+        baseSpeed: rivalRef * 1.00,
       ),
       _RivalRacer(
         name: 'BLAZE',
@@ -321,6 +518,9 @@ class _RacingGameDialogState extends State<RacingGameDialog>
     if (_shakeIntensity > 0) {
       _shakeIntensity = (_shakeIntensity - dt * 18.0).clamp(0.0, 12.0);
     }
+    if (_stumbleTimer > 0) {
+      _stumbleTimer = (_stumbleTimer - dt).clamp(0.0, 2.0);
+    }
 
     // Smooth steering scaled by vehicle Handling rating
     final double handleFactor = 0.85 + (widget.vehicleHandlingRating / 100.0) * 0.55;
@@ -338,10 +538,13 @@ class _RacingGameDialogState extends State<RacingGameDialog>
     final double desiredTilt = (vx * 0.28).clamp(-0.34, 0.34);
     _playerTilt += (desiredTilt - _playerTilt) * (1.0 - exp(-16.0 * dt));
 
-    // Smooth engine acceleration curve
-    final double targetSpeed =
-        boosting ? _maxProgressSpeed * 1.46 : _maxProgressSpeed;
-    final double accelRate = boosting ? 4.5 : 1.9;
+    // Smooth engine acceleration curve (heavy slowdown while recovering from a barrier crash!)
+    final double targetSpeed = _stumbleTimer > 0
+        ? _maxProgressSpeed * 0.34
+        : (boosting ? _maxProgressSpeed * 1.44 : _maxProgressSpeed);
+    final double accelRate = _stumbleTimer > 0
+        ? 0.9
+        : (boosting ? 4.4 : 1.75);
     _speed += (targetSpeed - _speed) * (1.0 - exp(-accelRate * dt));
 
     // Advance track & progress
@@ -350,20 +553,19 @@ class _RacingGameDialogState extends State<RacingGameDialog>
     _scrollDist += visualScrollSpeed * dt;
 
     // Passive nitro recharge scaled by vehicle Nitro rating
-    if (!boosting) {
-      _nitro = (_nitro + (9.0 + widget.vehicleNitroRating * 0.12) * dt)
+    if (!boosting && _stumbleTimer <= 0) {
+      _nitro = (_nitro + (8.0 + widget.vehicleNitroRating * 0.11) * dt)
           .clamp(0.0, 100.0);
     }
 
     // Emit realistic exhaust flames / water wake / jet contrails
     _emitPlayerTrail(boosting);
 
-    // Update AI Rivals
+    // Update AI Rivals — light rubber-banding only so hitting barriers genuinely lets rivals pass you!
     for (int i = 0; i < _rivals.length; i++) {
       final _RivalRacer r = _rivals[i];
-      // Subtle rubber-banding so races stay exciting & close!
       final double diff = _playerProgress - r.progress;
-      final double rubber = (diff * 0.14).clamp(-0.008, 0.010);
+      final double rubber = (diff * 0.06).clamp(-0.002, 0.006);
       final double wave = sin(_elapsedRaceTime * (1.4 + i * 0.45) + i) * 0.003;
       r.progress =
           (r.progress + (r.baseSpeed + rubber + wave) * dt).clamp(0.0, 1.0);
@@ -376,50 +578,77 @@ class _RacingGameDialogState extends State<RacingGameDialog>
       r.x += (r.targetX - r.x) * (1.0 - exp(-3.5 * dt));
     }
 
-    // Spawn hazards & nitro pickups smoothly
+    // Spawn hazards & nitro pickups scaled by difficulty (including double-barrier gates!)
     _spawnTimer -= dt;
-    if (_spawnTimer <= 0 && _playerProgress < 0.93) {
-      final bool isBoost = _random.nextInt(100) < 34;
-      final double hx = 0.17 + _random.nextDouble() * 0.66;
-      _hazards.add(
-        _TrackHazard(
-          x: hx,
-          y: -0.09,
-          radius: isBoost ? 0.058 : 0.062,
-          isBoost: isBoost,
-        ),
-      );
-      _spawnTimer = boosting
-          ? (0.42 + _random.nextDouble() * 0.25)
-          : (0.58 + _random.nextDouble() * 0.32);
+    if (_spawnTimer <= 0 && _playerProgress < 0.94) {
+      final bool isBoost = _random.nextInt(100) < 28;
+      if (isBoost) {
+        final double hx = 0.18 + _random.nextDouble() * 0.64;
+        _hazards.add(
+          _TrackHazard(x: hx, y: -0.09, radius: 0.058, isBoost: true),
+        );
+      } else if (_random.nextInt(100) < widget.difficulty.doubleGateChance) {
+        // Spawn a 2-barrier gate with a guaranteed navigable gap!
+        final int openLane = _random.nextInt(3); // 0=left, 1=mid, 2=right
+        const List<double> lanes = [0.23, 0.50, 0.77];
+        for (int l = 0; l < 3; l++) {
+          if (l == openLane) continue;
+          _hazards.add(
+            _TrackHazard(
+              x: lanes[l] + (_random.nextDouble() - 0.5) * 0.05,
+              y: -0.09,
+              radius: 0.064,
+              isBoost: false,
+            ),
+          );
+        }
+      } else {
+        final double hx = 0.17 + _random.nextDouble() * 0.66;
+        _hazards.add(
+          _TrackHazard(x: hx, y: -0.09, radius: 0.064, isBoost: false),
+        );
+      }
+      final double rateScale = widget.difficulty.spawnRateFactor;
+      _spawnTimer = (boosting
+              ? (0.42 + _random.nextDouble() * 0.24)
+              : (0.58 + _random.nextDouble() * 0.30)) *
+          rateScale;
     }
 
     // Move hazards & smooth circle collision around player (y = 0.78)
-    final double hazardSpeed = visualScrollSpeed * 0.62;
+    final double hazardSpeed =
+        max(0.55, visualScrollSpeed * 0.66) * (1.0 + widget.difficulty.index * 0.08);
     for (final h in _hazards) {
       h.y += hazardSpeed * dt;
       if (!h.consumed) {
         final double dx = h.x - _playerX;
         final double dy = (h.y - 0.78) * 1.35;
         final double dist = sqrt(dx * dx + dy * dy);
-        if (dist < h.radius + 0.052) {
+        if (dist < h.radius + 0.054) {
           h.consumed = true;
           if (h.isBoost) {
-            _nitro = (_nitro + 34).clamp(0.0, 100.0);
+            _nitro = (_nitro + 32).clamp(0.0, 100.0);
             _speed = max(_speed, _maxProgressSpeed * 1.24);
             _playSfx(ButtonSoundType.primary, volume: 0.72);
             _spawnBurst(h.x, 0.78, const Color(0xFFFFD166), 12);
           } else if (boosting) {
-            // Nitro shield blasts right through obstacle!
-            _playSfx(ButtonSoundType.sword, volume: 0.55);
+            // Nitro absorbs the hull hit, BUT slamming a barrier kills your boost & slows you sharply!
+            _nitroTimeLeft = 0.0;
+            _speed *= 0.45;
+            _stumbleTimer = 0.35;
+            _shakeIntensity = 6.0;
+            _playSfx(ButtonSoundType.sword, volume: 0.65);
             _spawnBurst(h.x, 0.78, const Color(0xFFFF9F68), 14);
           } else {
+            // Heavy barrier impact: near-halt, engine stall, nitro loss & hull damage!
             _hitsTaken++;
-            _hitFlashTime = 0.32;
-            _shakeIntensity = 8.0;
-            _speed *= 0.38;
-            _playSfx(ButtonSoundType.enemyHit, volume: 0.85);
-            _spawnBurst(_playerX, 0.78, AppTheme.exitCoral, 16);
+            _hitFlashTime = 0.38;
+            _shakeIntensity = 9.5;
+            _speed = _maxProgressSpeed * 0.14;
+            _stumbleTimer = 0.75;
+            _nitro = (_nitro - 22.0).clamp(0.0, 100.0);
+            _playSfx(ButtonSoundType.enemyHit, volume: 0.9);
+            _spawnBurst(_playerX, 0.78, AppTheme.exitCoral, 18);
             if (_hitsTaken >= _maxHits) {
               _finishRace(crashed: true);
               return;
@@ -620,15 +849,47 @@ class _RacingGameDialogState extends State<RacingGameDialog>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            AppStrings.t(widget.domain.title),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.softWhite,
-                            ),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  AppStrings.t(
+                                    widget.eventName ?? widget.domain.title,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.softWhite,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(6),
+                                  color: widget.difficulty.color
+                                      .withValues(alpha: 0.2),
+                                  border: Border.all(
+                                    color: widget.difficulty.color
+                                        .withValues(alpha: 0.7),
+                                  ),
+                                ),
+                                child: Text(
+                                  AppStrings.t(widget.difficulty.label),
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w900,
+                                    color: widget.difficulty.color,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                           Text(
                             '${widget.vehicleName} • $_displaySpeed ${widget.domain.speedUnit}',

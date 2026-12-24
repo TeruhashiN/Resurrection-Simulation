@@ -128,6 +128,8 @@ class SavedInventoryItem {
     required this.wealthDelta,
     required this.skillsDelta,
     required this.powersDelta,
+    this.lifespanYears,
+    this.maxLifespanYears,
   });
 
   final String id;
@@ -144,6 +146,8 @@ class SavedInventoryItem {
   final int wealthDelta;
   final int skillsDelta;
   final int powersDelta;
+  final int? lifespanYears;
+  final int? maxLifespanYears;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -160,6 +164,8 @@ class SavedInventoryItem {
         'wealthDelta': wealthDelta,
         'skillsDelta': skillsDelta,
         'powersDelta': powersDelta,
+        'lifespanYears': lifespanYears,
+        'maxLifespanYears': maxLifespanYears,
       };
 
   factory SavedInventoryItem.fromJson(Map<String, dynamic> json) {
@@ -178,6 +184,8 @@ class SavedInventoryItem {
       wealthDelta: json['wealthDelta'] as int? ?? 0,
       skillsDelta: json['skillsDelta'] as int? ?? 0,
       powersDelta: json['powersDelta'] as int? ?? 0,
+      lifespanYears: json['lifespanYears'] as int?,
+      maxLifespanYears: json['maxLifespanYears'] as int?,
     );
   }
 }
